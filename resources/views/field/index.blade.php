@@ -47,6 +47,34 @@
         </div>
     </header>
 
+    {{--
+        T-329 — the app is installable, but no browser can be relied on to say
+        so: Safari never offers, and Chrome decides by its own heuristics. So
+        the page asks, once, and the delegate may put it off.
+    --}}
+    <div class="card mb-6 space-y-2" x-show="showInstall" x-cloak data-testid="install-card">
+        <p class="font-medium">{{ __('sanabel.field.install_title') }}</p>
+        <p class="text-sm opacity-90">{{ __('sanabel.field.install_help') }}</p>
+
+        {{-- Android and desktop Chrome: our own button, on the event we kept. --}}
+        <div class="flex flex-wrap items-center gap-2" x-show="installable">
+            <button type="button" class="btn-primary" @click="installNow()">
+                {{ __('sanabel.field.install_now') }}
+            </button>
+            <button type="button" class="text-sm underline" @click="dismissInstall()">
+                {{ __('sanabel.field.install_later') }}
+            </button>
+        </div>
+
+        {{-- iOS offers no prompt at all, so the two steps are spelled out. --}}
+        <div class="space-y-2" x-show="! installable">
+            <p class="text-sm">{{ __('sanabel.field.install_ios_help') }}</p>
+            <button type="button" class="text-sm underline" @click="dismissInstall()">
+                {{ __('sanabel.field.install_later') }}
+            </button>
+        </div>
+    </div>
+
     <div class="alert-warning mb-6 flex-col !items-stretch" x-show="pending > 0" x-cloak role="status">
         <p class="font-medium">
             <span class="tabular" x-text="pending"></span> {{ __('sanabel.field.queued') }}
@@ -140,6 +168,10 @@
             syncing: false,
             locating: false,
             message: '',
+
+            // T-329 — install card state.
+            installable: false,
+            showInstall: false,
             form: {
                 beneficiary_id: '',
                 visited_at: new Date().toISOString().slice(0, 16),
@@ -181,7 +213,61 @@
             async boot() {
                 window.SanabelField.watchConnection((online) => { this.online = online })
                 window.addEventListener('sanabel:queue-changed', () => this.refreshPending())
+                this.watchInstall()
                 await this.refreshPending()
+            },
+
+            /*
+             * T-329 — the card appears for a delegate who has not installed
+             * the app: on Chrome once it offers us the prompt, and on iOS
+             * straight away, because iOS never offers one.
+             */
+            watchInstall() {
+                if (window.SanabelField.isStandalone() || this.installDismissed()) {
+                    return
+                }
+
+                this.installable = false
+                this.showInstall = window.SanabelField.isIos()
+
+                window.addEventListener('sanabel:installable', () => {
+                    this.installable = true
+                    this.showInstall = true
+                })
+
+                window.addEventListener('sanabel:installed', () => {
+                    this.showInstall = false
+                    this.message = @js(__('sanabel.field.installed'));
+                })
+            },
+
+            /** Putting the card off is a convenience, so a lost note costs nothing. */
+            installDismissed() {
+                try {
+                    return localStorage.getItem('sanabel:install-dismissed') === '1'
+                } catch {
+                    return false
+                }
+            },
+
+            dismissInstall() {
+                this.showInstall = false
+
+                try {
+                    localStorage.setItem('sanabel:install-dismissed', '1')
+                } catch {
+                    // A private window forgets; the card simply returns next time.
+                }
+            },
+
+            async installNow() {
+                if (await window.SanabelField.promptInstall()) {
+                    this.showInstall = false
+
+                    return
+                }
+
+                this.installable = false
             },
 
             async refreshPending() {

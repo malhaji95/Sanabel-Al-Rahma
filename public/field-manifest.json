@@ -3,7 +3,7 @@
     "short_name": "سنابل الميداني",
     "description": "تسجيل الزيارات الميدانية والعمل دون اتصال بالإنترنت.",
     "start_url": "/field",
-    "scope": "/field",
+    "scope": "/",
     "display": "standalone",
     "orientation": "portrait",
     "background_color": "#F7F9F4",

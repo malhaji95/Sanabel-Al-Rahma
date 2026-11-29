@@ -5,7 +5,9 @@
 // T-116 — bumped with the new identity: the shell below is cached by
 // URL, and the logo files changed underneath the same URLs, so an
 // installed field app would keep drawing the old one until the key moves.
-const CACHE = 'sanabel-field-v3'
+// T-329 — bumped again: /field now carries the install card, and the
+// cached copy would hide it from exactly the delegates it is for.
+const CACHE = 'sanabel-field-v4'
 const SHELL = [
     '/field',
     '/field/manifest.webmanifest',

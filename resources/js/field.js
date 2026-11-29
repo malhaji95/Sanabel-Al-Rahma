@@ -184,6 +184,56 @@ export function watchConnection(onChange) {
     report()
 }
 
+/*
+ | T-329 — installing the app.
+ |
+ | We had left this to the browser, and the browser is not dependable about it:
+ | Safari never offers to install anything, and Chrome decides for itself
+ | whether to say so, by how often the page has been visited. So a delegate
+ | could carry a phone for weeks without ever learning the app can live on the
+ | home screen — and the app is only useful offline once it has been opened at
+ | least once with a network.
+ |
+ | Chrome fires `beforeinstallprompt`; we hold on to it and offer our own
+ | button. iOS fires nothing, so there the page says the two steps out loud.
+ */
+let installEvent = null
+
+export function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches
+        || window.navigator.standalone === true
+}
+
+/** iPadOS reports itself as a Mac, and only the touch count gives it away. */
+export function isIos() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+export async function promptInstall() {
+    if (! installEvent) {
+        return false
+    }
+
+    installEvent.prompt()
+    const { outcome } = await installEvent.userChoice
+    installEvent = null
+
+    return outcome === 'accepted'
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+    // Keeping the event is what lets us choose the moment to ask.
+    event.preventDefault()
+    installEvent = event
+    window.dispatchEvent(new CustomEvent('sanabel:installable'))
+})
+
+window.addEventListener('appinstalled', () => {
+    installEvent = null
+    window.dispatchEvent(new CustomEvent('sanabel:installed'))
+})
+
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/field-sw.js').catch(() => {
@@ -192,7 +242,10 @@ if ('serviceWorker' in navigator) {
     })
 }
 
-window.SanabelField = { queueVisit, pendingVisits, sync, watchConnection }
+window.SanabelField = {
+    queueVisit, pendingVisits, sync, watchConnection,
+    isStandalone, isIos, promptInstall,
+}
 
 window.Alpine = Alpine
 Alpine.start()
