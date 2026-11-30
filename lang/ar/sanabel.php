@@ -879,6 +879,12 @@ return [
         'donor_visit_consent' => 'توافق الأسرة على استقبال زيارة من متبرع',
         'donor_visit_consent_help' => 'وفق ضوابط الجمعية وبما يحفظ خصوصية الأسرة وكرامتها. بدون هذه الموافقة لا تُرسَل زيارة.',
         'donor_visit_consent_on' => 'تاريخ الموافقة على الزيارة',
+        // T-331 — دراسةٌ لم تُستكمل استمارتُها بعد.
+        'still_being_filled' => 'قيد التعبئة',
+        'stopped_at_step' => 'توقّفت عند الخطوة :step',
+        'all_files' => 'كلّ الملفّات',
+        'only_unfinished' => 'قيد التعبئة فقط',
+        'only_finished' => 'المكتملة فقط',
         'privacy_policy_seen' => 'تم الاطلاع على سياسة الخصوصية',
         'privacy_consent' => 'الموافقة على سياسة الخصوصية',
         'privacy_consent_on' => 'تاريخ الموافقة',

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Forms\SavingStep;
 use App\Filament\Resources\BeneficiaryResource\Pages;
 use App\Models\Beneficiary;
 use App\Models\ChangeRequest;
@@ -58,6 +59,28 @@ class BeneficiaryResource extends Resource
         return __('sanabel.beneficiary.plural');
     }
 
+    /*
+     | T-331 — «لازم عند الانتقال من مراحل يكون في حفظ بشكل دائم بين المراحل».
+     |
+     | The step writes on «التالي», once it has passed its own rules and
+     | before the next is drawn: what the delegate typed is valid, and what
+     | lies ahead has not been asked for yet. SavingStep says how, and why it
+     | is not hung on afterValidation.
+     |
+     | The page decides what writing means — the create page gives the file
+     | its first row, the edit page saves over it — and a page that does
+     | neither, such as the read-only screen, is simply not asked.
+     */
+    protected static function savedAtEveryStep(array $steps): array
+    {
+        foreach ($steps as $index => $step) {
+            // Counted from one, and naming the step being moved on to.
+            $step->savesAtStep($index + 2);
+        }
+
+        return $steps;
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
@@ -96,8 +119,8 @@ class BeneficiaryResource extends Resource
                     && in_array($record?->status, ['returned', 'rejected', 'suspended'], true))
                 ->columnSpanFull(),
 
-            Forms\Components\Wizard::make([
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_identity'))->schema([
+            Forms\Components\Wizard::make(static::savedAtEveryStep([
+                SavingStep::make(__('sanabel.beneficiary.step_identity'))->schema([
                     Forms\Components\TextInput::make('file_number')
                         ->label(__('sanabel.beneficiary.file_number'))
                         ->required()
@@ -633,7 +656,7 @@ class BeneficiaryResource extends Resource
                         ->columnSpanFull(),
                 ])->columns(2),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_members'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_members'))->schema([
                     Forms\Components\Repeater::make('members')
                         // $hidden keeps the identity number out of
                         // attributesToArray(), which is the array Filament
@@ -1159,7 +1182,7 @@ class BeneficiaryResource extends Resource
                         ->mutateRelationshipDataBeforeSaveUsing(fn (array $data) => self::deriveMemberFlags($data)),
                 ]),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_income'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_income'))->schema([
                     /*
                      | T-156 — «بالبداية يتم تفعيل متل Radio button هل يوجد
                      | دخل: اذا كان نعم يظهر باقي تفاصيل الادخال واذا كان لا
@@ -1377,7 +1400,7 @@ class BeneficiaryResource extends Resource
                         ->columnSpanFull(),
                 ]),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_housing'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_housing'))->schema([
                     /*
                      | T-130 — the housing page is written when the visit has
                      | happened, and a file saved before it is a draft, not an
@@ -1538,7 +1561,7 @@ class BeneficiaryResource extends Resource
                         ->columnSpanFull(),
                 ]),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_health'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_health'))->schema([
                     /*
                      | T-156 — «بالبداية يتم تفعيل متل Radio button هل يوجد
                      | دخل: اذا كان نعم يظهر باقي تفاصيل الادخال واذا كان لا
@@ -1690,7 +1713,7 @@ class BeneficiaryResource extends Resource
                 // the record of what was said; the two questions the
                 // association answered on 11 October are asked here, and
                 // nothing is inferred from a row without them.
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_assets'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_assets'))->schema([
                     /*
                      | T-156 — «بالبداية يتم تفعيل متل Radio button هل يوجد
                      | دخل: اذا كان نعم يظهر باقي تفاصيل الادخال واذا كان لا
@@ -1926,7 +1949,7 @@ class BeneficiaryResource extends Resource
                         ])->columns(2),
                 ]),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_obligations'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_obligations'))->schema([
                     Forms\Components\Repeater::make('debts')
                         ->relationship(modifyQueryUsing: fn ($query) => self::unhide(
                             $query,
@@ -2237,7 +2260,7 @@ class BeneficiaryResource extends Resource
 
                 // What the family themselves propose, and who took the survey.
                 // Recorded for the committee; the engine reads none of it.
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_proposal'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_proposal'))->schema([
                     Forms\Components\Textarea::make('livelihood_proposal_ar')
                         ->label(__('sanabel.beneficiary.livelihood_proposal_ar'))
                         ->helperText(__('sanabel.beneficiary.proposal_help'))
@@ -2282,7 +2305,7 @@ class BeneficiaryResource extends Resource
                  | «اطلاع: لا» and «موافقة: نعم», and a system that cannot
                  | record that cannot report it either.
                  */
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_consents'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_consents'))->schema([
                     Forms\Components\Toggle::make('donor_visit_consent')
                         ->label(__('sanabel.beneficiary.donor_visit_consent'))
                         ->helperText(__('sanabel.beneficiary.donor_visit_consent_help'))
@@ -2389,7 +2412,7 @@ class BeneficiaryResource extends Resource
                         throw new Halt;
                     }),
 
-                Forms\Components\Wizard\Step::make(__('sanabel.beneficiary.step_urgency'))->schema([
+                SavingStep::make(__('sanabel.beneficiary.step_urgency'))->schema([
                     Forms\Components\DateTimePicker::make('urgency_deadline_at')
                         ->label(__('sanabel.beneficiary.urgency_deadline'))
                         ->helperText(__('sanabel.beneficiary.urgency_help')),
@@ -2476,7 +2499,7 @@ class BeneficiaryResource extends Resource
                  | Hidden while a file is being opened, because there is
                  | nothing yet for it to say.
                  */
-                Forms\Components\Wizard\Step::make(__('sanabel.timeline.heading'))
+                SavingStep::make(__('sanabel.timeline.heading'))
                     ->visible(fn (?Beneficiary $record) => $record !== null)
                     ->schema([
                         Forms\Components\ViewField::make('family_timeline')
@@ -2485,7 +2508,14 @@ class BeneficiaryResource extends Resource
                             ->dehydrated(false)
                             ->columnSpanFull(),
                     ]),
-            ])->columnSpanFull()
+            ]))->columnSpanFull()
+                /*
+                 | T-331 — coming back to a study that was left half-filled
+                 | opens it where the delegate stopped, not at the first page.
+                 | The record carries the step, so nothing has to be put in
+                 | the address and nothing breaks if it is not.
+                 */
+                ->startOnStep(fn (?Beneficiary $record): int => max(1, (int) ($record?->draft_step ?? 1)))
                 /*
                  | T-146 — the wizard is walked, not jumped.
                  |
@@ -2654,6 +2684,25 @@ class BeneficiaryResource extends Resource
                         $tint = fn (string $colour, string $text) => '<span class="text-'.$colour.'-600 dark:text-'
                             .$colour.'-400">'.e($text).'</span>';
 
+                        /*
+                         | T-331 — a study whose form was never finished.
+                         |
+                         | «مسودة» is true of it and of a finished file
+                         | waiting to be sent, and the two look identical in
+                         | the list. This is the line that tells them apart,
+                         | and it says which step to come back to.
+                         |
+                         | Under the badge rather than beside it: T-132 holds
+                         | this list to six columns so it fits the page, and
+                         | a seventh would undo that for everybody to buy a
+                         | marker for a few drafts.
+                         */
+                        if ($record->isIncompleteDraft()) {
+                            $lines[] = $tint('warning', __('sanabel.beneficiary.stopped_at_step', [
+                                'step' => $record->draft_step,
+                            ]));
+                        }
+
                         $reason = trim((string) $record->reject_reason_ar);
 
                         if ($reason !== '' && in_array($record->status, ['rejected', 'returned', 'suspended'], true)) {
@@ -2730,6 +2779,21 @@ class BeneficiaryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                /*
+                 | T-331 — and a way to see only those, which is how a
+                 | delegate finds the visit they were pulled away from.
+                 */
+                Tables\Filters\TernaryFilter::make('draft_step')
+                    ->label(__('sanabel.beneficiary.still_being_filled'))
+                    ->placeholder(__('sanabel.beneficiary.all_files'))
+                    ->trueLabel(__('sanabel.beneficiary.only_unfinished'))
+                    ->falseLabel(__('sanabel.beneficiary.only_finished'))
+                    ->queries(
+                        true: fn ($query) => $query->stillBeingFilled(),
+                        false: fn ($query) => $query->formFinished(),
+                        blank: fn ($query) => $query,
+                    ),
+
                 Tables\Filters\SelectFilter::make('status')
                     ->label(__('sanabel.beneficiary.status'))
                     ->options(collect(Beneficiary::STATUSES)->mapWithKeys(fn ($s) => [$s => __('sanabel.status.'.$s)])),

@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToRegion;
 use App\Models\Concerns\TracksCreator;
 use App\Services\DependencyRules;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -245,6 +246,8 @@ class Beneficiary extends Model
             'privacy_consent_on' => 'date',
             'declaration_on' => 'date',
             'birth_date' => 'date',
+            // T-331 — the wizard step a half-filled study stopped at.
+            'draft_step' => 'integer',
             'works' => 'boolean',
             'has_certificate' => 'boolean',
             'can_teach_quran' => 'boolean',
@@ -523,6 +526,29 @@ class Beneficiary extends Model
     public function privacyConsentContradicts(): bool
     {
         return $this->privacy_consent === true && $this->privacy_policy_seen === false;
+    }
+
+    /*
+     | T-331 — a study whose form was never finished.
+     |
+     | Deliberately not a status: the file is a draft either way, and the
+     | statuses are the association's own vocabulary. This says one narrower
+     | thing — the delegate is still filling it in — and it is what keeps a
+     | half-typed visit out of the queues that mean «ready for somebody».
+     */
+    public function isIncompleteDraft(): bool
+    {
+        return $this->draft_step !== null;
+    }
+
+    public function scopeStillBeingFilled(Builder $query): Builder
+    {
+        return $query->whereNotNull('draft_step');
+    }
+
+    public function scopeFormFinished(Builder $query): Builder
+    {
+        return $query->whereNull('draft_step');
     }
 
     /** T-65 — the personal data is gone; the record and its history are not. */

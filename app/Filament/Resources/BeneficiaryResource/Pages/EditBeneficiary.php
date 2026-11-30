@@ -10,6 +10,7 @@ class EditBeneficiary extends EditRecord
 {
     use Concerns\AttachesCaseDocuments;
     use Concerns\CaseDecisionActions;
+    use Concerns\KeepsAHalfFilledStudy;
 
     protected static string $resource = BeneficiaryResource::class;
 
@@ -42,11 +43,46 @@ class EditBeneficiary extends EditRecord
         return $data;
     }
 
+    /*
+     | T-331 — every «التالي» writes what has been typed.
+     |
+     | Only while the study is unfinished. A file whose form was completed is
+     | edited the way it always was: nothing saves behind the delegate's back,
+     | and nothing marks a live file half-filled.
+     */
+    public function keepStudySoFar(int $reachedStep): void
+    {
+        if (! $this->record->isIncompleteDraft()) {
+            return;
+        }
+
+        $data = $this->mutateFormDataBeforeSave($this->form->getRawState());
+
+        $this->record->forceFill($this->studyColumns($data))->save();
+        $this->record->forceFill(['draft_step' => $reachedStep])->save();
+
+        // The repeaters — members, incomes, debts, assets — are relationships,
+        // and this is the pass that writes them.
+        $this->form->model($this->record)->saveRelationships();
+
+        $this->storeDocuments();
+        $this->applyGates();
+    }
+
     protected function afterSave(): void
     {
         // T-152 — the papers handed over while the form was being filled.
         $this->storeDocuments();
         $this->applyGates();
+
+        /*
+         | T-331 — pressing «حفظ» is the delegate saying the study is done,
+         | whatever step they were standing on. The marker comes off, and the
+         | file stops being counted among the half-filled.
+         */
+        if ($this->record->isIncompleteDraft()) {
+            $this->record->forceFill(['draft_step' => null])->save();
+        }
     }
 
     protected function getHeaderActions(): array
