@@ -225,7 +225,13 @@ trait CaseDecisionActions
                     // it another way is answered here as well.
                     abort_unless(auth()->user()?->can('create', Assessment::class), 403);
 
-                    $assessment = app(AssessmentService::class)->create($this->record, status: 'approved');
+                    try {
+                        $assessment = app(AssessmentService::class)->create($this->record, status: 'approved');
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()
                         ->title(__('sanabel.actions.assessment_done'))
@@ -283,7 +289,19 @@ trait CaseDecisionActions
                 ->requiresConfirmation()
                 ->modalDescription(__('sanabel.actions.verify_in_field_help'))
                 ->action(function () {
-                    app(CaseService::class)->verifyInField($this->record, auth()->user());
+                    /*
+                     | T-330 — this is the button that answered a finished
+                     | study with an error page. The guards below it speak
+                     | Arabic and are meant to be read; unhandled, they were
+                     | rendered as a crash instead.
+                     */
+                    try {
+                        app(CaseService::class)->verifyInField($this->record, auth()->user());
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.verified_in_field'))->success()->send();
                 }),
@@ -296,7 +314,13 @@ trait CaseDecisionActions
                 ->requiresConfirmation()
                 ->modalDescription(__('sanabel.actions.endorse_help'))
                 ->action(function () {
-                    app(CaseService::class)->endorse($this->record, auth()->user());
+                    try {
+                        app(CaseService::class)->endorse($this->record, auth()->user());
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.endorsed'))->success()->send();
                 }),
@@ -320,7 +344,13 @@ trait CaseDecisionActions
                         ->required(),
                 ])
                 ->action(function (array $data) {
-                    app(CaseService::class)->returnToField($this->record, auth()->user(), $data['note']);
+                    try {
+                        app(CaseService::class)->returnToField($this->record, auth()->user(), $data['note']);
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.returned_to_field'))->warning()->send();
                 }),
@@ -334,7 +364,13 @@ trait CaseDecisionActions
                     && auth()->user()->can('approve', $this->record))
                 ->requiresConfirmation()
                 ->action(function () {
-                    app(CaseService::class)->approve($this->record, auth()->user());
+                    try {
+                        app(CaseService::class)->approve($this->record, auth()->user());
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.approved'))->success()->send();
                 }),
@@ -350,7 +386,13 @@ trait CaseDecisionActions
                         ->required(),
                 ])
                 ->action(function (array $data) {
-                    app(CaseService::class)->reject($this->record, auth()->user(), $data['reason_ar']);
+                    try {
+                        app(CaseService::class)->reject($this->record, auth()->user(), $data['reason_ar']);
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.rejected'))->danger()->send();
                 }),
@@ -378,7 +420,13 @@ trait CaseDecisionActions
                         ->required(),
                 ])
                 ->action(function (array $data) {
-                    app(CaseService::class)->suspend($this->record, $data['reason_ar']);
+                    try {
+                        app(CaseService::class)->suspend($this->record, $data['reason_ar']);
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.suspended'))->warning()->send();
                 }),
@@ -389,7 +437,13 @@ trait CaseDecisionActions
                 ->visible(fn () => auth()->user()->can('publish', $this->record))
                 ->requiresConfirmation()
                 ->action(function () {
-                    app(CaseService::class)->publish($this->record);
+                    try {
+                        app(CaseService::class)->publish($this->record);
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     Notification::make()->title(__('sanabel.actions.published'))->success()->send();
                 }),
