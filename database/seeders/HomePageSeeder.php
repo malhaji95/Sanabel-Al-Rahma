@@ -429,7 +429,7 @@ class HomePageSeeder extends Seeder
             // The policy's own page is PrivacyPolicySeeder's, text and version
             // and all. A placeholder opened here would take its slug.
             ['سياسة الخصوصية', 'privacy', false],
-            ['لجنة الرقابة والتفتيش الداخلي', 'internal-oversight', true],
+            ['لجنة الرقابة والتدقيق الداخلي', 'internal-oversight', true],
             ['شروط الاستخدام', 'terms', true],
             ['الأسئلة الشائعة', 'faq', true],
             ['الشفافية المالية', 'financial-transparency', true],

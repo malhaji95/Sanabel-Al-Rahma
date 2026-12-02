@@ -316,7 +316,7 @@ class RoleAndPermissionSeeder extends Seeder
         'deputy_executive_director' => 'نائب المدير التنفيذي',
         'deputy_area_supervisor' => 'نائب مشرف المناديب',
         'treasurer' => 'أمين الصندوق',
-        'oversight_director' => 'مدير لجنة الرقابة والتفتيش',
+        'oversight_director' => 'مدير لجنة الرقابة والتدقيق',
         'operations_officer' => 'مسؤول العمليات',
         'data_officer' => 'موظف البيانات',
         'data_supervisor' => 'مسؤول البيانات',

@@ -23,7 +23,7 @@ beforeEach(function () {
 
     $this->page = Page::create([
         'slug' => 'internal-oversight',
-        'title_ar' => 'لجنة الرقابة والتفتيش الداخلي',
+        'title_ar' => 'لجنة الرقابة والتدقيق الداخلي',
         'is_published' => true,
     ]);
 });
