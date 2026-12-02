@@ -169,6 +169,45 @@
                         {{ __('sanabel.public.menu.'.$key) }}
                     </a>
                 @endforeach
+
+                {{-- T-336 — the way out, on a telephone.
+
+                     T-327 put the account menu behind `sm:` and said the
+                     account is reached from the bottom bar's «حسابي». That
+                     bar leads to the donor page, and the only button that
+                     ends a session lives in the menu that was hidden: a
+                     member of staff who signed in on a telephone had no way
+                     to sign out of the public site at all, and no way in
+                     either, because the «تسجيل الدخول» button is the other
+                     half of the same hidden component.
+
+                     So the two rows the bottom bar cannot carry are here,
+                     and only below `sm`, where the bar has them already. --}}
+                <div class="mt-2 border-t pt-2 sm:hidden" style="border-color: var(--border);"
+                     data-testid="drawer-account">
+                    @auth
+                        <p class="px-3 pb-1 text-xs" style="color: var(--text-muted);">
+                            {{ __('sanabel.public.my_account') }} — {{ auth()->user()->name }}
+                        </p>
+
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit"
+                                    class="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start"
+                                    style="color: var(--text);">
+                                <x-brand.icon name="person" class="h-5 w-5" style="color: var(--accent);" />
+                                {{ __('sanabel.public.logout_full') }}
+                            </button>
+                        </form>
+                    @else
+                        <a href="{{ route('login') }}" x-on:click="drawer = false"
+                           class="flex items-center gap-3 rounded-lg px-3 py-3 no-underline"
+                           style="color: var(--text);">
+                            <x-brand.icon name="person" class="h-5 w-5" style="color: var(--accent);" />
+                            {{ __('sanabel.public.login') }}
+                        </a>
+                    @endauth
+                </div>
             </nav>
         </div>
     </header>
