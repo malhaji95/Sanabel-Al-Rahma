@@ -203,6 +203,9 @@ return [
             // carries Filament's five a minute.
             'login' => env('SANABEL_RATE_LOGIN', 5),
             'login_per_hour' => env('SANABEL_RATE_LOGIN_HOUR', 20),
+            // T-337 — the donor's own registration form, which writes rows.
+            'register' => env('SANABEL_RATE_REGISTER', 5),
+            'register_per_hour' => env('SANABEL_RATE_REGISTER_HOUR', 20),
             // Reads: a donor paging a list, a delegate opening files.
             'api' => env('SANABEL_RATE_API', 90),
             // Writes: a basket hold, a declared transfer, an approval.
@@ -266,6 +269,7 @@ return [
                 'api/*',
                 // A login form carries a CSRF token tied to one session.
                 'login',
+                'register',
                 'admin/login',
                 'association/login',
                 'provider/login',

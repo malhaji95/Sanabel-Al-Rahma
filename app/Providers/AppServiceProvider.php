@@ -170,5 +170,17 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perHour($limits['login_per_hour'])->by($key),
             ];
         });
+
+        /*
+         | T-337 — the donor's registration form. Keyed on the address alone:
+         | the login's key carries the email because one person guessing at
+         | one account is the thing being counted there, and here the thing
+         | being counted is one address writing many accounts, each with an
+         | email nobody has used before.
+         */
+        RateLimiter::for('register', fn (Request $request) => [
+            Limit::perMinute($limits['register'])->by((string) $request->ip()),
+            Limit::perHour($limits['register_per_hour'])->by((string) $request->ip()),
+        ]);
     }
 }

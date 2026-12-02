@@ -12,6 +12,11 @@
 
             <h1 class="text-xl">{{ __('sanabel.public.login') }}</h1>
 
+            {{-- T-335 — the rule of 2 December: every form says the reason it
+                 refused. This page said the address was wrong under the box
+                 and nothing above it. --}}
+            <x-form-errors />
+
             <div>
                 <label class="field-label" for="email">{{ __('sanabel.user.email') }}</label>
                 <input id="email" type="email" name="email" value="{{ old('email') }}"
@@ -29,11 +34,12 @@
                 {{ __('sanabel.auth.remember') }}
             </label>
 
-            @error('email')
-                <div class="alert-danger" role="alert">{{ $message }}</div>
-            @enderror
-
             <button type="submit" class="btn-primary w-full">{{ __('sanabel.public.login') }}</button>
+
+            {{-- T-337 — the way to an account, which this page did not have. --}}
+            <a href="{{ route('register') }}" class="block text-center text-sm">
+                {{ __('sanabel.auth.no_account') }}
+            </a>
         </form>
     </div>
 @endsection

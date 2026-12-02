@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\GovernanceDocumentController;
 use App\Http\Controllers\PublicController;
@@ -97,6 +98,18 @@ Route::get('/login', [LoginController::class, 'show'])->name('login')->middlewar
 // one.
 Route::post('/login', [LoginController::class, 'store'])->middleware(['guest', 'throttle:login']);
 Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
+/*
+ | T-337 — the donor makes their own account.
+ |
+ | Limited on the address alone, and not on the address with the email the way
+ | the login is: a login is one person guessing at one account, and a key that
+ | carries the email counts those guesses separately. This form is the other
+ | shape — one script writing a hundred accounts, each with an email of its
+ | own — and only the address is the same across them all.
+ */
+Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware('guest');
+Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register']);
 
 // Donor portal (T-26).
 Route::middleware('auth')->group(function () {
