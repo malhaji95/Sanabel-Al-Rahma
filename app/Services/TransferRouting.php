@@ -22,7 +22,12 @@ class TransferRouting
      * The wallet a donor transfers to, or null until the association enters
      * one — in which case the screens say so rather than showing a blank.
      *
-     * @return array{wallet:string,holder:string}|null
+     * T-332 — شام كاش gives a wallet two identifiers: the long one the app
+     * and the code are read by, and a sixteen-digit account number a person
+     * types into a transfer by hand. The association asked for both, because
+     * a donor at a counter has no code to photograph.
+     *
+     * @return array{wallet:string,holder:string,account:?string}|null
      */
     public function wallet(): ?array
     {
@@ -36,6 +41,8 @@ class TransferRouting
         return [
             'wallet' => $number,
             'holder' => trim((string) ($stored['holder'] ?? '')) ?: config('brand.name'),
+            // Optional: the association may have only the one identifier.
+            'account' => trim((string) ($stored['account'] ?? '')) ?: null,
         ];
     }
 }

@@ -27,7 +27,9 @@ beforeEach(function () {
 
 it('sends every donor to the one wallet', function () {
     expect($this->routing->wallet())
-        ->toBe(['wallet' => '0900000000', 'holder' => 'جمعية سنابل الوفاء']);
+        // T-332 — and the hand-typed account number beside it, null until
+        // the association enters one.
+        ->toBe(['wallet' => '0900000000', 'holder' => 'جمعية سنابل الوفاء', 'account' => null]);
 });
 
 it('says nothing rather than showing a blank when no wallet was entered', function () {

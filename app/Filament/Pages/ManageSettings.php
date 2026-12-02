@@ -73,6 +73,7 @@ class ManageSettings extends Page implements HasForms
             [
                 'platform_wallet_number' => $wallet['number'] ?? null,
                 'platform_wallet_holder' => $wallet['holder'] ?? null,
+                'platform_wallet_account' => $wallet['account'] ?? null,
             ],
         ));
     }
@@ -112,6 +113,14 @@ class ManageSettings extends Page implements HasForms
 
                 Forms\Components\TextInput::make('platform_wallet_holder')
                     ->label(__('sanabel.settings.keys.platform_wallet_holder')),
+
+                /*
+                 | T-332 — the number a donor types by hand, beside the one
+                 | the code carries. Left empty it is simply not drawn.
+                 */
+                Forms\Components\TextInput::make('platform_wallet_account')
+                    ->label(__('sanabel.settings.keys.platform_wallet_account'))
+                    ->helperText(__('sanabel.settings.help.platform_wallet_account')),
 
                 /*
                  | T-251 — what the gift card prints under the association's
@@ -223,6 +232,9 @@ class ManageSettings extends Page implements HasForms
                 : null,
             'holder' => filled($state['platform_wallet_holder'] ?? null)
                 ? trim((string) $state['platform_wallet_holder'])
+                : null,
+            'account' => filled($state['platform_wallet_account'] ?? null)
+                ? trim((string) $state['platform_wallet_account'])
                 : null,
         ]);
 
