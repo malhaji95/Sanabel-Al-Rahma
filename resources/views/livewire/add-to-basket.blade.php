@@ -2,6 +2,8 @@
      below appears with the digit rather than a round trip after it. Livewire
      still owns the value; this only reads it. --}}
 <div x-data="{ typed: @js((int) $amount), remaining: {{ $remaining }} }">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     @if ($remaining <= 0)
         {{-- Named, because coverage answers one month and not the family's
              whole future: the next month opens on its own date. --}}

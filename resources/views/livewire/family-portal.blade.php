@@ -1,4 +1,6 @@
 <div>
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     @if (! $family)
         <x-empty-state :title="__('sanabel.portal.no_family_file')" />
     @else

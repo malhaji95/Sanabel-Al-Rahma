@@ -8,6 +8,8 @@
     so rather than leaving a donor to assume.
 --}}
 <div class="mx-auto max-w-xl">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     <h1 class="text-xl">{{ __('sanabel.public.general_donation') }}</h1>
     <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
         {{ __('sanabel.public.general_donation_body') }}

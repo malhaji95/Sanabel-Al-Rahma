@@ -7,6 +7,8 @@
     have not adopted is not drawn — «لن نعرض رقمًا افتراضيًا» is theirs.
 --}}
 <div class="mx-auto max-w-3xl">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     <h1 class="text-xl">{{ __('sanabel.contact.title') }}</h1>
     <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
         {{ __('sanabel.contact.lead') }}

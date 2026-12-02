@@ -1,4 +1,6 @@
 <div class="space-y-6">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     <div>
         <h1 class="text-2xl">{{ __('sanabel.public.basket') }}</h1>
         @if ($items->isNotEmpty())

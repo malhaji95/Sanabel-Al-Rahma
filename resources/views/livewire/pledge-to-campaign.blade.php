@@ -1,4 +1,6 @@
 <div class="mt-auto pt-4">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     @if ($remaining <= 0)
         <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.public.campaign_closed') }}</p>
     @else

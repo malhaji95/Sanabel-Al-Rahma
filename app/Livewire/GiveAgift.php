@@ -7,6 +7,7 @@ use App\Models\Campaign;
 use App\Models\Donor;
 use App\Models\GiftCard;
 use App\Payments\PaymentGateway;
+use App\Services\CallingCodes;
 use App\Services\GiftService;
 use App\Services\IdentityFormat;
 use App\Services\MediaService;
@@ -278,6 +279,28 @@ class GiveAgift extends Component
         );
     }
 
+    /*
+     | T-334 — «لازم يكون في خيار معاينة بعد كتابة معلومات البطاقة».
+     |
+     | Which card is being looked at, or null. Held on the server rather than
+     | drawn in the browser because the names are bound with a deferred
+     | `wire:model`: a preview assembled in javascript would show whatever was
+     | typed last time, and a preview that lags is worse than none. Any
+     | Livewire action carries the current state with it, so by the time this
+     | runs the names are the ones on the screen.
+     */
+    public ?int $previewCard = null;
+
+    public function previewFilled(int $index): void
+    {
+        $this->previewCard = isset($this->cards[$index]) ? $index : null;
+    }
+
+    public function closePreview(): void
+    {
+        $this->previewCard = null;
+    }
+
     public function render()
     {
         return view('livewire.give-a-gift', [
@@ -286,6 +309,8 @@ class GiveAgift extends Component
                 ->orderByDesc('id')->pluck('title_ar', 'id'),
             'amounts' => GiftService::amounts(),
             'transferWallet' => app(TransferRouting::class)->wallet(),
+            // T-334 — every country, named in Arabic and sorted as Arabic.
+            'callingCodes' => app(CallingCodes::class)->all(),
         ])->layout('layouts.app');
     }
 }

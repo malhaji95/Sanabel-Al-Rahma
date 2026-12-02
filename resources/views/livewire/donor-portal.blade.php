@@ -1,4 +1,6 @@
 <div class="space-y-6">
+    {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
+    <x-form-errors />
     <div class="flex flex-wrap items-center justify-between gap-4">
         <h1 class="text-2xl">{{ __('sanabel.public.my_donations') }}</h1>
 
