@@ -48,13 +48,14 @@ class RegisterController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:160', 'unique:users,email'],
-            // The same rule the donation form has carried since T-108, so
-            // a number accepted at one counter is accepted at the other.
-            'phone' => ['required', 'string', 'digits:'.IdentityFormat::PHONE_DIGITS],
+            // T-339 — the same rule at every counter, and it is the rule
+            // that carries a country: without one, two donors in two
+            // countries are one row.
+            'phone' => ['required', 'string', IdentityFormat::phoneRule()],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
-        $phone = (string) IdentityFormat::digits($data['phone']);
+        $phone = (string) IdentityFormat::msisdn($data['phone']);
 
         /*
          | T-108 made the telephone the thing that says a returning guest is

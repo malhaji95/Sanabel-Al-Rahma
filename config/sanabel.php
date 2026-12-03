@@ -52,6 +52,19 @@ return [
     ),
 
     /*
+     | T-339 — the country a telephone number belongs to when nobody said.
+     |
+     | A donor typing 0931234567 means Syria, because that is where the
+     | association works; the same ten digits typed by somebody in Amman mean
+     | Jordan, and the picker beside the field is how they say so. This is the
+     | assumption made only when the number carries no code of its own.
+     |
+     | Data, not code (rule 5): the association moving, or adding a second
+     | country, is a line in `.env`.
+     */
+    'default_dial' => env('SANABEL_DEFAULT_DIAL', '963'),
+
+    /*
      | T-87 — how long a page of the donor's list of families is held before it
      | is computed again.
      |

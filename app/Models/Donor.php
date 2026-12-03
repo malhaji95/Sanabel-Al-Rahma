@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\IdentityFormat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,7 +30,16 @@ class Donor extends Model
      */
     public static function hashPhone(string $phone): string
     {
-        $normalised = preg_replace('/\D+/', '', $phone) ?: $phone;
+        /*
+         | T-339 — written one way before it is hashed, so that 0931234567 and
+         | +963 931 234 567 are one donor, and a Jordanian 079… and a Syrian
+         | 079… are two. It used to strip the punctuation and no more, which
+         | made the second pair one row.
+         |
+         | The rows written under the old rule were re-hashed by the migration
+         | of 3 December; there is no second spelling left in the table.
+         */
+        $normalised = IdentityFormat::msisdn($phone) ?: $phone;
 
         return hash_hmac('sha256', $normalised, (string) config('app.key'));
     }

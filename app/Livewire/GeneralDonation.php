@@ -88,8 +88,10 @@ class GeneralDonation extends Component
             'amount' => ['required', 'integer', 'min:1'],
             'transactionRef' => ['required', 'string', 'max:191'],
             'name' => $signedIn ? null : ['required', 'string', 'min:3', 'max:191'],
-            // T-121 — ten digits here too, when one is given at all.
-            'phone' => $signedIn ? null : ['nullable', 'string', 'digits:'.IdentityFormat::PHONE_DIGITS],
+            // T-121 asked for a length here too; T-339 replaced it with a
+            // rule that carries a country, because without one a Syrian 079…
+            // and a Jordanian 079… were one donor with both their gifts.
+            'phone' => $signedIn ? null : ['nullable', 'string', IdentityFormat::phoneRule()],
             // T-123 — the slip for the transfer, image or PDF.
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:8192'],
         ]), attributes: [
@@ -170,7 +172,7 @@ class GeneralDonation extends Component
      */
     private function guestDonor(): Donor
     {
-        $phone = (string) IdentityFormat::digits($this->phone);
+        $phone = (string) IdentityFormat::msisdn($this->phone);
 
         if ($phone === '') {
             return Donor::create(['name_ar' => trim($this->name)]);

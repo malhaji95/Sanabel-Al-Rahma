@@ -431,7 +431,13 @@
                             {{ __('sanabel.donor.phone') }}
                             <span class="font-normal" style="color: var(--text-muted);">{{ __('sanabel.optional') }}</span>
                         </label>
-                        <input id="gift-donor-phone" type="tel" dir="ltr" wire:model="phone" class="field tabular">
+                        {{-- T-339 — the code travels with the number. --}}
+                        <x-phone-field
+                            name="phone"
+                            id="gift-donor-phone"
+                            wire:model="phone"
+                            class="field tabular w-full"
+                        />
                         @error('phone')
                             <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror

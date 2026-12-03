@@ -69,7 +69,9 @@
         </div>
     </div>
 @else
-    <a href="{{ route('login') }}" class="btn-primary no-underline">
-        {{ __('sanabel.public.login') }}
+    {{-- T-339 — «وفوق بالقائمة الزر هو تسجيل دخول/حساب جديد». One door, and
+         the visitor is told both things are behind it. --}}
+    <a href="{{ route('login') }}" class="btn-primary whitespace-nowrap no-underline">
+        {{ __('sanabel.public.login_or_register') }}
     </a>
 @endauth

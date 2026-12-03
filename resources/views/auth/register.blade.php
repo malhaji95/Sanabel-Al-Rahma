@@ -39,15 +39,13 @@
                        class="field" dir="ltr" required autocomplete="email">
             </div>
 
-            <div>
-                <label class="field-label" for="phone">{{ __('sanabel.auth.phone') }}</label>
-                <input id="phone" type="tel" name="phone" value="{{ old('phone') }}"
-                       class="field" dir="ltr" inputmode="numeric"
-                       required autocomplete="tel">
-                <p class="mt-1 text-xs" style="color: var(--text-muted);">
-                    {{ __('sanabel.auth.phone_help') }}
-                </p>
-            </div>
+            <x-phone-field
+                name="phone"
+                id="phone"
+                required
+                :label="__('sanabel.auth.phone')"
+                :help="__('sanabel.auth.phone_help')"
+            />
 
             <div>
                 <label class="field-label" for="password">{{ __('sanabel.user.password') }}</label>

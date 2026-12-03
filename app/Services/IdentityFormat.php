@@ -55,6 +55,80 @@ final class IdentityFormat
     }
 
     /**
+     * A telephone number the system can tell apart from somebody else's.
+     *
+     * T-339 — it must carry a country, either written into it or taken from
+     * the default, and the rest must be a plausible subscriber number. E.164
+     * caps the whole thing at fifteen digits; the floor of eight is what
+     * stops half a number being stored as a whole one.
+     */
+    public static function phoneRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            if (blank($value)) {
+                return;
+            }
+
+            $full = self::msisdn((string) $value);
+            $length = strlen((string) $full);
+
+            if ($length < 8 || $length > 15) {
+                $fail(__('sanabel.auth.phone_length'));
+
+                return;
+            }
+
+            if (app(CallingCodes::class)->dialOf((string) $full) === null) {
+                $fail(__('sanabel.auth.phone_country'));
+            }
+        };
+    }
+
+    /**
+     * One telephone number written one way, so that two spellings of it are
+     * one donor and two people are never one.
+     *
+     * T-339 — «رقم الجوال لازم يكون فيه مفتاح الدولة والرقم حتى ما يصير
+     * تعارض», 3 December. The donation forms took ten local digits and
+     * nothing else, so a Syrian on 0791234567 and a Jordanian on 0791234567
+     * hashed the same and the system counted them as one person giving
+     * twice.
+     *
+     * The rule, and it is the whole rule:
+     *
+     *   00963931234567  →  963931234567   an international prefix, dropped
+     *   +963 931 234567 →  963931234567   punctuation, dropped
+     *   0931234567      →  963931234567   a national trunk 0, replaced by
+     *                                     the default country's code
+     *   963931234567    →  963931234567   already written in full
+     *
+     * The default country is configuration (`sanabel.default_dial`), because
+     * a dialling code is data about where the association works, and rule 5
+     * keeps that out of the code.
+     *
+     * A number this cannot place is returned as its digits, unchanged. It is
+     * not the formatter's business to refuse one; validation says so, where
+     * the person who typed it can read the reason.
+     */
+    public static function msisdn(?string $value): ?string
+    {
+        $digits = self::digits($value);
+
+        if ($digits === null) {
+            return null;
+        }
+
+        // The international access prefix people dial from a landline.
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = ltrim((string) config('sanabel.default_dial', '963'), '+').substr($digits, 1);
+        }
+
+        return $digits === '' ? null : $digits;
+    }
+
+    /**
      * The digits of a number as typed: Arabic-Indic read as the digits they
      * are, and the spaces, dashes and brackets people put in a telephone
      * number dropped.

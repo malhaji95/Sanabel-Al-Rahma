@@ -148,7 +148,8 @@ class GiveAgift extends Component
             'cards.*.send_at' => ['nullable', 'date'],
             'transactionRef' => ['required', 'string', 'max:191'],
             'name' => $signedIn ? null : ['required', 'string', 'min:3', 'max:191'],
-            'phone' => $signedIn ? null : ['nullable', 'string', 'digits:'.IdentityFormat::PHONE_DIGITS],
+            // T-339 — the donor's own number, carrying its country.
+            'phone' => $signedIn ? null : ['nullable', 'string', IdentityFormat::phoneRule()],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:8192'],
         ]), attributes: [
             'cards.*.gift_card_id' => __('sanabel.gift.card'),
@@ -265,7 +266,7 @@ class GiveAgift extends Component
     /** The donor record behind a signed-out gift (T-108). */
     private function guestDonor(): Donor
     {
-        $phone = (string) IdentityFormat::digits($this->phone);
+        $phone = (string) IdentityFormat::msisdn($this->phone);
 
         if ($phone === '') {
             return Donor::create(['name_ar' => trim($this->name)]);

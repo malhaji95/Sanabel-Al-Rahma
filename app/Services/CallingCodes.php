@@ -53,6 +53,37 @@ class CallingCodes
     }
 
     /**
+     * The calling code an international number begins with, longest first.
+     *
+     * T-339 — longest first because the codes nest: +1 is the United States
+     * and +1868 is Trinidad, and reading +1 off a Trinidadian number would
+     * make it an American one. Sorting the candidates by length and taking
+     * the first is the whole rule.
+     *
+     * @param  string  $digits  digits only, no plus
+     */
+    public function dialOf(string $digits): ?string
+    {
+        $candidates = [];
+
+        foreach ($this->all() as $row) {
+            $bare = ltrim($row['dial'], '+');
+
+            if ($bare !== '' && str_starts_with($digits, $bare)) {
+                $candidates[] = $bare;
+            }
+        }
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, fn (string $a, string $b) => strlen($b) <=> strlen($a));
+
+        return $candidates[0];
+    }
+
+    /**
      * The name to show beside a chosen code, when one country owns it.
      *
      * +1 is twenty-five countries and +963 is one. Naming a shared code after
