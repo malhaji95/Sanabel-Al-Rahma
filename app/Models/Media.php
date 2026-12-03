@@ -14,7 +14,7 @@ class Media extends Model
     use Auditable, HasFactory, SoftDeletes, TracksCreator;
 
     protected $fillable = [
-        'owner_type', 'owner_id', 'kind', 'storage_key', 'visibility', 'mime', 'size_bytes',
+        'owner_type', 'owner_id', 'kind', 'storage_key', 'visibility', 'mime', 'size_bytes', 'content_hash',
         'scan_status', 'scanned_at', 'scan_note', 'uploaded_by', 'created_by',
     ];
 

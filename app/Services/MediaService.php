@@ -60,7 +60,9 @@ class MediaService
             $config['allowed'][$mime],
         );
 
-        Storage::disk($disk)->put($path, $file->get(), 'private');
+        $bytes = $file->get();
+
+        Storage::disk($disk)->put($path, $bytes, 'private');
 
         /*
          | Clean means it passed every check this system can run. It is not a
@@ -78,6 +80,12 @@ class MediaService
             'visibility' => 'internal',
             'mime' => $mime,
             'size_bytes' => $size,
+            /*
+             | T-344 — what the file actually contained, taken from the bytes
+             | on their way to the disk rather than read back afterwards: one
+             | pass, and no window in which the two could differ.
+             */
+            'content_hash' => hash('sha256', $bytes),
             'scan_status' => $held ? Media::PENDING : Media::CLEAN,
             'scanned_at' => $held ? null : now(),
             'uploaded_by' => $uploader?->getKey(),
