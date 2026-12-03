@@ -72,3 +72,54 @@ it('ships the field application with the page that needs it', function () {
     // Vite rewrites the name, so the built asset is what the page must carry.
     expect($html)->toMatch('#/build/assets/field-[A-Za-z0-9_-]+\.js#');
 });
+
+/*
+ | T-350 — the renderer, and the one thing about it that only the live site
+ | would have caught.
+ */
+
+it('asks for a referrer on the one request that needs it', function () {
+    $delegate = userWithRole('delegate', ['region_id' => regionWithRates()->id]);
+
+    $html = $this->actingAs($delegate)->get('/field')->assertOk()->getContent();
+
+    /*
+     | This application sends `Referrer-Policy: no-referrer` on every response,
+     | so a browser attaches no `Referer` to anything — and Sanctum decides a
+     | request comes from our own front end by reading `Referer` or `Origin`.
+     | A browser sends `Origin` on a POST and not on a same-origin GET, so the
+     | queue's POST authenticates and this GET answered 401 for ever.
+     |
+     | Only on the live site: the suite calls the route directly, where no
+     | header policy applies, and every test of it passed throughout.
+     */
+    expect($html)->toContain("referrerPolicy: 'same-origin'");
+});
+
+it('still refuses to leak a referrer to anybody else', function () {
+    $delegate = userWithRole('delegate', ['region_id' => regionWithRates()->id]);
+
+    // The document's policy is untouched; one request asks for an exception
+    // to itself.
+    $this->actingAs($delegate)->get('/field')
+        ->assertHeader('Referrer-Policy', 'no-referrer');
+});
+
+it('draws the file from the schema and names no field itself', function () {
+    $delegate = userWithRole('delegate', ['region_id' => regionWithRates()->id]);
+
+    $html = $this->actingAs($delegate)->get('/field')->assertOk()->getContent();
+
+    expect($html)->toContain('data-testid="family-form"');
+
+    /*
+     | The renderer walks the schema. If a field name ever appears in the
+     | markup, somebody has started writing the study out by hand, and the
+     | copy that drifts is the one a delegate holds in a village.
+     */
+    $partial = file_get_contents(resource_path('views/field/_family-form.blade.php'));
+
+    foreach (['first_name', 'national_id_encrypted', 'monthly_rent', 'severity_band'] as $field) {
+        expect($partial)->not->toContain("'{$field}'");
+    }
+});

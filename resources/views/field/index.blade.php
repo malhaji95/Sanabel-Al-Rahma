@@ -87,7 +87,45 @@
         </div>
     </div>
 
-    <form class="card space-y-5" @submit.prevent="save()">
+    {{--
+        T-350 — the way into a new family file, and back into one left
+        half-filled. Both sit above the visit form rather than behind a menu:
+        a delegate standing in a doorway should not have to look for either.
+    --}}
+    <div class="card mb-6 space-y-3" x-show="mode === 'visit'" x-cloak data-testid="family-entry">
+        <button type="button" class="btn-primary w-full justify-center" @click="startFamily()">
+            {{ __('sanabel.field.new_family') }}
+        </button>
+
+        <template x-if="families.length">
+            <div class="space-y-2">
+                <p class="text-sm font-medium">
+                    <span class="tabular" x-text="families.length"></span>
+                    {{ __('sanabel.field.families_on_device') }}
+                </p>
+
+                <template x-for="entry in families" :key="entry.client_uuid">
+                    <button type="button"
+                            class="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-start text-sm"
+                            style="border-color: var(--border);"
+                            @click="resumeFamily(entry)">
+                        <span x-text="entry.values?.beneficiaries?.first_name || '{{ __('sanabel.field.resume_family') }}'"></span>
+
+                        {{-- The countdown of T-348: seven days end in a
+                             warning the delegate read, never in work that
+                             disappeared overnight. --}}
+                        <span class="shrink-0 text-xs" style="color: var(--text-muted);"
+                              x-show="daysLeft(entry.queued_at) <= 4"
+                              x-text="@js(__('sanabel.field.days_left', ['count' => ':n'])).replace(':n', daysLeft(entry.queued_at))"></span>
+                    </button>
+                </template>
+            </div>
+        </template>
+    </div>
+
+    @include('field._family-form')
+
+    <form class="card space-y-5" x-show="mode === 'visit'" x-cloak @submit.prevent="save()">
         <label class="block">
             <span class="field-label">{{ __('sanabel.field.case') }}</span>
             <select x-model="form.beneficiary_id" class="field" required>
@@ -172,6 +210,24 @@
             // T-329 — install card state.
             installable: false,
             showInstall: false,
+
+            /*
+             | T-350 — adding a whole family from the field.
+             |
+             | `mode` is which screen is open: the visit form this page has
+             | always carried, or the family file drawn from the schema.
+             | `values` is keyed by table, exactly as the schema is, so saving
+             | is a copy and not a translation.
+             */
+            mode: 'visit',
+            schema: { steps: [] },
+            lists: {},
+            limits: { unsent_families: 25, warn_at: 20, keep_unsent_days: 7 },
+            stepIndex: 0,
+            values: {},
+            rowsByTable: {},
+            familyUuid: null,
+            families: [],
             form: {
                 beneficiary_id: '',
                 visited_at: new Date().toISOString().slice(0, 16),
@@ -210,11 +266,222 @@
                 )
             },
 
+            get currentStep() {
+                return this.schema.steps[this.stepIndex] || { groups: [] }
+            },
+
+            labelFor(field) {
+                return field.label || field.name
+            },
+
+            /*
+             | A select reads the words the schema brought with it. The key is
+             | the field's own name when the association names a list after the
+             | field, which is the common case, and the list is empty rather
+             | than invented when it is not.
+             */
+            optionsFor(field) {
+                return this.lists[field.name] || this.lists[field.list] || {}
+            },
+
+            rows(group) {
+                this.rowsByTable[group.table] ||= []
+
+                return this.rowsByTable[group.table]
+            },
+
+            addRow(group) {
+                this.rows(group).push(Object.fromEntries(group.fields.map((f) => [f.name, ''])))
+            },
+
+            removeRow(group, index) {
+                this.rows(group).splice(index, 1)
+            },
+
+            /*
+             | Fetched once where there is a network and kept on the device.
+             | It holds no family, so it lives in ordinary storage rather than
+             | in the sealed queue; what it would tell somebody who read it is
+             | which questions the association asks.
+             */
+            async loadSchema() {
+                try {
+                    /*
+                     | `referrerPolicy` is not decoration. This application
+                     | sends `Referrer-Policy: no-referrer` on every response,
+                     | so a browser attaches no `Referer` to anything — and
+                     | Sanctum decides a request comes from our own front end
+                     | by reading `Referer` or `Origin`. A browser sends
+                     | `Origin` on a POST and not on a same-origin GET, so the
+                     | queue's POST authenticates and this GET would answer 401
+                     | for ever, on the live site only: the suite calls the
+                     | route directly, where no header policy applies.
+                     |
+                     | Asking for the referrer on this one request overrides the
+                     | document's policy for it alone. Our addresses still reach
+                     | nobody else.
+                     */
+                    const response = await fetch('/api/field/form', {
+                        headers: { Accept: 'application/json' },
+                        credentials: 'same-origin',
+                        referrerPolicy: 'same-origin',
+                    })
+
+                    if (response.ok) {
+                        const body = await response.json()
+                        localStorage.setItem('sanabel:field-form', JSON.stringify(body))
+                        this.applySchema(body)
+
+                        return
+                    }
+                } catch {
+                    // No network. The copy on the device is the whole point.
+                }
+
+                try {
+                    const kept = localStorage.getItem('sanabel:field-form')
+
+                    if (kept) {
+                        this.applySchema(JSON.parse(kept))
+                    }
+                } catch {
+                    // Storage refused, which a private window does.
+                }
+            },
+
+            applySchema(body) {
+                this.schema = { steps: body.steps || [] }
+                this.lists = body.lists || {}
+                this.limits = body.limits || this.limits
+            },
+
+            /** Starts a file, or refuses when the device is already full. */
+            async startFamily() {
+                if (! this.schema.steps.length) {
+                    this.message = @js(__('sanabel.field.form_unavailable'));
+
+                    return
+                }
+
+                const unsent = await window.SanabelField.unsentFamilies()
+
+                if (unsent >= this.limits.unsent_families) {
+                    this.message = @js(__('sanabel.field.device_full', ['count' => ':n'])).replace(':n', unsent)
+
+                    return
+                }
+
+                if (unsent >= this.limits.warn_at) {
+                    this.message = @js(__('sanabel.field.device_nearly_full', ['count' => ':n'])).replace(':n', unsent)
+                }
+
+                this.familyUuid = null
+                this.values = {}
+                this.rowsByTable = {}
+                this.stepIndex = 0
+                this.mode = 'family'
+                this.prepareStep()
+            },
+
+            /** Every table on this step gets an object before anything binds to it. */
+            prepareStep() {
+                for (const group of this.currentStep.groups) {
+                    if (group.repeats) {
+                        this.rowsByTable[group.table] ||= []
+
+                        continue
+                    }
+
+                    this.values[group.table] ||= {}
+
+                    for (const field of group.fields) {
+                        if (this.values[group.table][field.name] === undefined) {
+                            this.values[group.table][field.name] = field.type === 'bool' ? false : ''
+                        }
+                    }
+                }
+            },
+
+            /*
+             | Saved on every move between steps, for the reason T-331 found on
+             | the desk: the back button is a page, and a study that lives only
+             | in the open form is a study one gesture from gone. Here it is
+             | worse — the gesture happens in a house, hours from the office.
+             */
+            async saveFamily(quiet = false) {
+                const family = {
+                    client_uuid: this.familyUuid,
+                    reached_step: this.stepIndex + 1,
+                    values: this.values,
+                    rows: this.rowsByTable,
+                }
+
+                try {
+                    const saved = await window.SanabelField.queueFamily(family, this.limits)
+                    this.familyUuid = saved.client_uuid
+
+                    if (! quiet) {
+                        this.message = @js(__('sanabel.field.family_saved'));
+                    }
+                } catch (error) {
+                    this.message = error.name === 'DeviceFull'
+                        ? @js(__('sanabel.field.device_full', ['count' => ':n'])).replace(':n', error.room)
+                        : String(error.message || error)
+                }
+            },
+
+            /*
+             | Moved first, then saved. `reached_step` is where the delegate
+             | is, which is where reopening the file must put them; saving
+             | before the move stored the step they had just left, so a file
+             | picked up again opened one page behind.
+             */
+            async nextStep() {
+                this.stepIndex = Math.min(this.stepIndex + 1, this.schema.steps.length - 1)
+                this.prepareStep()
+                await this.saveFamily(true)
+            },
+
+            async previousStep() {
+                this.stepIndex = Math.max(0, this.stepIndex - 1)
+                this.prepareStep()
+                await this.saveFamily(true)
+            },
+
+            async finishFamily() {
+                await this.saveFamily(true)
+                this.message = @js(__('sanabel.field.family_finished'));
+                this.mode = 'visit'
+                await this.refreshFamilies()
+            },
+
+            async refreshFamilies() {
+                this.families = await window.SanabelField.pendingFamilies()
+            },
+
+            daysLeft(queuedAt) {
+                return window.SanabelField.daysLeft(queuedAt, this.limits)
+            },
+
+            /** Opens a file saved earlier, at the step it was left on. */
+            async resumeFamily(entry) {
+                this.familyUuid = entry.client_uuid
+                this.values = entry.values || {}
+                this.rowsByTable = entry.rows || {}
+                this.stepIndex = Math.max(0, (entry.reached_step || 1) - 1)
+                this.mode = 'family'
+                this.prepareStep()
+            },
+
             async boot() {
                 window.SanabelField.watchConnection((online) => { this.online = online })
                 window.addEventListener('sanabel:queue-changed', () => this.refreshPending())
                 this.watchInstall()
                 await this.refreshPending()
+                await this.loadSchema()
+                // Forgets what has been sent, and what ran out of days.
+                await window.SanabelField.sweep(this.limits)
+                await this.refreshFamilies()
             },
 
             /*
