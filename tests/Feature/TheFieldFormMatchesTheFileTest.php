@@ -66,6 +66,52 @@ it('describes the whole file and not a short version of it', function () {
         ->and($repeats)->toHaveCount(8);
 });
 
+it('gives every box a word a delegate can read', function () {
+    /*
+     | T-349 — found while building the renderer: the schema carried the field
+     | names and not their Arabic, so a form drawn from it would have labelled
+     | every box with a column name. The suite was green throughout: it guards
+     | the schema against the database, not against being drawable.
+     |
+     | The key comes from the study's own form rather than from a convention.
+     | Six fields declare no label of their own, and `severity_band` and
+     | `monthly_rent` are named nowhere a pattern would look.
+     */
+    $nameless = $raw = [];
+
+    foreach (schemaFields() as $field) {
+        if (! isset($field['label'])) {
+            $nameless[] = $field['table'].'.'.$field['name'];
+
+            continue;
+        }
+
+        // `__()` hands back the key it was given when nothing answers to it,
+        // which on a delegate's screen reads as «sanabel.beneficiary.x».
+        if (__($field['label']) === $field['label']) {
+            $raw[] = $field['table'].'.'.$field['name'].'  ('.$field['label'].')';
+        }
+    }
+
+    expect($nameless)->toBe([], "fields with no label key:\n".implode("\n", $nameless))
+        ->and($raw)->toBe([], "label keys nothing answers to:\n".implode("\n", $raw));
+});
+
+it('sends those words to the device, already in Arabic', function () {
+    $delegate = userWithRole('delegate', ['region_id' => regionWithRates()->id]);
+
+    $steps = $this->actingAs($delegate, 'sanctum')->getJson('/api/field/form')->json('steps');
+
+    $fields = collect($steps)->pluck('groups')->flatten(1)->pluck('fields')->flatten(1);
+
+    // A telephone with no signal cannot ask what to call a box.
+    expect($fields)->toHaveCount(186);
+
+    foreach ($fields as $field) {
+        expect($field['label'])->not->toStartWith('sanabel.');
+    }
+});
+
 it('names no field the database does not have', function () {
     $strays = [];
 

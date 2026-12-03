@@ -1056,6 +1056,8 @@ return [
         'spouse_deceased_help' => 'يُذكَر الاسم كما هو حتى إن كان متوفًّى.',
         'spouse_member_help' => 'إن كان من أفراد الأسرة فأضفه أيضًا في خطوة أفراد الأسرة ليُحتسب نصيبه في الحاجة الشهرية.',
         'work_status' => 'هل يعمل صاحب العلاقة؟',
+        // T-349 — عنوان صريح: التطبيق الميداني يرسم كل صندوق وحده.
+        'spouse_work_status' => 'هل يعمل الزوج أو الزوجة؟',
         // T-152 — the question follows the head's gender like every other
         // word on this form has since T-121.
         'work_status_f' => 'هل تعمل صاحبة العلاقة؟',

@@ -72,10 +72,26 @@ class FieldFormController extends Controller
             $steps[] = [
                 'key' => $key,
                 'label' => __('sanabel.'.$key),
-                'groups' => array_map(fn (array $group) => $group + [
+                'groups' => array_map(fn (array $group) => [
+                    ...$group,
                     'label' => $group['repeats'] ?? false
                         ? __('sanabel.beneficiary.'.($group['relation'] ?? ''))
                         : null,
+                    /*
+                     | T-349 — the Arabic for every box, resolved here.
+                     |
+                     | The schema carries the key the study's own form labels
+                     | the field with, taken from that form rather than guessed
+                     | from a convention: six fields break any convention, and
+                     | `severity_band` and `monthly_rent` are named nowhere a
+                     | pattern would look. A telephone with no signal cannot
+                     | ask what to call a box, so the words travel with the
+                     | shape.
+                     */
+                    'fields' => array_map(fn (array $field) => [
+                        ...$field,
+                        'label' => __($field['label']),
+                    ], $group['fields']),
                 ], $groups),
             ];
         }
