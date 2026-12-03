@@ -82,6 +82,16 @@ class Donation extends Model
         return $this->belongsTo(Media::class, 'receipt_media_id');
     }
 
+    /**
+     | T-345 — the labels this donation carries: who brought it, whose file it
+     | belongs to. They hold no money; `allocations()` is where the money is,
+     | and it is recorded exactly once.
+     */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(DonationAssignment::class);
+    }
+
     public function donor(): BelongsTo
     {
         return $this->belongsTo(Donor::class);
