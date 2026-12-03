@@ -185,7 +185,7 @@
                                 <div class="mt-2 grid grid-cols-2 gap-3 sm:max-w-xs">
                                     @foreach (['a', 'b'] as $variant)
                                         <label class="cursor-pointer overflow-hidden rounded-xl border p-1 text-center text-xs"
-                                               style="border-color: {{ ($card['card_variant'] ?? 'a') === $variant ? 'var(--accent)' : 'var(--line)' }};">
+                                               style="border-color: {{ ($card['card_variant'] ?? 'a') === $variant ? 'var(--accent)' : 'var(--border)' }};">
                                             <input type="radio" class="sr-only" value="{{ $variant }}"
                                                    wire:model.live="cards.{{ $i }}.card_variant">
                                             <img src="{{ $chosen->imageUrlFor($variant) }}"

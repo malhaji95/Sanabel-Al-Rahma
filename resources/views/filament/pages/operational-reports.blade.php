@@ -29,21 +29,21 @@
     @php($sections = collect($sections)->only($this->sections())->all())
 
     @if (! $this->seesMoney())
-        <p class="text-sm" style="color: var(--gray-500);">{{ __('sanabel.reports.area_only') }}</p>
+        <p class="text-sm" style="color: rgb(var(--gray-500));">{{ __('sanabel.reports.area_only') }}</p>
     @endif
 
     @foreach ($sections as $group => $section)
         <x-filament::section :heading="$section['heading']">
             <dl class="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 @foreach ($section['keys'] as $key)
-                    <div class="rounded-xl border p-3" style="border-color: var(--gray-200);">
-                        <dt class="text-xs" style="color: var(--gray-500);">
+                    <div class="rounded-xl border p-3" style="border-color: rgb(var(--gray-200));">
+                        <dt class="text-xs" style="color: rgb(var(--gray-500));">
                             {{ __('sanabel.reports.keys.' . $group . '.' . $key) }}
                         </dt>
                         <dd class="mt-1 text-xl font-bold tabular-nums">
                             {{ number_format($report[$group][$key] ?? 0) }}
                             @if ($section['money'])
-                                <span class="text-xs font-normal" style="color: var(--gray-500);">
+                                <span class="text-xs font-normal" style="color: rgb(var(--gray-500));">
                                     {{ \App\Services\Money::short() }}
                                 </span>
                             @endif
@@ -52,13 +52,13 @@
                 @endforeach
 
                 @if ($group === 'campaigns')
-                    <div class="rounded-xl border p-3" style="border-color: var(--gray-200);">
-                        <dt class="text-xs" style="color: var(--gray-500);">
+                    <div class="rounded-xl border p-3" style="border-color: rgb(var(--gray-200));">
+                        <dt class="text-xs" style="color: rgb(var(--gray-500));">
                             {{ __('sanabel.reports.keys.campaigns.goal') }}
                         </dt>
                         <dd class="mt-1 text-xl font-bold tabular-nums">
                             {{ number_format($report['campaigns']['goal']) }}
-                            <span class="text-xs font-normal" style="color: var(--gray-500);">
+                            <span class="text-xs font-normal" style="color: rgb(var(--gray-500));">
                                 {{ \App\Services\Money::short() }}
                             </span>
                         </dd>
@@ -68,5 +68,5 @@
         </x-filament::section>
     @endforeach
 
-    <p class="text-xs" style="color: var(--gray-500);">{{ __('sanabel.reports.note') }}</p>
+    <p class="text-xs" style="color: rgb(var(--gray-500));">{{ __('sanabel.reports.note') }}</p>
 </x-filament-panels::page>

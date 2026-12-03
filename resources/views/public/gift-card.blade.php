@@ -22,7 +22,7 @@
     --}}
     <article class="mx-auto max-w-xl">
         <div id="gift-card" class="overflow-hidden rounded-2xl border"
-             style="border-color: var(--line); background: var(--surface);">
+             style="border-color: var(--border); background: var(--card);">
             {{-- T-264 — the colour the giver chose, kept on the gift, not
                  whichever of the two the association now lists first. --}}
             @if ($gift->card?->imageUrlFor($gift->card_variant))
@@ -50,7 +50,7 @@
                     </p>
                 @endif
 
-                <p class="text-sm" style="color: var(--muted);">
+                <p class="text-sm" style="color: var(--text-muted);">
                     @if ($gift->campaign?->is_published)
                         {{ __('sanabel.gift.card_project', ['project' => $gift->campaign->title_ar]) }}
                     @else
@@ -66,7 +66,7 @@
                  the verification code on the other. Each detail appears only
                  once they have adopted it. --}}
             <div class="grid grid-cols-3 items-center gap-3 border-t p-4 text-xs"
-                 style="border-color: var(--line); background: var(--surface-muted, rgba(0,0,0,.03));">
+                 style="border-color: var(--border); background: var(--page);">
                 <div class="space-y-1" style="color: var(--text-muted);">
                     {{-- T-255 — the name on the decision, beside the number it
                          was granted under. The brand name is in the middle,

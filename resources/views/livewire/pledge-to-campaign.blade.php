@@ -28,7 +28,7 @@
     {{-- T-190 — the two ways on, as a family's card has offered since T-147.
          Neither is taken for the donor, and the page has not moved. --}}
     @if ($added)
-        <div class="mt-2 rounded-xl p-3" style="background: var(--surface-muted, rgba(0,0,0,.03));">
+        <div class="mt-2 rounded-xl p-3" style="background: var(--page);">
             <p class="text-xs font-medium" style="color: var(--accent);">{{ $notice }}</p>
 
             <div class="mt-2 flex flex-wrap gap-2">

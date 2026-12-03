@@ -137,7 +137,7 @@
         @if ($rows->isNotEmpty() || $owned->isNotEmpty())
             <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                 @foreach ($rows->merge($owned) as $label => $value)
-                    <div class="flex items-baseline justify-between gap-3 border-b pb-1.5" style="border-color: var(--line);">
+                    <div class="flex items-baseline justify-between gap-3 border-b pb-1.5" style="border-color: var(--border);">
                         <dt style="color: var(--text-muted);">{{ $label }}</dt>
                         <dd class="text-end font-medium">{{ $value }}</dd>
                     </div>

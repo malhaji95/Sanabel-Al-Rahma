@@ -188,7 +188,7 @@
 
                     {{-- Where a shop puts its coupon box. --}}
                     <div class="rounded-xl p-4 text-center leading-loose"
-                         style="background: var(--surface-muted, rgba(0,0,0,.03));">
+                         style="background: var(--page);">
                         <p class="font-medium">{{ __('sanabel.public.nudge_title') }}</p>
                         <p class="mt-1 text-sm" style="color: var(--text-muted);">{{ __('sanabel.public.nudge_hadith') }}</p>
                         <p class="mt-1 text-xs" style="color: var(--text-muted);">{{ __('sanabel.public.nudge_source') }}</p>

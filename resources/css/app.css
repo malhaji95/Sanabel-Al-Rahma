@@ -45,6 +45,22 @@
          */
         --logo-field: #FFFFFF;
 
+        /*
+         | T-341 — the footer is dark on both schemes, so this one is a colour
+         | and not a token that follows the theme. It was written as
+         | `var(--brand-green-dark, #103a28)` and only the fallback was ever
+         | doing any work.
+         */
+        --brand-green-dark: #103a28;
+
+        /*
+         | A tint of the accent on the card beneath it. Derived rather than
+         | written twice: both parts already change with the scheme, so one
+         | definition serves the light page and the dark one.
+         */
+        --brand-50: color-mix(in srgb, var(--accent) 8%, var(--card));
+        --brand-200: color-mix(in srgb, var(--accent) 28%, var(--card));
+
         /* T-123 — the progress bands. */
         --meter-low: #C62828;
         --meter-mid: var(--brand-gold);

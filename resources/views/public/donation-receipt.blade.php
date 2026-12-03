@@ -28,9 +28,9 @@
     --}}
     <article class="mx-auto max-w-xl">
         <div class="overflow-hidden rounded-2xl border"
-             style="border-color: var(--line); background: var(--surface);">
+             style="border-color: var(--border); background: var(--card);">
 
-            <div class="border-b p-6 text-center" style="border-color: var(--line);">
+            <div class="border-b p-6 text-center" style="border-color: var(--border);">
                 <img src="{{ config('brand.logo.full') }}" alt="{{ __('sanabel.app_name') }}"
                      class="mx-auto h-16 w-auto">
 
@@ -40,12 +40,12 @@
                 </h1>
 
                 <div class="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm">
-                    <span class="rounded-xl border px-3 py-2" style="border-color: var(--line);">
+                    <span class="rounded-xl border px-3 py-2" style="border-color: var(--border);">
                         {{ __('sanabel.donation_receipt.number') }}:
                         <span dir="ltr" class="tabular font-bold">{{ $donation->reference_no }}</span>
                     </span>
 
-                    <span class="rounded-xl border px-3 py-2" style="border-color: var(--line);">
+                    <span class="rounded-xl border px-3 py-2" style="border-color: var(--border);">
                         {{ __('sanabel.donation_receipt.issued_at') }}:
                         <span dir="ltr" class="tabular">{{ $donation->created_at->format('Y-m-d') }}</span>
                     </span>
@@ -61,7 +61,7 @@
 
             <div class="px-6 pb-6">
                 <table class="w-full overflow-hidden rounded-xl border text-sm"
-                       style="border-color: var(--line);">
+                       style="border-color: var(--border);">
                     <tbody>
                         @foreach ([
                             'donor' => $donation->donor?->name_ar ?: __('sanabel.donation_receipt.unknown'),
@@ -83,11 +83,11 @@
                                  border and the line comes out half-length. --}}
                             <tr>
                                 <th class="w-2/5 border-b p-3 text-right font-bold"
-                                    style="border-color: var(--line); background: var(--surface-muted, rgba(0,0,0,.03));">
+                                    style="border-color: var(--border); background: var(--page);">
                                     {{ __('sanabel.donation_receipt.'.$key) }}
                                 </th>
                                 <td @class(['border-b p-3', 'tabular' => in_array($key, ['amount', 'transaction'], true)])
-                                    style="border-color: var(--line);"
+                                    style="border-color: var(--border);"
                                     @if ($key === 'transaction') dir="ltr" @endif>
                                     {{ $value }}
                                 </td>
@@ -98,7 +98,7 @@
             </div>
 
             <div class="grid grid-cols-3 items-center gap-3 border-t p-4 text-xs"
-                 style="border-color: var(--line); background: var(--surface-muted, rgba(0,0,0,.03));">
+                 style="border-color: var(--border); background: var(--page);">
                 <div class="space-y-1" style="color: var(--text-muted);">
                     @if ($legalName !== '')
                         <p class="font-bold" style="color: var(--text);">{{ $legalName }}</p>

@@ -68,7 +68,7 @@
                          history. --}}
                     @if ($tracked['may_appeal'])
                         <form wire:submit="appeal" class="mt-4 space-y-3 border-t pt-4"
-                              style="border-color: var(--line);">
+                              style="border-color: var(--border);">
                             <div>
                                 <label class="field-label" for="appeal-reason">
                                     {{ __('sanabel.complaints.appeal_reason') }}
@@ -128,7 +128,7 @@
             @if ($door === 'secret')
                 {{-- Their warning, word for word. --}}
                 <div class="mb-4 rounded-xl p-3 text-sm leading-relaxed"
-                     style="background: var(--surface-muted, rgba(0,0,0,.04));">
+                     style="background: var(--page);">
                     {{ __('sanabel.contact.secret_notice') }}
                 </div>
             @endif

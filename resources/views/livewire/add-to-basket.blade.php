@@ -93,7 +93,7 @@
     {{-- T-147 — the donor is told where they are, and offered the two ways on.
          Neither is taken for them, and the page has not moved. --}}
     @if ($added)
-        <div class="mt-2 rounded-xl p-3" style="background: var(--surface-muted, rgba(0,0,0,.03));">
+        <div class="mt-2 rounded-xl p-3" style="background: var(--page);">
             <p class="text-xs font-medium" style="color: var(--accent);">{{ $notice }}</p>
 
             <div class="mt-2 flex flex-wrap gap-2">
