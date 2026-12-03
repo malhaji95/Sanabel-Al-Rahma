@@ -132,7 +132,11 @@ it('accepts the consent once the policy has been shown', function () {
 it('keeps a file in draft while the consent is missing', function () {
     $this->actingAs(userWithRole('case_officer'));
 
-    $case = familyOf($this->area);
+    // T-352 — a fixture family answers the consent step the way a real file
+    // does, so a file nobody asked is written as one.
+    $case = familyOf($this->area, attributes: [
+        'privacy_policy_seen' => null, 'privacy_consent' => null,
+    ]);
 
     expect(fn () => $case->update(['status' => 'pending_visit']))
         ->toThrow(RuntimeException::class);

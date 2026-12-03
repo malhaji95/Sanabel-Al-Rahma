@@ -94,7 +94,11 @@ it('refuses the hand-over of a file that has not been consented to', function ()
     // T-74's gate, which this does not relax.
     $association = partner();
 
-    $case = familyOf($this->region);
+    // T-352 — the fixture consents by default now, so this says plainly
+    // which file it is about: one the family was never asked about.
+    $case = familyOf($this->region, attributes: [
+        'privacy_policy_seen' => null, 'privacy_consent' => null,
+    ]);
     $case->forceFill(['created_by' => $association->id, 'status' => 'draft'])->save();
 
     $this->actingAs($association);

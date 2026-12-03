@@ -675,7 +675,24 @@ class Beneficiary extends Model
                 && $case->getOriginal('status') === 'draft'
                 && $case->status !== 'draft';
 
-            if ($leavingDraft && ! ($case->privacy_consent === true && $case->privacy_policy_seen === true)) {
+            /*
+             | T-352 — and a file that never was a draft.
+             |
+             | This guard was written for the desk, where every study begins at
+             | `draft` and the consents are answered before it may leave. The
+             | field application of T-351 does not: a delegate standing in the
+             | house has already verified what they filled in, so the file
+             | arrives at `verified` and was never a draft at all. On a new
+             | record `getOriginal('status')` is null, so `$leavingDraft` was
+             | false and the consents were never asked for.
+             |
+             | A family's permission to be in this system is not a property of
+             | which screen filed them.
+             */
+            $bornPastDraft = ! $case->exists && ($case->status ?? 'draft') !== 'draft';
+
+            if (($leavingDraft || $bornPastDraft)
+                && ! ($case->privacy_consent === true && $case->privacy_policy_seen === true)) {
                 throw new \RuntimeException(__('sanabel.beneficiary.privacy_consent_required'));
             }
         };

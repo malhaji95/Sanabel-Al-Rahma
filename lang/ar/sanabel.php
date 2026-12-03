@@ -896,7 +896,7 @@ return [
         'privacy_consent_on' => 'تاريخ الموافقة',
         'privacy_policy_version' => 'نسخة سياسة الخصوصية',
         'privacy_needs_seen_first' => 'لا تُسجَّل الموافقة على سياسة الخصوصية قبل تسجيل الاطلاع عليها. اعرض السياسة على الأسرة أولًا.',
-        'privacy_consent_required' => 'لا يُعتمد الملف ولا يخرج من المسوّدة بلا اطلاع على سياسة الخصوصية وموافقة عليها.',
+        'privacy_consent_required' => 'لا يُسجَّل ملف ولا يُعتمد ولا يخرج من المسوّدة بلا اطلاع على سياسة الخصوصية وموافقة عليها.',
         'privacy_contradiction' => 'موافقة مسجّلة على سياسة لم يُسجَّل الاطلاع عليها. تحتاج مراجعة.',
         'declaration_on' => 'تاريخ إقرار مقدم الطلب بصحة البيانات',
         'legacy_review' => 'مراجعة النظام القديم',
@@ -3811,6 +3811,12 @@ return [
          | أبداً، وكروم يقرّر بنفسه. فالصفحة تطلبه، والمندوب له أن يؤجّله.
          */
         'missing_fields' => 'حقول مطلوبة ناقصة: :fields. أكملها ثم أرسل.',
+        /*
+         | T-352 — the family's own permission. Refused by name rather than by
+         | a column, because the delegate can still walk back to the house:
+         | the file stays on the device (T-348) until they have asked.
+         */
+        'consent_required' => 'لا يُسجَّل ملف بلا اطلاع الأسرة على سياسة الخصوصية وموافقتها عليها. ارجع للأسرة واسألها، الملف محفوظ على الجهاز.',
         // T-351 — أسرة سجّلها مندوب آخر قبلك.
         'already_filed' => 'هذه الأسرة مسجّلة في الملف :file. سجّل زيارة عليه بدل ملف جديد.',
         // T-350 — إضافة أسرة كاملة من الميدان.

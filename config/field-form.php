@@ -253,8 +253,8 @@ return [
         ['table' => 'beneficiaries', 'repeats' => false, 'fields' => [
             ['name' => 'donor_visit_consent', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.donor_visit_consent'],
             ['name' => 'donor_visit_consent_on', 'type' => 'date', 'required' => false, 'label' => 'sanabel.beneficiary.donor_visit_consent_on'],
-            ['name' => 'privacy_policy_seen', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.privacy_policy_seen'],
-            ['name' => 'privacy_consent', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.privacy_consent'],
+            ['name' => 'privacy_policy_seen', 'type' => 'bool', 'required' => true, 'label' => 'sanabel.beneficiary.privacy_policy_seen'],
+            ['name' => 'privacy_consent', 'type' => 'bool', 'required' => true, 'label' => 'sanabel.beneficiary.privacy_consent'],
             ['name' => 'privacy_consent_on', 'type' => 'date', 'required' => false, 'label' => 'sanabel.beneficiary.privacy_consent_on'],
             ['name' => 'privacy_policy_version', 'type' => 'text', 'required' => false, 'label' => 'sanabel.privacy.version_in_force'],
             ['name' => 'declaration_on', 'type' => 'date', 'required' => false, 'label' => 'sanabel.beneficiary.declaration_on'],

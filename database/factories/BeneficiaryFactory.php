@@ -46,6 +46,19 @@ class BeneficiaryFactory extends Factory
             'has_documented_condition' => false,
             'unable_to_earn' => false,
             'status' => 'draft',
+            /*
+             | T-352 — a real file carries the family's own permission, and the
+             | guard now asks for it on any file created past «مسودة», not only
+             | on one leaving it. So a fixture answers it the way a real file
+             | does, for the same reason T-299 and T-301 are above: a fixture
+             | that answers less than a form asks is a fixture whose every
+             | later edit is refused over it.
+             |
+             | A test that wants a family who was never asked sets the columns
+             | back itself — NoFamilyIsFiledWithoutTheirPermissionTest does.
+             */
+            'privacy_policy_seen' => true,
+            'privacy_consent' => true,
             'source' => 'delegate',
             'documented_debt' => 0,
         ];

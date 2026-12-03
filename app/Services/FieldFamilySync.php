@@ -79,6 +79,26 @@ class FieldFamilySync
             ]));
         }
 
+        /*
+         | T-352 — the family's permission to be in this system at all.
+         |
+         | T-131 put this on the desk: no study leaves `draft` without both
+         | «الاطلاع» and «الموافقة». The guard read the status it was moving
+         | from, and a family filed here was never a draft — it arrives
+         | `verified` — so neither was ever asked for. The guard in the model
+         | now covers a file born past draft as well, and this says the same
+         | thing in words a delegate in a village can act on.
+         |
+         | `false` is not a missing answer, so `missingRequired` is the wrong
+         | instrument: a family that was asked and declined must not be filed
+         | either. Both must be `true`.
+         */
+        $asked = (array) ($payload['values']['beneficiaries'] ?? []);
+
+        if (($asked['privacy_policy_seen'] ?? null) !== true || ($asked['privacy_consent'] ?? null) !== true) {
+            throw new \RuntimeException(__('sanabel.field.consent_required'));
+        }
+
         $schema = $this->schema();
         $own = $this->allowed($schema, 'beneficiaries');
         $values = Arr::only((array) ($payload['values']['beneficiaries'] ?? []), $own);

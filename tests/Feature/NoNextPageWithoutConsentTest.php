@@ -172,7 +172,12 @@ it('still lets a file be saved as a draft before the consent page is reached', f
 
 it('keeps the hard stop on the file leaving draft', function () {
     // The model's refusal since T-74, which this task does not relax.
-    $case = familyOf($this->region);
+    //
+    // T-352 — the fixture carries both consents now, the way a real file
+    // does, so the family that was never asked has to say so.
+    $case = familyOf($this->region, attributes: [
+        'privacy_policy_seen' => null, 'privacy_consent' => null,
+    ]);
 
     $this->actingAs(userWithRole('executive_director'));
 

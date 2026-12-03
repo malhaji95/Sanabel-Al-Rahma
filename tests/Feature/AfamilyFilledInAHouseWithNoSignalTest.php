@@ -33,6 +33,13 @@ function familyPayload(array $overrides = [], array $rows = []): array
                 'father_name' => 'محمود',
                 'family_name' => 'الحوراني',
                 'region_id' => test()->village->id,
+
+                // T-352 — no family is filed without their own permission, so
+                // every payload below carries what the delegate asked in the
+                // house. The test that leaves them out is in
+                // NoFamilyIsFiledWithoutTheirPermissionTest.
+                'privacy_policy_seen' => true,
+                'privacy_consent' => true,
             ], $overrides),
 
             // `housing.housing_type` is the one field outside the family's own
