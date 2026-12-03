@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Blade;
 it('centres the name and the button inside a tile', function () {
     $tile = ContentCard::create([
         'block' => 'ways',
-        'title_ar' => 'زكاة واجبة',
+        'title_ar' => 'زكاة مستحقة',
         'icon' => 'heart',
         'link' => '/cases',
         'is_published' => true,
@@ -25,6 +25,6 @@ it('centres the name and the button inside a tile', function () {
     $html = Blade::render('<x-home.tiles :tiles="$tiles" />', ['tiles' => collect([$tile])]);
 
     expect($html)
-        ->toContain('زكاة واجبة')
+        ->toContain('زكاة مستحقة')
         ->toContain('flex flex-1 flex-col items-center gap-2 p-3 text-center');
 });

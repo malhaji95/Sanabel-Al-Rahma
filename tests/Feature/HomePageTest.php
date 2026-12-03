@@ -55,7 +55,7 @@ it('draws every band of the page from rows the association edits', function () {
         // the ways to give
         ->assertSee('ترميم منزل')
         ->assertSee('كفالة يتيم')
-        ->assertSee('زكاة واجبة')
+        ->assertSee('زكاة مستحقة')
         // the promises — T-327: their own artwork carries the heading and
         // the six cards, so what the page shows is the picture and what a
         // screen reader gets is its alt and the six titles under it
@@ -309,7 +309,7 @@ it('keeps the zakat door on the bar and a way to reach the association in the fo
 
     // The zakat tile lands on the zakat list rather than on every one-time
     // need: it is the one tile a donor could act on and be wrong about.
-    $tile = ContentCard::block('tile')->where('title_ar', 'زكاة واجبة')->first();
+    $tile = ContentCard::block('tile')->where('title_ar', 'زكاة مستحقة')->first();
 
     expect($tile?->link)->toContain('zakat=1');
 })->group('APP-06');

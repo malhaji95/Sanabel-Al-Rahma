@@ -76,11 +76,11 @@ it('leaves every door tile with a picture, which is what the launch check asks',
 });
 
 it('touches nothing else on a tile the association has edited', function () {
-    $tile = tile('صدقة جارية');
-    $tile->update(['title_ar' => 'صدقة جارية', 'link' => '/cases?supportType=one_time&theirs=1', 'image' => null]);
+    $tile = tile('بناء مصلى');
+    $tile->update(['title_ar' => 'بناء مصلى', 'link' => '/cases?supportType=one_time&theirs=1', 'image' => null]);
 
     (new HomePageSeeder)->run();
 
-    expect($tile->refresh()->image)->toBe('images/doors/sadaqah.webp')
+    expect($tile->refresh()->image)->toBe('images/doors/mosque.webp')
         ->and($tile->link)->toBe('/cases?supportType=one_time&theirs=1');
 });

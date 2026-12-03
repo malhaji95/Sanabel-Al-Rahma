@@ -325,23 +325,39 @@ class HomePageSeeder extends Seeder
          | association answered on 5 November: «باب كفالة العلم هو نفسه باب
          | كفالة حلقة قرآن». One door, so one picture.
          |
-         | The tile keeps the name their own classification uses — «طالب
-         | علم» is one of the three sponsorship doors they named in T-205 —
-         | and the name is a row they edit if they would rather it read
-         | «كفالة حلقة قرآن».
+         | T-353 — «لازم يكون نفس الترتيب وكفالة حلقة قرآنية ومصلى مفقودين»,
+         | 3 December, over their own drawing of this page. The eight below
+         | are now their names in their order, and two of them changed what
+         | they read:
+         |
+         |   · «كفالة طالب علم» → «كفالة حلقة قرآنية». The word stayed ours
+         |     after T-256 because «طالب علم» is one of the three sponsorship
+         |     kinds of T-205 — but that is a classification of a family, and
+         |     this is a door a donor walks through. The classification keeps
+         |     its word; the door takes theirs.
+         |   · «صدقة جارية» → «بناء مصلى», which is the thing their banner
+         |     shows being built. «صدقة جارية وأجر دائم» is written on it, so
+         |     the wider word is kept inside the narrower one.
+         |
+         | And both arrive with the banner they drew for it. The pictures are
+         | new files rather than new bytes at the old paths: a browser that
+         | holds `quran-circle.webp` would otherwise go on drawing August's
+         | stand-in under December's name.
          */
         foreach ([
-            ['ترميم منزل', 'images/doors/home-repair.webp', 'home', $oneTime],
-            ['علاج مريض', 'images/doors/medical.webp', 'medical', $oneTime],
-            ['تفريج كربة', 'images/doors/relief.webp', 'hand-heart', $oneTime],
             ['كفالة يتيم', 'images/doors/orphan.webp', 'child', $monthly],
-            ['كفالة طالب علم', 'images/doors/quran-circle.webp', 'book', $monthly],
+            // T-217 — «اسم الباب, لا صفة الشخص»: «كفالة أرملة», not «رعاية».
+            ['كفالة أرملة', 'images/doors/widow.webp', 'person', $monthly],
             // T-98 — it used to land on every one-time need, zakat-eligible or
             // not, which is the one tile on this page a donor could act on and
-            // be wrong about.
-            ['زكاة واجبة', 'images/doors/zakat.webp', 'sprout', $oneTime.'&zakat=1'],
-            ['صدقة جارية', 'images/doors/sadaqah.webp', 'mosque', $oneTime],
-            ['رعاية أرملة', 'images/doors/widow.webp', 'person', $monthly],
+            // be wrong about. T-353 — and the bar above it has read «الزكاة
+            // المستحقة» since T-99, so the two say one word for one door.
+            ['زكاة مستحقة', 'images/doors/zakat.webp', 'sprout', $oneTime.'&zakat=1'],
+            ['كفالة حلقة قرآنية', 'images/doors/quran.webp', 'book', $monthly],
+            ['ترميم منزل', 'images/doors/home-repair.webp', 'home', $oneTime],
+            ['تفريج كربة', 'images/doors/relief.webp', 'hand-heart', $oneTime],
+            ['بناء مصلى', 'images/doors/mosque.webp', 'mosque', $oneTime],
+            ['علاج مريض', 'images/doors/medical.webp', 'medical', $oneTime],
         ] as $index => [$title, $image, $icon, $link]) {
             $this->card('tile', $title, [
                 'image' => $image,

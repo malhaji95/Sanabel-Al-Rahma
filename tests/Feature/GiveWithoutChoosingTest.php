@@ -232,7 +232,7 @@ it('names every piece of demonstration content still in the system', function ()
 
     ContentCard::create([
         'block' => 'tile',
-        'title_ar' => 'صدقة جارية',
+        'title_ar' => 'بناء مصلى',
         'icon' => 'mosque',
         'is_published' => true,
     ]);
@@ -242,7 +242,7 @@ it('names every piece of demonstration content still in the system', function ()
     $this->artisan('launch:check')
         ->expectsOutputToContain('DEMO-')
         ->expectsOutputToContain('من نحن')
-        ->expectsOutputToContain('صدقة جارية')
+        ->expectsOutputToContain('بناء مصلى')
         ->assertFailed();
 });
 
