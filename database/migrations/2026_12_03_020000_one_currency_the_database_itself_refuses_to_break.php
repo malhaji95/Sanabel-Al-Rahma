@@ -31,8 +31,19 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
-    /** Staging for an uploaded statement: it holds what the file said. */
-    private const NOT_OURS = ['donation_import_rows'];
+    /*
+     | Two tables carry the column without holding an amount in it.
+     |
+     | `donation_import_rows` stages what an accountant's spreadsheet said,
+     | before anybody approves it, and telling the association «row 14 is in
+     | dollars» is the whole purpose of that screen.
+     |
+     | `exchange_rates` (T-346) names the currency it is pricing. Constraining
+     | it to the base currency would empty the table of its meaning: a rate for
+     | the base currency against itself is the number one, and nobody needs a
+     | row to say so.
+     */
+    private const NOT_OURS = ['donation_import_rows', 'exchange_rates'];
 
     public function up(): void
     {

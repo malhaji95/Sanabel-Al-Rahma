@@ -17,9 +17,13 @@ use Illuminate\Support\Facades\DB;
 it('puts the rule on every table that holds an amount', function () {
     $constrained = constrainedTables();
 
-    // Every table carrying the column, bar the one staging what a bank's
-    // spreadsheet said.
-    $carrying = array_diff(currencyTables(), ['donation_import_rows']);
+    /*
+     | Every table carrying the column, bar the two that do not hold an amount
+     | in it: the staging table for an uploaded statement, and the rate table,
+     | whose `currency` names what is being priced rather than what something
+     | is worth.
+     */
+    $carrying = array_diff(currencyTables(), ['donation_import_rows', 'exchange_rates']);
 
     expect(count($constrained))->toBeGreaterThan(20)
         ->and(array_values(array_diff($carrying, $constrained)))->toBe([]);
@@ -37,6 +41,12 @@ it('refuses a row in another currency, written straight past the application', f
         'created_at' => now(),
         'updated_at' => now(),
     ]))->toThrow(QueryException::class);
+});
+
+it('leaves the rate table alone, whose currency names what is being priced', function () {
+    // T-346 — `exchange_rates.currency` is USD because USD is the thing being
+    // priced. The base currency is worth itself and needs no row at all.
+    expect(constrainedTables())->not->toContain('exchange_rates');
 });
 
 it('leaves the accountant’s staging table alone, so a wrong row is reported and not crashed on', function () {
