@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\CaseController;
 use App\Http\Controllers\Api\CoordinationController;
 use App\Http\Controllers\Api\DonationController;
+use App\Http\Controllers\Api\FieldFamilySyncController;
 use App\Http\Controllers\Api\FieldFormController;
 use App\Http\Controllers\Api\ProviderReferralController;
 use App\Http\Controllers\Api\VisitSyncController;
@@ -80,6 +81,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // whole queue in a burst.
     Route::post('visits/sync', [VisitSyncController::class, 'store'])
         ->middleware('throttle:sync')->name('visits.sync');
+
+    // T-351 — and the families it filled in while there was no network, which
+    // arrive the same way and for the same reason.
+    Route::post('field/families/sync', [FieldFamilySyncController::class, 'store'])
+        ->middleware('throttle:sync')->name('field.families.sync');
 
     Route::get('referrals/{code}', [ProviderReferralController::class, 'verify'])->name('referrals.verify');
 });

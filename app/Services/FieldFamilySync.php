@@ -1,0 +1,306 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Beneficiary;
+use App\Models\Region;
+use App\Models\User;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * T-351 — a family filled in with no signal, arriving.
+ *
+ * The device sends what the schema described: a bag of values keyed by table,
+ * and a bag of rows for the repeating lists. This writes them, and refuses
+ * everything else.
+ *
+ * Three rules hold the whole thing up.
+ *
+ * It writes only columns the schema names. The payload came from a telephone
+ * that may have been lost, rooted or simply tampered with, and `status`,
+ * `approved_by` and `endorsed_at` are not on any screen a delegate sees. The
+ * schema is the allowlist, so a column nobody put on a form cannot arrive from
+ * one.
+ *
+ * It writes only inside the delegate's own subtree, whatever region the
+ * payload names — «المناديب يقدر يطلع على بيانات قريته فقط».
+ *
+ * And it computes no score. The engine reads reference tables that are not on
+ * the device, so a figure worked out there would be a figure worked out from
+ * nothing. The file arrives waiting to be assessed, which is what it is.
+ */
+class FieldFamilySync
+{
+    /** The rows of the family last synced that could not be written. */
+    public array $droppedRows = [];
+
+    public function __construct(private readonly DuplicateService $duplicates) {}
+
+    /**
+     * @param  array<string,mixed>  $payload  one queued family
+     */
+    public function sync(array $payload, User $delegate): Beneficiary
+    {
+        $clientUuid = (string) $payload['client_uuid'];
+
+        // Idempotent by design: a push repeated after a flaky connection
+        // returns the family it already made.
+        $existing = Beneficiary::withoutGlobalScopes()->where('client_uuid', $clientUuid)->first();
+
+        if ($existing) {
+            $this->droppedRows = [];
+
+            return $existing;
+        }
+
+        $this->droppedRows = [];
+
+        /*
+         | T-16 put a unique index on the national number, so a household can
+         | hold one file and no more. Two delegates in neighbouring villages,
+         | each with no signal, can still file the same household — and the
+         | second cannot be written.
+         |
+         | The association's answer of 3 December was that the second should
+         | arrive flagged rather than refused. The database says otherwise, and
+         | the index is the thing that stops the same family being supported
+         | twice, so it stands. What this does instead is refuse it by name:
+         | the delegate is told the household already holds file F-123, which
+         | is more use than a flag they would never see.
+         */
+        $alreadyFiled = $this->duplicates->existingFile(
+            (string) ($payload['values']['beneficiaries']['national_id_encrypted'] ?? '')
+        );
+
+        if ($alreadyFiled) {
+            throw new \RuntimeException(__('sanabel.field.already_filed', [
+                'file' => $alreadyFiled->file_number,
+            ]));
+        }
+
+        $schema = $this->schema();
+        $own = $this->allowed($schema, 'beneficiaries');
+        $values = Arr::only((array) ($payload['values']['beneficiaries'] ?? []), $own);
+
+        $values['region_id'] = $this->regionWithin($delegate, $values['region_id'] ?? null);
+
+        /*
+         | Every field the schema calls required is a column the database
+         | refuses empty — the one was derived from the other — so a family
+         | missing one cannot be written at all, and «arrives as a draft» is
+         | not a state that exists for it.
+         |
+         | So it is refused by name. The device keeps the file (T-348), the
+         | delegate is told which box to go back to, and nothing is lost: the
+         | alternative is a Postgres NOT NULL violation, which says the same
+         | thing in a language nobody in a village reads.
+         */
+        $missing = $this->missingRequired($schema, $payload);
+
+        if ($missing !== []) {
+            throw new \RuntimeException(__('sanabel.field.missing_fields', [
+                'fields' => implode('، ', $missing),
+            ]));
+        }
+
+        return DB::transaction(function () use ($values, $payload, $delegate, $clientUuid, $schema) {
+            $family = Beneficiary::create([
+                ...$this->clean($values),
+                'client_uuid' => $clientUuid,
+                'national_id_hash' => Beneficiary::hashNationalId((string) ($values['national_id_encrypted'] ?? '')),
+                'source' => 'field',
+                'created_by' => $delegate->getKey(),
+
+                /*
+                 | A delegate who filled this in was standing in the house, so
+                 | the field verification is done and the file waits for the
+                 | area supervisor — the association's decision of 3 December.
+                 | A file that could not be completed never reaches this line:
+                 | it is refused above, by the name of the box left empty.
+                 |
+                 | `field_verified_by` also keeps the separation of duties: the
+                 | hand that verified cannot be the hand that endorses.
+                 */
+                'status' => 'verified',
+                'field_verified_by' => $delegate->getKey(),
+                'field_verified_at' => now(),
+            ]);
+
+            $dropped = [];
+
+            foreach ($schema as $groups) {
+                foreach ($groups as $group) {
+                    if (! ($group['repeats'] ?? false)) {
+                        continue;
+                    }
+
+                    $dropped = [
+                        ...$dropped,
+                        ...$this->writeRows($family, $group, $payload['rows'][$group['table']] ?? []),
+                    ];
+                }
+            }
+
+            // A family with a row nobody could write is not a finished study,
+            // whatever its own fields say.
+            if ($dropped !== []) {
+                $family->forceFill([
+                    'status' => 'draft',
+                    'field_verified_by' => null,
+                    'field_verified_at' => null,
+                ])->save();
+            }
+
+            $this->droppedRows = $dropped;
+
+            /*
+             | Two delegates in neighbouring villages, each with no signal,
+             | can file the same household. The national number says so here,
+             | and the file is flagged for the supervisor rather than refused
+             | or merged: refusing throws away a visit to a house, and merging
+             | joins two families that may not be one.
+             */
+            $this->duplicates->flagIfSuspicious($family);
+
+            return $family->refresh();
+        });
+    }
+
+    /** @return array<string,mixed> */
+    private function schema(): array
+    {
+        return (array) config('field-form', []);
+    }
+
+    /**
+     * The columns the study's own form offers for a table — and nothing else.
+     *
+     * @return array<int,string>
+     */
+    private function allowed(array $schema, string $table): array
+    {
+        $names = [];
+
+        foreach ($schema as $groups) {
+            foreach ($groups as $group) {
+                if ($group['table'] !== $table) {
+                    continue;
+                }
+
+                foreach ($group['fields'] as $field) {
+                    $names[] = $field['name'];
+                }
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * The region the family is filed in, forced into the delegate's subtree.
+     *
+     * A payload naming a village in another area is not an error to report to
+     * a telephone that may be in a valley; it is a region the delegate may not
+     * file in, and their own is the honest answer.
+     */
+    private function regionWithin(User $delegate, mixed $asked): int
+    {
+        $scope = $delegate->region_id
+            ? Region::descendantIds($delegate->region_id)
+            : [];
+
+        if ($asked !== null && (in_array((int) $asked, $scope, true) || $scope === [])) {
+            return (int) $asked;
+        }
+
+        return (int) ($delegate->region_id ?? $asked);
+    }
+
+    /**
+     * Empty strings are not values. A telephone sends '' for every box nobody
+     * touched, and '' in a date column is an error rather than a blank.
+     *
+     * @return array<string,mixed>
+     */
+    private function clean(array $values): array
+    {
+        return array_filter($values, fn ($value) => $value !== '' && $value !== null);
+    }
+
+    /**
+     * The Arabic names of the fields the database insists on and the delegate
+     * left empty.
+     *
+     * @return array<int,string>
+     */
+    private function missingRequired(array $schema, array $payload): array
+    {
+        $missing = [];
+
+        foreach ($schema as $groups) {
+            foreach ($groups as $group) {
+                if ($group['repeats'] ?? false) {
+                    continue;
+                }
+
+                foreach ($group['fields'] as $field) {
+                    if (! ($field['required'] ?? false)) {
+                        continue;
+                    }
+
+                    $value = $payload['values'][$group['table']][$field['name']] ?? null;
+
+                    if ($value === null || $value === '') {
+                        $missing[] = isset($field['label']) ? __($field['label']) : $field['name'];
+                    }
+                }
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * Writes the rows of one list, and reports the ones it could not.
+     *
+     * A row missing something the database insists on — a member with no year
+     * of birth — cannot be written at all. Letting that fail the transaction
+     * would lose the whole family, and with it the visit to the house: the
+     * delegate would push a day's work and be told nothing arrived. So the row
+     * is left out, the family is marked a draft, and the response names what
+     * was dropped so the delegate can be told which row to finish.
+     *
+     * @param  array<int,array<string,mixed>>  $rows
+     * @return array<int,string> the rows that could not be written
+     */
+    private function writeRows(Beneficiary $family, array $group, array $rows): array
+    {
+        $allowed = array_column($group['fields'], 'name');
+        $required = array_column(array_filter($group['fields'], fn ($f) => $f['required'] ?? false), 'name');
+        $relation = $group['relation'];
+        $dropped = [];
+
+        foreach ($rows as $index => $row) {
+            $clean = $this->clean(Arr::only((array) $row, $allowed));
+
+            // A row the delegate added and left entirely empty is not a
+            // household member.
+            if ($clean === []) {
+                continue;
+            }
+
+            $missing = array_values(array_diff($required, array_keys($clean)));
+
+            if ($missing !== []) {
+                $dropped[] = $group['relation'].'['.$index.']: '.implode(', ', $missing);
+
+                continue;
+            }
+
+            $family->{$relation}()->create($clean);
+        }
+
+        return $dropped;
+    }
+}

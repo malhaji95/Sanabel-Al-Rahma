@@ -95,6 +95,8 @@ it('states the inventory, so a new route is a deliberate addition', function () 
         'POST api/donor/basket/reserve',
         'POST api/donor/donations',
         'POST api/donor/jobs/{profile}/contact',
+        // T-351 — the families filled in with no signal, pushed in one request.
+        'POST api/field/families/sync',
         'POST api/referrals/{code}/redeem',
         'POST api/visits/sync',
     ]);
