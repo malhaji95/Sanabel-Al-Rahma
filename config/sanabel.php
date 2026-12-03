@@ -65,6 +65,25 @@ return [
     'default_dial' => env('SANABEL_DEFAULT_DIAL', '963'),
 
     /*
+     | T-347 — what a telephone in the field may hold, and for how long.
+     |
+     | Twenty-five unsent families is the design figure and twenty is where the
+     | application says «send what you have»: the browser's own store is small
+     | and shared, and one family with twenty photographs fills it for every
+     | other family on the device.
+     |
+     | Seven days is how long an unsent file may sit before the device forgets
+     | it. A telephone carrying a family's name, national number and address is
+     | an archive in somebody's pocket, and a lost telephone is the reason this
+     | number exists at all.
+     */
+    'field' => [
+        'unsent_families' => env('SANABEL_FIELD_UNSENT', 25),
+        'warn_at' => env('SANABEL_FIELD_WARN_AT', 20),
+        'keep_unsent_days' => env('SANABEL_FIELD_KEEP_DAYS', 7),
+    ],
+
+    /*
      | T-87 — how long a page of the donor's list of families is held before it
      | is computed again.
      |

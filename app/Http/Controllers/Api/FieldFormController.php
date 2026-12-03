@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Region;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * T-347 — everything the field application needs to draw the family file, so
+ * that it can draw it with no signal at all.
+ *
+ * Fetched when the delegate signs in and kept in the device's own store. Three
+ * things travel: the shape of the file, the Arabic words for every list in it,
+ * and the localities this delegate may file a family in.
+ *
+ * The localities are the delegate's subtree and nothing above it — «المناديب
+ * يقدر يطلع على بيانات قريته فقط» (13 October), and a list of every village in
+ * Daraa on a telephone would be both wrong and large.
+ *
+ * Nothing here is a family. No name, no number, no file: this is the empty
+ * form, and an intercepted copy of it tells somebody only what questions the
+ * association asks.
+ */
+class FieldFormController extends Controller
+{
+    /** The lists a field of type `select` or `many` draws its options from. */
+    private const LISTS = [
+        'relation', 'person_class', 'marital_status', 'work_status', 'occupation',
+        'school_stage', 'housing_type', 'rent_period', 'missing_items', 'medicine_kinds',
+        'support_source.kinds', 'support_source.purposes', 'need_addition.kinds',
+        'zakat_category', 'gender', 'bands',
+    ];
+
+    public function show(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can_('record_visit'), 403, __('sanabel.permissions.denied'));
+
+        return response()->json([
+            'version' => $this->version(),
+            'steps' => $this->steps(),
+            'lists' => $this->lists(),
+            'regions' => $this->regions($request->user()),
+            'limits' => [
+                // T-349's device rules, carried here so the application does
+                // not hold a second copy of a number the server decides.
+                'unsent_families' => (int) config('sanabel.field.unsent_families', 25),
+                'warn_at' => (int) config('sanabel.field.warn_at', 20),
+                'keep_unsent_days' => (int) config('sanabel.field.keep_unsent_days', 7),
+            ],
+        ]);
+    }
+
+    /**
+     * Changes whenever the shape does, so a telephone carrying last month's
+     * form knows to ask for this month's rather than filling in fields the
+     * server no longer takes.
+     */
+    private function version(): string
+    {
+        return substr(hash('sha256', serialize(config('field-form'))), 0, 16);
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    private function steps(): array
+    {
+        $steps = [];
+
+        foreach (config('field-form') as $key => $groups) {
+            $steps[] = [
+                'key' => $key,
+                'label' => __('sanabel.'.$key),
+                'groups' => array_map(fn (array $group) => $group + [
+                    'label' => $group['repeats'] ?? false
+                        ? __('sanabel.beneficiary.'.($group['relation'] ?? ''))
+                        : null,
+                ], $groups),
+            ];
+        }
+
+        return $steps;
+    }
+
+    /** @return array<string,mixed> */
+    private function lists(): array
+    {
+        $lists = [];
+
+        foreach (self::LISTS as $key) {
+            $value = __('sanabel.'.$key);
+
+            // A list that has not been written yet is left out rather than
+            // sent as its own key, which is what `__()` returns when it misses.
+            if (is_array($value)) {
+                $lists[$key] = $value;
+            }
+        }
+
+        return $lists;
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    private function regions(User $user): array
+    {
+        $query = Region::query()->where('is_active', true);
+
+        // A delegate holds a locality; everything under it is theirs and
+        // nothing above it is.
+        if ($user->region_id) {
+            $query->whereIn('id', Region::descendantIds($user->region_id));
+        }
+
+        return $query->orderBy('name_ar')
+            ->get(['id', 'name_ar', 'type', 'parent_id'])
+            ->toArray();
+    }
+}

@@ -76,6 +76,10 @@ it('states the inventory, so a new route is a deliberate addition', function () 
         'GET api/donor/cases/{supportType}',
         'GET api/donor/donations',
         'GET api/donor/jobs',
+        // T-347 — the empty family file the field application draws offline.
+        // It carries no family: the questions, the Arabic words for every
+        // list, and the localities this delegate may file a family in.
+        'GET api/field/form',
         'GET api/referrals/{code}',
         'POST api/cases',
         'POST api/cases/{case}/approve',

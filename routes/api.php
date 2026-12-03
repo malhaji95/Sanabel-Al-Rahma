@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\CaseController;
 use App\Http\Controllers\Api\CoordinationController;
 use App\Http\Controllers\Api\DonationController;
+use App\Http\Controllers\Api\FieldFormController;
 use App\Http\Controllers\Api\ProviderReferralController;
 use App\Http\Controllers\Api\VisitSyncController;
 use App\Http\Controllers\Donor\BasketController;
@@ -66,6 +67,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('coordination/lookup', [CoordinationController::class, 'lookup'])
         ->middleware('throttle:national-id')
         ->name('coordination.lookup');
+
+    /*
+     | T-347 — the empty family file, fetched when the delegate signs in and
+     | kept on the device. No family travels on it; it is the questions, the
+     | Arabic words for every list, and the localities this delegate may file
+     | a family in.
+     */
+    Route::get('field/form', [FieldFormController::class, 'show'])->name('field.form');
 
     // Looser than the other writes: a field app coming back online pushes its
     // whole queue in a burst.
