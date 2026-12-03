@@ -1,165 +1,160 @@
 #!/usr/bin/env bash
 #
-# T-338 — one command that puts a release on the live Cloudways server.
+# T-342 — the release command for this server, written against how it actually
+# deploys rather than how I assumed it did.
 #
-#   bash scripts/deploy-cloudways.sh [branch]
+#   bash scripts/deploy-cloudways.sh
 #
-# `scripts/deploy.sh` is the general script and stays as it is. This one is for
-# this server, and differs from it in four places, each of which cost us a live
-# incident or a near miss:
+# IT DOES NOT PULL. Cloudways' own Git Deployment pulls into ~/git_repo and
+# copies into the application directory on every push, which is why there is no
+# .git here and why the first version of this script failed on its third line.
+# By the time anybody runs this, the code is already in place; what is missing
+# is everything the panel does not do — the backup, the build, the migration,
+# the caches and the workers.
 #
-#   1. `umask 022` on the first line. A deploy here once ran under `umask 077`,
-#      so `npm run build` wrote `public/build` as `rw-------`, www-data could
-#      not read the stylesheet, and the home page served unstyled for an hour.
-#      The mask is set here and the permissions are set again afterwards.
-#
-#   2. It builds the assets. The general script refuses to, on the reading that
-#      a Cloudways server has no Node — this one does. Not building is worse
-#      than failing: `public/build/manifest.json` from the last release passes
-#      every check and serves the previous front end against the new Blade.
-#
-#   3. The backup passphrase is generated once and kept in a file, not typed.
-#      Typed, it travels through whatever carried the command. Read the trade
-#      in `passphrase()` below before trusting it with the only copy.
-#
-#   4. The database is backed up BEFORE the code moves, not after. Between a
-#      pull and a migration the new code is running against the old schema, and
-#      that window is exactly when a backup is worth having.
+# That split is also the hazard: a push puts new code on a live site against an
+# old database and last release's assets, and nothing says so. Until the
+# automatic deployment is switched off in the panel, this must be run after
+# every push, and the check below is what tells you whether it was.
 #
 # Safe to re-run. It changes no row the application did not change itself: it
 # backs up, migrates forward, and never drops, seeds or truncates anything.
 umask 022
 set -euo pipefail
 
-# The pull below rewrites this file while bash is still reading it, so run from
-# a copy. Identical bytes today; not identical the release after this one.
-if [[ "${SANABEL_DEPLOY_RELOCATED:-}" != '1' ]]; then
-    COPY="$(mktemp "${TMPDIR:-$HOME/tmp}/sanabel-deploy.XXXXXX")"
-    cp "${BASH_SOURCE[0]}" "$COPY"
-    trap 'rm -f "$COPY"' EXIT
-    SANABEL_DEPLOY_RELOCATED=1 bash "$COPY" "$@"
-    exit $?
-fi
-
-BRANCH="${1:-claude/project-build-0rlsw7}"
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$APP_DIR"
-
+APP_DIR="${APP_DIR:-$HOME/public_html}"
+WORK="$HOME/tmp"
 PHP="${PHP_BINARY:-php}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BK="$APP_DIR/storage/backups/$STAMP"
 
-# Composer and npm write to the home directory, which this server's application
-# user cannot. Both are pointed at a directory it can.
-export COMPOSER_HOME="${COMPOSER_HOME:-$APP_DIR/storage/app/.composer}"
-export npm_config_cache="${npm_config_cache:-$APP_DIR/storage/app/.npm}"
-mkdir -p "$COMPOSER_HOME" "$npm_config_cache" "$BK"
+cd "$APP_DIR"
+[ -f artisan ] || { echo "no artisan in $APP_DIR" >&2; exit 1; }
 
-say() { printf '\n\033[1m==> %s\033[0m\n' "$1"; }
-die() { printf '\n\033[1;31m!! %s\033[0m\n' "$1" >&2; exit 1; }
+say()  { printf '\n\033[1m==> %s\033[0m\n' "$1"; }
+warn() { printf '\033[1;33m    %s\033[0m\n' "$1"; }
 
-# The passphrase `scripts/backup.sh` requires, generated once and kept beside
-# the backups it protects.
+# Composer and npm write under the home directory, which this server's
+# application user cannot. Both are pointed somewhere it can.
+export COMPOSER_CACHE_DIR="$WORK/composer-cache" npm_config_cache="$WORK/npm-cache"
+export XDG_CONFIG_HOME="$WORK/xdg/config" XDG_DATA_HOME="$WORK/xdg/data" XDG_CACHE_HOME="$WORK/xdg/cache"
+mkdir -p "$COMPOSER_CACHE_DIR" "$npm_config_cache" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+
+# Backups live inside the application, not in ~/tmp. ~/tmp is swept, and a
+# backup in a directory that gets swept is not a backup.
+BACKUPS="$APP_DIR/storage/backups"
+BK="$BACKUPS/$STAMP"
+mkdir -p "$BK"
+
+# The passphrase `scripts/backup.sh` requires, generated once rather than
+# typed. Typed, it travels through whatever carried the command.
 #
-# What this protects: a backup copied off the server — downloaded, emailed,
-# left on a laptop. What it does not protect: this server. Anyone who can read
-# the backup here can read the key here. Download the file once, keep it in a
-# password manager, delete it, and later runs will take BACKUP_PASSPHRASE from
-# the environment instead.
-passphrase() {
-    local file="$APP_DIR/storage/backups/.passphrase"
+# What it protects: a backup copied off this server. What it does not: this
+# server, where the key sits beside what it encrypts. Download it once, keep it
+# in a password manager, and later runs will take BACKUP_PASSPHRASE from the
+# environment instead.
+# The key from the earlier script in ~/tmp is taken over rather than replaced.
+# Generating a fresh one would leave every backup written before today
+# undecryptable, which is the same as not having them.
+PASS_FILE="$BACKUPS/.passphrase"
+OLD_PASS_FILE="$WORK/sanabel-backup-pass"
 
-    if [[ ! -f "$file" ]]; then
-        openssl rand -base64 32 > "$file"
-        chmod 600 "$file"
-        printf '   a new passphrase was written to %s — download it\n' "$file"
+if [[ -z "${BACKUP_PASSPHRASE:-}" ]]; then
+    if [[ ! -s "$PASS_FILE" && -s "$OLD_PASS_FILE" ]]; then
+        cp "$OLD_PASS_FILE" "$PASS_FILE"
+        chmod 600 "$PASS_FILE"
+        warn "carried the existing backup passphrase over from $OLD_PASS_FILE"
     fi
 
-    cat "$file"
-}
+    if [[ ! -s "$PASS_FILE" ]]; then
+        openssl rand -base64 32 > "$PASS_FILE"
+        chmod 600 "$PASS_FILE"
+        warn "a new backup passphrase was written to $PASS_FILE — download it"
+    fi
 
-say "1/9  Backing up, before anything moves"
-export BACKUP_PASSPHRASE="${BACKUP_PASSPHRASE:-$(passphrase)}"
+    BACKUP_PASSPHRASE="$(cat "$PASS_FILE")"
+fi
+export BACKUP_PASSPHRASE
+
+say "1/8  What is actually here"
+printf '    code     %s\n' "$($PHP artisan --version 2>/dev/null | tail -1)"
+PENDING="$($PHP artisan migrate:status 2>/dev/null | grep -c Pending || true)"
+printf '    database %s migration(s) pending\n' "$PENDING"
+printf '    assets   built %s\n' "$(stat -c '%y' public/build/manifest.json 2>/dev/null | cut -d. -f1 || echo 'never')"
+
+say "2/8  Backing up, before anything moves"
 scripts/backup.sh "$BK"
 cp .env "$BK/env.backup"
-git rev-parse HEAD > "$BK/commit-before.txt"
+chmod 700 "$BK"; chmod 600 "$BK"/*
+printf '    %s\n' "$BK"
+# Nothing here is ever deleted: a release script that quietly removes backups
+# is a release script nobody can trust with a live database. The total is
+# reported instead, and pruning is a decision somebody makes with their eyes
+# open.
+printf '    storage/backups is now %s across %s release(s)\n' \
+    "$(du -sh "$BACKUPS" | cut -f1)" \
+    "$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 
-# `umask 022` is set for www-data's sake and leaves these world-readable. The
-# database dump is encrypted, `env.backup` is not, and neither belongs to
-# anybody else with an account on this server.
-chmod 700 "$BK"
-chmod 600 "$BK"/*
-
-printf '   %s\n' "$BK"
-
-# `scripts/backup.sh` archives the media on the local disk as well, because a
-# delivery proof is part of the record. That is right for a nightly backup and
-# it accumulates here, on a server whose disk is finite — so the total is
-# reported and nothing is ever deleted. A deploy script that quietly removes
-# backups is a deploy script nobody can trust with a live database.
-printf '   storage/backups is now %s across %s release(s)\n' \
-    "$(du -sh "$APP_DIR/storage/backups" | cut -f1)" \
-    "$(find "$APP_DIR/storage/backups" -mindepth 1 -maxdepth 1 -type d | wc -l)"
-
-say "2/9  Maintenance mode"
-$PHP artisan down --render="errors::503" --retry=15 || true
-trap 'printf "\n\033[1;31m!! failed — bringing the site back up\033[0m\n"; cd "$APP_DIR" && $PHP artisan up || true' ERR
-
-say "3/9  Fetching $BRANCH"
-git fetch origin "$BRANCH"
-
-# A file edited by hand on the server is kept as a patch rather than lost. It
-# is not re-applied: a hand edit on live is something somebody has to look at.
-if ! git diff --quiet; then
-    git diff > "$BK/local-changes.patch"
-    printf '   tracked files had been edited here; kept as %s\n' "$BK/local-changes.patch"
-fi
-
-git reset --hard "origin/$BRANCH"
-git rev-parse HEAD > "$BK/commit-after.txt"
-
-say "4/9  PHP packages"
+say "3/8  PHP packages"
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
-say "5/9  Building the front end"
+say "4/8  Building the front end"
 if command -v npm >/dev/null 2>&1; then
     npm ci --no-audit --no-fund
     npm run build
 elif [[ ! -f public/build/manifest.json ]]; then
-    die "no npm on this server and no public/build — upload the build and re-run"
+    echo "no npm here and no public/build — upload a build and re-run" >&2
+    exit 1
 else
-    printf '   no npm here; keeping the build already in place\n'
+    warn "no npm on this server; keeping the build already in place"
 fi
+# Whatever the mask was when this ran, www-data reads these. A deploy once left
+# them at rw------- and the home page served unstyled for an hour.
+# `[[ ... ]] && cmd` on its own line returns 1 when the test fails, and under
+# `set -e` that ends the deploy. A first release, with no build directory yet,
+# would have stopped here.
+if [[ -d public/build ]]; then
+    chmod -R a+rX public/build
+fi
+[[ -f public/build/manifest.json ]] || { echo "manifest.json missing after the build" >&2; exit 1; }
 
-# Whatever the mask was, www-data reads these.
-[[ -d public/build ]] && chmod -R a+rX public/build
+say "5/8  Migrating"
+$PHP artisan down --render="errors::503" --retry=15 || true
+trap 'printf "\n\033[1;31m!! failed — bringing the site back up\033[0m\n"; cd "$APP_DIR" && $PHP artisan up || true' ERR
 
-[[ -f public/build/manifest.json ]] || die "public/build/manifest.json is missing after the build"
-
-say "6/9  Migrating"
+$PHP artisan optimize:clear
 $PHP artisan migrate --force
 
-say "7/9  Caches"
-$PHP artisan optimize:clear
+say "6/8  Caches"
 $PHP artisan config:cache
 $PHP artisan route:cache
 $PHP artisan view:cache
 $PHP artisan event:cache
 
-say "8/9  Workers"
+say "7/8  Workers and permissions"
 # Supervisor starts it again once it exits, so this is what makes the worker
 # pick up the new code.
 $PHP artisan queue:restart
+find storage bootstrap/cache -type d -exec chmod 775 {} +
+find storage bootstrap/cache -type f -exec chmod 664 {} +
 
-say "9/9  Back up"
 $PHP artisan up
 trap - ERR
 
-say "Done"
-printf '   before  %s\n   after   %s\n   backup  %s\n\n' \
-    "$(cat "$BK/commit-before.txt")" "$(cat "$BK/commit-after.txt")" "$BK"
-printf 'Still by hand:\n'
-printf '  - purge Varnish (Cloudways: Application → Settings → Varnish)\n'
-printf '  - to go back:  git reset --hard %s  then restore from %s\n\n' \
-    "$(cat "$BK/commit-before.txt")" "$BK"
-$PHP artisan about --only=environment
+say "8/8  Did it take"
+#
+# T-333 renamed a committee, reported `Ran`, and changed nothing: it matched on
+# a whole string that had been edited by hand months earlier. A migration that
+# runs is not a migration that did something, so this asks the application what
+# is true now rather than trusting the step above.
+#
+LEFT="$($PHP artisan migrate:status 2>/dev/null | grep -c Pending || true)"
+printf '    migrations pending   %s  (expected 0)\n' "$LEFT"
+printf '    assets built         %s\n' "$(stat -c '%y' public/build/manifest.json | cut -d. -f1)"
+printf '    backup               %s\n' "$BK"
+curl -s -o /dev/null -w '    health check /up     %{http_code}\n' \
+    -H "Host: $(sed -n 's#^APP_URL=https\?://##p' .env | tr -d '/\r' | head -1)" \
+    http://127.0.0.1/up || true
+
+[[ "$LEFT" == "0" ]] || { echo "migrations are still pending — do not walk away" >&2; exit 1; }
+
+printf '\n\033[1mStill by hand: purge Varnish from the Cloudways panel.\033[0m\n'
