@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\CaseController;
 use App\Http\Controllers\Api\CoordinationController;
 use App\Http\Controllers\Api\DonationController;
+use App\Http\Controllers\Api\FieldAttachmentController;
 use App\Http\Controllers\Api\FieldFamilySyncController;
 use App\Http\Controllers\Api\FieldFormController;
 use App\Http\Controllers\Api\ProviderReferralController;
@@ -86,6 +87,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // arrive the same way and for the same reason.
     Route::post('field/families/sync', [FieldFamilySyncController::class, 'store'])
         ->middleware('throttle:sync')->name('field.families.sync');
+
+    /*
+     | T-354 — and the papers photographed in the house. One request each,
+     | because six photographs are megabytes and a telephone that loses its
+     | signal halfway through must not lose the rest of the queue.
+     */
+    Route::post('field/attachments', [FieldAttachmentController::class, 'store'])
+        ->middleware('throttle:sync')->name('field.attachments');
 
     Route::get('referrals/{code}', [ProviderReferralController::class, 'verify'])->name('referrals.verify');
 });

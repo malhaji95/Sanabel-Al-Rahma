@@ -80,10 +80,42 @@
                                        x-model="values[group.table][field.name]">
                             </template>
 
-                            <template x-if="['text', 'tags', 'many', 'hidden'].includes(field.type)">
+                            <template x-if="['text', 'tags', 'many'].includes(field.type)">
                                 <input type="text" class="field" :id="`f-${field.name}`"
                                        x-model="values[group.table][field.name]">
                             </template>
+                        </div>
+                    </template>
+
+                    {{-- T-354 — the house itself.
+
+                         `latitude` and `longitude` are the two hidden fields
+                         in the schema, and until now the renderer drew them as
+                         text boxes: a delegate standing in a village was being
+                         asked to type their own coordinates. They are filled
+                         by the telephone or they are left empty, exactly as
+                         the visit's location is, and the file is saved and
+                         sent either way. --}}
+                    <template x-if="group.fields.some(f => f.name === 'latitude')">
+                        <div class="mt-3 rounded-xl p-3" style="background: var(--page);">
+                            <div class="flex items-center justify-between gap-3">
+                                <p class="text-sm">{{ __('sanabel.field.home_location') }}</p>
+
+                                <button type="button" class="btn-secondary !py-1 text-xs"
+                                        :disabled="locating" @click="locateHome()"
+                                        x-text="locating ? @js(__('sanabel.field.locating')) : @js(__('sanabel.field.locate_home'))"></button>
+                            </div>
+
+                            <p class="mt-2 text-xs" style="color: var(--text-muted);"
+                               x-text="values.beneficiaries?.latitude
+                                   ? @js(__('sanabel.field.located_home'))
+                                   : @js(__('sanabel.field.home_location_help'))"></p>
+
+                            <button type="button" class="mt-2 text-xs underline" x-cloak
+                                    x-show="values.beneficiaries?.latitude"
+                                    @click="clearHomeLocation()">
+                                {{ __('sanabel.field.clear_home_location') }}
+                            </button>
                         </div>
                     </template>
                 </div>
@@ -138,7 +170,12 @@
                                             <input type="date" class="field" x-model="row[field.name]">
                                         </template>
 
-                                        <template x-if="['text', 'tags', 'many', 'hidden'].includes(field.type)">
+                                        {{-- A hidden field is hidden inside a
+                                             repeating row as well: the one
+                                             branch that drew one as a text box
+                                             was asking a delegate to type
+                                             coordinates (T-354). --}}
+                                        <template x-if="['text', 'tags', 'many'].includes(field.type)">
                                             <input type="text" class="field" x-model="row[field.name]">
                                         </template>
                                     </div>
@@ -155,6 +192,68 @@
             </template>
         </div>
     </template>
+
+    {{-- T-354 — the papers, on the last page.
+
+         Here rather than beside a field because they belong to the family and
+         not to an answer: an identity card, a lease, a medical report, the
+         room itself. The two numbers are the server's, and the same two are
+         checked again there — a rooted telephone can be told any limit. --}}
+    <div class="mt-4 rounded-2xl p-4" style="background: var(--card); border: 1px solid var(--border);"
+         x-show="stepIndex === schema.steps.length - 1" x-cloak>
+        <div class="flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold">{{ __('sanabel.field.attachments') }}</h3>
+            <span class="text-xs" style="color: var(--text-muted);"
+                  x-text="@js(__('sanabel.field.attachments_held', ['held' => ':h', 'room' => ':r']))
+                      .replace(':h', papers.length).replace(':r', limits.attachments_per_family)"></span>
+        </div>
+
+        <p class="mt-1 text-xs" style="color: var(--text-muted);"
+           x-text="@js(__('sanabel.field.attachments_help', ['count' => ':c', 'mb' => ':m']))
+               .replace(':c', limits.attachments_per_family)
+               .replace(':m', Math.round(limits.attachment_max_bytes / 1024 / 1024))"></p>
+
+        <ul class="mt-3 space-y-2" x-show="papers.length" x-cloak>
+            <template x-for="paper in papers" :key="paper.id">
+                <li class="flex items-center justify-between gap-3 rounded-xl p-2"
+                    style="background: var(--page);">
+                    <span class="truncate text-xs" x-text="paper.name"></span>
+
+                    <button type="button" class="text-xs underline" @click="dropPaper(paper.id)">
+                        {{ __('sanabel.field.attachment_remove') }}
+                    </button>
+                </li>
+            </template>
+        </ul>
+
+        {{-- `capture` asks the telephone for its camera and nothing stops a
+             delegate choosing a file instead, which is what a lease scanned
+             at the office already is. --}}
+        <label class="btn-secondary mt-3 w-full cursor-pointer justify-center text-sm"
+               x-show="papers.length < limits.attachments_per_family">
+            {{ __('sanabel.field.add_attachment') }}
+            <input type="file" class="hidden" accept="image/*,application/pdf" multiple
+                   capture="environment" @change="attachPapers($event)">
+        </label>
+
+        <div class="mt-3 flex items-center justify-between gap-3">
+            <label class="flex items-center gap-2 text-xs">
+                <input type="checkbox" :checked="wifiOnly" @change="toggleWifiOnly()">
+                {{ __('sanabel.field.attachments_wifi_only') }}
+            </label>
+
+            <button type="button" class="btn-secondary !py-1 text-xs"
+                    :disabled="! online || sendingPapers || ! papersWaiting"
+                    @click="sendPapersNow(true)"
+                    x-text="sendingPapers
+                        ? @js(__('sanabel.field.attachments_sending'))
+                        : @js(__('sanabel.field.attachments_send_now'))"></button>
+        </div>
+
+        <p class="mt-2 text-xs" style="color: var(--text-muted);" x-show="wifiOnly" x-cloak>
+            {{ __('sanabel.field.attachments_wifi_help') }}
+        </p>
+    </div>
 
     {{-- Saved on every move, because the house is where the connection ends
          and the back button is a page (T-331 taught us that on the desk). --}}

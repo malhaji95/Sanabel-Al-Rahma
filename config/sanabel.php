@@ -81,6 +81,25 @@ return [
         'unsent_families' => env('SANABEL_FIELD_UNSENT', 25),
         'warn_at' => env('SANABEL_FIELD_WARN_AT', 20),
         'keep_unsent_days' => env('SANABEL_FIELD_KEEP_DAYS', 7),
+
+        /*
+         | T-354 — what a telephone may carry home besides the answers.
+         |
+         | Six papers to a family and two megabytes each: a delegate
+         | photographs an identity card, a lease, a medical report and the
+         | room itself, and a browser's own store is small and shared with
+         | every other site on the device. The server holds the same two
+         | numbers because the device is not trusted to: a rooted telephone
+         | can be told any limit at all.
+         |
+         | And they wait for a wireless network by default. A day of visits is
+         | a dozen megabytes, which on a delegate's own bundle is their money.
+         | The switch is theirs to turn off, and the button beside it sends
+         | them now whatever the network is.
+         */
+        'attachments_per_family' => (int) env('SANABEL_FIELD_ATTACHMENTS', 6),
+        'attachment_max_bytes' => (int) env('SANABEL_FIELD_ATTACHMENT_MAX_BYTES', 2 * 1024 * 1024),
+        'attachments_wifi_only' => (bool) env('SANABEL_FIELD_ATTACHMENTS_WIFI_ONLY', true),
     ],
 
     /*

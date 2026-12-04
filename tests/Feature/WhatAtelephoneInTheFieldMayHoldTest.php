@@ -37,10 +37,16 @@ it('sends those numbers to the device, so the application holds no second copy',
         ->assertOk()
         ->json('limits');
 
+    // The whole list, so a number added here is a number somebody decided to
+    // let a telephone obey.
     expect($limits)->toBe([
         'unsent_families' => 25,
         'warn_at' => 20,
         'keep_unsent_days' => 7,
+        // T-354 — the papers photographed in the house.
+        'attachments_per_family' => 6,
+        'attachment_max_bytes' => 2 * 1024 * 1024,
+        'attachments_wifi_only' => true,
     ]);
 });
 

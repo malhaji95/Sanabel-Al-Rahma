@@ -21,18 +21,35 @@
  |   - the countdown to the day the device forgets an unsent file
  |   - signing out forgets everything, both queues and the key
  |
+ | T-354 added the papers photographed in the house, which are the same kind
+ | of thing and provable in the same place and nowhere else:
+ |
+ |   - a paper is sealed, written, and read back as its name and size with no
+ |     bytes unsealed to draw the list
+ |   - the seventh is refused, and so is one over two megabytes, each by name
+ |   - nothing is sent by itself while the switch says «wireless only» and the
+ |     browser does not say it is on one
+ |   - a paper whose family has not reached the server is KEPT, not dropped
+ |   - signing out forgets the papers too
+ |
  | Run it against a database you can throw away:
  |
  |     php artisan migrate:fresh --seed
- |     php artisan serve --host=127.0.0.1 --port=8099 &
+ |     php artisan serve --host=127.0.0.1 --port=8000 &
  |     node scripts/field-queue-check.cjs [email] [password]
+ |
+ | The port is not a free choice. T-354 found this script sitting on 8099,
+ | where every call to the API answers 401: Sanctum's stateful list is
+ | `127.0.0.1:8000` and the application URL, and a session cookie is only sent
+ | as a session from a host on it. The page still loads, so the failure reads
+ | as a hang rather than as a refusal.
  |
  | Exit code 0 means every rule held.
  */
 
 const { chromium } = require('playwright')
 
-const BASE = process.env.FIELD_CHECK_URL || 'http://127.0.0.1:8099'
+const BASE = process.env.FIELD_CHECK_URL || 'http://127.0.0.1:8000'
 const EMAIL = process.argv[2] || 'probe-delegate@example.test'
 const PASSWORD = process.argv[3] || 'probe-password-1'
 
@@ -94,8 +111,58 @@ const PASSWORD = process.argv[3] || 'probe-password-1'
         r.countdown_warns = F.daysLeft(new Date(Date.now() - 6 * 86400000).toISOString(), limits) === 1
         r.countdown_expires = F.daysLeft(new Date(Date.now() - 8 * 86400000).toISOString(), limits) === 0
 
+        /*
+         | T-354 — the papers.
+         |
+         | Six and two megabytes are the association's numbers; three and four
+         | kilobytes are used here, because filling a real device to prove a
+         | limit proves it six times over.
+         */
+        const paperLimits = { attachments_per_family: 2, attachment_max_bytes: 4096 }
+        const family = 'f1000000-0000-4000-8000-000000000001'
+        const paper = (bytes, name) => new File([new Uint8Array(bytes)], name, { type: 'image/jpeg' })
+
+        const firstPaper = await F.queuePaper(family, paper(512, 'هوية.jpg'), paperLimits)
+        r.paper_written = firstPaper.held === 1
+        const held = await F.papersFor(family)
+        r.paper_name_kept = held[0]?.name === 'هوية.jpg' && held[0]?.size === 512
+        r.paper_bytes_not_in_the_list = held[0]?.sealed === undefined
+
+        try {
+            await F.queuePaper(family, paper(8192, 'كبيرة.jpg'), paperLimits)
+            r.refuses_a_large_paper = false
+        } catch (e) {
+            r.refuses_a_large_paper = e.name === 'PaperRefused' && e.reason === 'too_large'
+        }
+
+        await F.queuePaper(family, paper(256, 'عقد.jpg'), paperLimits)
+
+        try {
+            await F.queuePaper(family, paper(256, 'زائدة.jpg'), paperLimits)
+            r.refuses_the_seventh = false
+        } catch (e) {
+            r.refuses_the_seventh = e.name === 'PaperRefused' && e.reason === 'full' && e.limit === 2
+        }
+
+        r.counts_what_waits = await F.papersWaiting() === 2
+
+        // The headless browser reports no connection type at all, which is
+        // «not known to be wireless» — and that is the case this has to hold.
+        const quiet = await F.sendPapers({ wifiOnly: true })
+        r.waits_for_wireless = quiet.held_back === true && quiet.sent === 0
+
+        // Forced: the server is really asked, and really says the family has
+        // not arrived. The paper has to survive that.
+        const forced = await F.sendPapers({ force: true, wifiOnly: true })
+        r.keeps_a_paper_whose_family_is_not_there = forced.sent === 0
+            && await F.papersWaiting() === 2
+
+        await F.removePaper((await F.papersFor(family))[0].id)
+        r.paper_removed = await F.papersFor(family).then((list) => list.length === 1)
+
         await F.wipeDevice()
         r.signing_out_forgets = await F.unsentFamilies() === 0
+        r.signing_out_forgets_papers = await F.papersWaiting() === 0
 
         return r
     })

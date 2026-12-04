@@ -49,6 +49,11 @@ class FieldFormController extends Controller
                 'unsent_families' => (int) config('sanabel.field.unsent_families', 25),
                 'warn_at' => (int) config('sanabel.field.warn_at', 20),
                 'keep_unsent_days' => (int) config('sanabel.field.keep_unsent_days', 7),
+                // T-354 — the papers a telephone may carry home, and whether
+                // they wait for a wireless network.
+                'attachments_per_family' => (int) config('sanabel.field.attachments_per_family', 6),
+                'attachment_max_bytes' => (int) config('sanabel.field.attachment_max_bytes', 2 * 1024 * 1024),
+                'attachments_wifi_only' => (bool) config('sanabel.field.attachments_wifi_only', true),
             ],
         ]);
     }

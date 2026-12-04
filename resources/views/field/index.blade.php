@@ -222,12 +222,23 @@
             mode: 'visit',
             schema: { steps: [] },
             lists: {},
-            limits: { unsent_families: 25, warn_at: 20, keep_unsent_days: 7 },
+            limits: {
+                unsent_families: 25, warn_at: 20, keep_unsent_days: 7,
+                // T-354 — replaced by the server's own numbers at sign-in.
+                attachments_per_family: 6, attachment_max_bytes: 2 * 1024 * 1024,
+                attachments_wifi_only: true,
+            },
             stepIndex: 0,
             values: {},
             rowsByTable: {},
             familyUuid: null,
             families: [],
+            // T-354 — the papers photographed for the family being filled in,
+            // and how many are waiting across every family on this device.
+            papers: [],
+            papersWaiting: 0,
+            sendingPapers: false,
+            wifiOnly: true,
             form: {
                 beneficiary_id: '',
                 visited_at: new Date().toISOString().slice(0, 16),
@@ -376,11 +387,13 @@
                 }
 
                 this.familyUuid = null
+                this.papers = []
                 this.values = {}
                 this.rowsByTable = {}
                 this.stepIndex = 0
                 this.mode = 'family'
                 this.prepareStep()
+                await this.refreshPapers()
             },
 
             /** Every table on this step gets an object before anything binds to it. */
@@ -459,6 +472,118 @@
                 this.families = await window.SanabelField.pendingFamilies()
             },
 
+            /*
+             | T-354 — the papers.
+             |
+             | The limits are the server's; the switch is the delegate's and is
+             | remembered on this device, because a delegate who turns it off
+             | at the start of a day should not have to turn it off again at
+             | every house. Browser storage can throw or come back empty, so
+             | the default stands when it does.
+             */
+            async refreshPapers() {
+                this.papers = this.familyUuid
+                    ? await window.SanabelField.papersFor(this.familyUuid)
+                    : []
+                this.papersWaiting = await window.SanabelField.papersWaiting()
+            },
+
+            async attachPapers(event) {
+                // The file lands on the device before anything else: the
+                // family may not have an identifier yet, and a photograph
+                // taken in a house is not worth losing to that.
+                if (! this.familyUuid) {
+                    await this.saveFamily(true)
+                }
+
+                for (const file of Array.from(event.target.files || [])) {
+                    try {
+                        await window.SanabelField.queuePaper(this.familyUuid, file, this.limits)
+                    } catch (error) {
+                        this.message = error.name === 'PaperRefused' && error.reason === 'full'
+                            ? @js(__('sanabel.field.attachments_full', ['count' => ':n'])).replace(':n', error.limit)
+                            : (error.name === 'PaperRefused'
+                                ? @js(__('sanabel.field.attachment_too_large', ['mb' => ':n'])).replace(':n', Math.round(error.limit / 1024 / 1024))
+                                : String(error.message || error))
+
+                        break
+                    }
+                }
+
+                // So the same paper can be chosen again after it was removed.
+                event.target.value = ''
+                await this.refreshPapers()
+            },
+
+            async dropPaper(id) {
+                await window.SanabelField.removePaper(id)
+                await this.refreshPapers()
+            },
+
+            async sendPapersNow(force = true) {
+                this.sendingPapers = true
+
+                try {
+                    const result = await window.SanabelField.sendPapers({
+                        force,
+                        wifiOnly: this.wifiOnly,
+                    })
+
+                    if (! result.held_back && force) {
+                        this.message = result.failed
+                            ? @js(__('sanabel.field.attachments_failed'))
+                            : @js(__('sanabel.field.attachments_sent'));
+                    }
+                } finally {
+                    this.sendingPapers = false
+                    await this.refreshPapers()
+                }
+            },
+
+            toggleWifiOnly() {
+                this.wifiOnly = ! this.wifiOnly
+
+                try {
+                    localStorage.setItem('sanabel.field.wifi_only', this.wifiOnly ? '1' : '0')
+                } catch (error) {
+                    // A private window, or storage the browser has blocked.
+                    // The switch still works for this session.
+                }
+            },
+
+            /** The house itself, recorded the same way a visit records where it happened. */
+            locateHome() {
+                if (! navigator.geolocation) {
+                    this.message = @js(__('sanabel.field.location_unavailable'));
+
+                    return
+                }
+
+                this.locating = true
+
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        this.values.beneficiaries = this.values.beneficiaries || {}
+                        this.values.beneficiaries.latitude = Number(position.coords.latitude.toFixed(7))
+                        this.values.beneficiaries.longitude = Number(position.coords.longitude.toFixed(7))
+                        this.locating = false
+                        this.saveFamily(true)
+                    },
+                    () => {
+                        this.locating = false
+                        this.message = @js(__('sanabel.field.location_unavailable'));
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 },
+                )
+            },
+
+            clearHomeLocation() {
+                this.values.beneficiaries = this.values.beneficiaries || {}
+                this.values.beneficiaries.latitude = null
+                this.values.beneficiaries.longitude = null
+                this.saveFamily(true)
+            },
+
             daysLeft(queuedAt) {
                 return window.SanabelField.daysLeft(queuedAt, this.limits)
             },
@@ -471,6 +596,7 @@
                 this.stepIndex = Math.max(0, (entry.reached_step || 1) - 1)
                 this.mode = 'family'
                 this.prepareStep()
+                await this.refreshPapers()
             },
 
             async boot() {
@@ -482,6 +608,26 @@
                 // Forgets what has been sent, and what ran out of days.
                 await window.SanabelField.sweep(this.limits)
                 await this.refreshFamilies()
+
+                // T-354 — the delegate's own switch, and a quiet attempt at
+                // whatever is waiting: on a wireless network it goes now.
+                this.wifiOnly = this.limits.attachments_wifi_only
+
+                try {
+                    const kept = localStorage.getItem('sanabel.field.wifi_only')
+
+                    if (kept !== null) {
+                        this.wifiOnly = kept === '1'
+                    }
+                } catch (error) {
+                    // Blocked or private: the server's default stands.
+                }
+
+                await this.refreshPapers()
+
+                if (this.online) {
+                    await this.sendPapersNow(false)
+                }
             },
 
             /*
@@ -583,14 +729,33 @@
 
                 try {
                     const result = await window.SanabelField.sync()
-                    this.message = result.conflicts > 0
-                        ? @js(__('sanabel.field.synced_with_conflicts'))
-                        : @js(__('sanabel.field.synced'));
+
+                    /*
+                     | T-354 — and the families, in the same press.
+                     |
+                     | T-348 built this queue and T-351 the door it knocks on,
+                     | and nothing called one from the other: a family filled
+                     | in a house sat on the telephone for its seven days and
+                     | was then forgotten. The order matters — a paper cannot
+                     | be attached to a family the server has never seen.
+                     */
+                    const families = await window.SanabelField.syncFamilies()
+                    const refused = families.refused ?? []
+
+                    this.message = refused.length
+                        ? refused[0].reason
+                        : (result.conflicts > 0
+                            ? @js(__('sanabel.field.synced_with_conflicts'))
+                            : @js(__('sanabel.field.synced')))
+
+                    await this.sendPapersNow(false)
                 } catch (e) {
                     this.message = @js(__('sanabel.field.sync_failed'));
                 } finally {
                     this.syncing = false
                     await this.refreshPending()
+                    await this.refreshFamilies()
+                    await this.refreshPapers()
                 }
             },
         }
