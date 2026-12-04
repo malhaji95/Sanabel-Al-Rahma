@@ -48,6 +48,16 @@ class DonationService
             return DB::transaction(function () use ($payload) {
                 $donation = Donation::create($payload);
 
+                /*
+                 | T-364 — and who brought it, if anybody did.
+                 |
+                 | Inside the same transaction, so a donation and the mark
+                 | saying who brought it arrive together or not at all. Most
+                 | donations come to the association directly and this returns
+                 | nothing, which is the ordinary case.
+                 */
+                app(AmbassadorAttribution::class)->tag($donation);
+
                 // Whoever verifies money hears that there is money to verify.
                 // The payload carries the transaction reference and nothing
                 // about the donor or the family (rule 10).

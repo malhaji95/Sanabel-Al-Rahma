@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AmbassadorLinkController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\FieldController;
@@ -153,5 +154,13 @@ Route::get('/field/manifest.webmanifest', [FieldController::class, 'manifest'])-
 Route::middleware('auth')
     ->get('/governance/documents/{version}', [GovernanceDocumentController::class, 'show'])
     ->name('governance.document');
+
+/*
+ | T-364 — «الرابط الشخصي الثابت» للسفير. Two segments, so it is matched
+ | before the catch-all page below and cannot be shadowed by a page whose
+ | slug happens to be «s».
+ */
+Route::get('/s/{code}', [AmbassadorLinkController::class, 'visit'])
+    ->middleware('throttle:api')->name('ambassador.link');
 
 Route::get('/{slug}', [PublicController::class, 'page'])->name('page');
