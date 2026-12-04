@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BeneficiaryResource\Pages;
 
 use App\Filament\Resources\BeneficiaryResource;
+use App\Services\AuditTrail;
 use Filament\Actions;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -20,6 +21,26 @@ class ViewBeneficiary extends ViewRecord
     use Concerns\ClassifiesAndNotes;
 
     protected static string $resource = BeneficiaryResource::class;
+
+    /**
+     * T-360 — «سجل ... يشمل القراءة».
+     *
+     * This is the screen on which a family's own file is read in full: the
+     * national number, the telephone, the wallet, the whole household. Rule 4
+     * wrote down every change to it and nothing wrote down who looked, which
+     * is the question asked first when a family's details turn up somewhere
+     * they should not have.
+     *
+     * One row per opening, not one per field or per refresh of a panel.
+     */
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        AuditTrail::read($this->record, auth()->user(), [
+            'file_number' => $this->record->file_number,
+        ]);
+    }
 
     /**
      * T-177 — «نحتاجه يطلع كامل», 1 November.

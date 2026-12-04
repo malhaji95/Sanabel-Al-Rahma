@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Beneficiary;
+use App\Services\AuditTrail;
 use App\Services\CaseService;
 use App\Services\DuplicateService;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +35,21 @@ class CaseController extends Controller
 
     public function show(Request $request, Beneficiary $case): JsonResponse
     {
-        $this->authorize('view', $case);
+        /*
+         | T-360 — asked rather than asserted, so a refusal can be written
+         | down. T-291 learnt this on the governance documents: «a read by the
+         | right person tells you nothing later, and a refused one tells you
+         | something».
+         */
+        if (! $request->user()->can('view', $case)) {
+            AuditTrail::refused('read', $case, $request->user(), __('sanabel.permissions.denied'));
+
+            abort(403, __('sanabel.permissions.denied'));
+        }
+
+        // The same file, the same read, the same line in the log. A record
+        // that depends on which door somebody came through is not a record.
+        AuditTrail::read($case, $request->user(), ['file_number' => $case->file_number]);
 
         return response()->json(['data' => $case->load('members', 'incomes', 'housing')]);
     }
