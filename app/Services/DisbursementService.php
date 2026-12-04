@@ -413,6 +413,43 @@ class DisbursementService
             );
         }
 
+        /*
+         | T-359 — ت-٥: above the ceiling, one signature is not an approval.
+         |
+         | The first is recorded and the order stays where it is, so nothing
+         | downstream sees a half-approved order: the lines are untouched and
+         | the treasurer is not told. The second signature, by a different
+         | person, is the one that moves it.
+         */
+        if ($order->first_approved_at === null && $this->needsASecondSignature($order)) {
+            return DB::transaction(function () use ($order, $approver) {
+                $order->forceFill([
+                    'first_approved_by' => $approver->getKey(),
+                    'first_approved_at' => now(),
+                ])->save();
+
+                $this->tell('approve_disbursement', 'disbursement_order_needs_second', $order);
+
+                return $order->refresh();
+            });
+        }
+
+        /*
+         | And the second hand is a second hand. The rule that stops the
+         | raiser approving their own order is above; this is the same rule
+         | one step along, and without it a ceiling is a button pressed twice.
+         */
+        if ($order->first_approved_by !== null
+            && (int) $order->first_approved_by === (int) $approver->getKey()) {
+            $this->refuse(
+                __('sanabel.disbursement.needs_another_signature'),
+                'needs_another_signature',
+                $order,
+                $approver,
+                ['ref' => $order->reference_no],
+            );
+        }
+
         return DB::transaction(function () use ($order, $approver) {
             $order->disbursements()->where('status', 'in_order')->get()
                 ->each(fn (Disbursement $d) => $d->forceFill([
@@ -434,6 +471,29 @@ class DisbursementService
 
             return $order->refresh();
         });
+    }
+
+    /**
+     * T-359 — ت-٥: whether this order needs two signatures.
+     *
+     * Read at the moment of the first signature and then frozen by the
+     * column it writes: an order that needed two does not stop needing two
+     * because somebody raised the ceiling in between.
+     */
+    public function needsASecondSignature(DisbursementOrder $order): bool
+    {
+        $ceiling = self::approvalCeiling();
+
+        return $ceiling > 0 && $order->total() > $ceiling;
+    }
+
+    /** The figure, in the smallest unit. Zero means there is no ceiling. */
+    public static function approvalCeiling(): int
+    {
+        return (int) Setting::value(
+            'approval_ceiling',
+            config('sanabel.setting_defaults.approval_ceiling', 0),
+        );
     }
 
     /**

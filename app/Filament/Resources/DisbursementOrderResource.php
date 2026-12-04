@@ -75,6 +75,20 @@ class DisbursementOrderResource extends Resource
                     }),
                 Tables\Columns\IconColumn::make('approved_duly')
                     ->label(__('sanabel.disbursement.duly'))->boolean(),
+                /*
+                 | T-359 — ت-٥. Drawn only where there is one: a column that
+                 | says «—» on every row of a small association's screen
+                 | teaches people to stop reading it.
+                 */
+                Tables\Columns\TextColumn::make('firstApprovedBy.name')
+                    ->label(__('sanabel.disbursement.first_signed_by'))
+                    ->description(fn (DisbursementOrder $record) => $record->first_approved_at
+                        && $record->approved_at === null
+                            ? __('sanabel.disbursement.awaiting_second')
+                            : null)
+                    ->placeholder('—')
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('approvedBy.name')
                     ->label(__('sanabel.disbursement.approved_by'))->placeholder('—'),
                 Tables\Columns\TextColumn::make('approved_at')
@@ -100,11 +114,18 @@ class DisbursementOrderResource extends Resource
                         && auth()->user()?->can_('approve_disbursement'))
                     // The wording the association asked for, shown before the
                     // signature rather than after it.
-                    ->modalDescription(__('sanabel.disbursement.approve_confirm'))
+                    ->modalDescription(fn (DisbursementOrder $record) => $record->first_approved_at
+                        ? __('sanabel.disbursement.approve_confirm_second')
+                        : __('sanabel.disbursement.approve_confirm'))
                     ->requiresConfirmation()
                     ->action(fn (DisbursementOrder $record) => static::run(
+                        // T-359 — ت-٥: the first signature on a large order is
+                        // not an approval, and the message must not say it is.
                         fn () => app(DisbursementService::class)->approve($record, auth()->user()),
-                        __('sanabel.disbursement.approved_duly_done'),
+                        app(DisbursementService::class)->needsASecondSignature($record)
+                            && $record->first_approved_at === null
+                                ? __('sanabel.disbursement.first_signature_done')
+                                : __('sanabel.disbursement.approved_duly_done'),
                     )),
 
                 /*

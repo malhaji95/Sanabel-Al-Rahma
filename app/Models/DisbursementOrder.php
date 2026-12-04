@@ -20,6 +20,7 @@ class DisbursementOrder extends Model
     protected $casts = [
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',
+        'first_approved_at' => 'datetime',
         'settled_at' => 'datetime',
         'approved_duly' => 'boolean',
         // T-227 — who withdrew this order, and when.
@@ -49,6 +50,12 @@ class DisbursementOrder extends Model
     public function isFrozen(): bool
     {
         return in_array($this->status, self::FROZEN, true);
+    }
+
+    /** T-359 — ت-٥: the first of two signatures on a large order. */
+    public function firstApprovedBy()
+    {
+        return $this->belongsTo(User::class, 'first_approved_by');
     }
 
     public function total(): int

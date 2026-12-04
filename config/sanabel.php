@@ -438,6 +438,17 @@ return [
          | longest a grant may be written for, not how long one lasts: each
          | says its own end.
          */
+        /*
+         | T-359 — ت-٥: the figure above which one signature is not an
+         | approval. In the smallest unit of the currency, like every other
+         | sum in this system (rule 9).
+         |
+         | Zero means no ceiling, and zero is the default: we do not get to
+         | decide what counts as a large transfer for this association. Until
+         | they set it, the path behaves exactly as it did.
+         */
+        'approval_ceiling' => 0,
+
         'break_glass_roles' => [],
         'break_glass_max_hours' => 4,
 
