@@ -203,9 +203,11 @@
         <livewire:pledge-to-campaign :campaign="$campaign" :key="'pledge-' . $campaign->id" />
     @elseif ($campaign->acceptsPledges($collected))
         <div class="mt-auto space-y-2 pt-4">
+            @feature('general_donation')
             <a href="{{ route('donate.general') }}" class="btn-primary block text-center no-underline">
                 {{ __('sanabel.public.donate_now') }}
             </a>
+            @endfeature
 
             <p class="text-center text-xs" style="color: var(--text-muted);">
                 <a href="{{ route('login') }}" style="color: var(--accent);">

@@ -383,6 +383,38 @@ return [
      */
     'gift_default_country_code' => '+963',
 
+    /*
+     | T-355 — أعلام الميزات: الأبواب التي تُغلَق بلا نشر كود.
+     |
+     | The association asked for these as an operational function, and the
+     | operational meaning is one thing: close a whole path on a Friday
+     | afternoon without waiting for a release. Hiding its heading is not
+     | that — a link to «الهدايا» lives in a hundred WhatsApp messages, and
+     | a door that is shut has to be shut for whoever pushes it.
+     |
+     | So a flag does two things at once. It closes the routes it owns, and
+     | every row of content pointing into them stops being drawn: the bar,
+     | the footer, the tiles, the cards. One rule, so a heading cannot
+     | outlive the page it leads to.
+     |
+     | The default is what a fresh install ships with. The switch itself is a
+     | settings row, which means it is audited by rule 4 — who moved it and
+     | when — and changeable from the panel like every other decision the
+     | association owns.
+     */
+    'features' => [
+        'gift' => ['default' => true, 'paths' => ['gift']],
+        'campaigns' => ['default' => true, 'paths' => ['campaigns']],
+        'sponsorships' => ['default' => true, 'paths' => ['sponsorships']],
+        'general_donation' => ['default' => true, 'paths' => ['donate']],
+        /*
+         | T-337 built the donor's own account. Closing it leaves signing in
+         | open, which is the point: a door that stops taking new people is
+         | not a door that locks the ones already inside.
+         */
+        'donor_registration' => ['default' => true, 'paths' => ['register']],
+    ],
+
     'setting_defaults' => [
         /*
          | T-95 — OPS-03. Who hears a security alert: the roles the association

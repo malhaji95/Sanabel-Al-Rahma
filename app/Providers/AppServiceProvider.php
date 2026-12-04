@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\ContentCard;
 use App\Payments\ManualDriver;
 use App\Payments\PaymentGateway;
+use App\Services\Features;
 use App\Services\TransferRouting;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -14,6 +15,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\LocaleUpdated;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -109,11 +111,25 @@ class AppServiceProvider extends ServiceProvider
                 ->get()
                 ->groupBy('block');
 
+            /*
+             | T-355 — and not the ones leading into a door the association
+             | has closed. A heading that outlives its page is the whole
+             | reason a flag has to do more than hide a heading.
+             */
             $view->with([
-                'navLinks' => $links->get('nav_link', collect()),
-                'footerLinks' => $links->get('footer_link', collect()),
+                'navLinks' => Features::drawable($links->get('nav_link', collect())),
+                'footerLinks' => Features::drawable($links->get('footer_link', collect())),
             ]);
         });
+
+        /*
+         | T-355 — `@feature('gift')` around a link written into a template.
+         |
+         | The rows above are filtered by their own destination; a button
+         | typed into a page has no row to read, so it says which door it
+         | belongs to.
+         */
+        Blade::if('feature', fn (string $feature) => Features::enabled($feature));
 
         // Rule 3 — nothing is hard-deleted. Guarded here as well as in the policies.
         Model::preventLazyLoading(false);

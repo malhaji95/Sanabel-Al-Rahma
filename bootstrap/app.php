@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureFeatureIsOpen;
+use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\StopDeactivatedAccounts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Session\Middleware\AuthenticateSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,7 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
          | T-56 — the defensive response headers, on every route including the
          | API and the signed media route, so nothing is served without them.
          */
-        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->append(SecurityHeaders::class);
 
         /*
          | T-93 — IAM-02, the half of it that was missing: a password that
@@ -44,11 +48,15 @@ return Application::configure(basePath: dirname(__DIR__))
          | next click instead of at the end of the session's two hours.
          */
         $middleware->web(append: [
-            \Illuminate\Session\Middleware\AuthenticateSession::class,
-            \App\Http\Middleware\StopDeactivatedAccounts::class,
+            AuthenticateSession::class,
+            StopDeactivatedAccounts::class,
         ]);
 
-        $middleware->api(append: [\App\Http\Middleware\StopDeactivatedAccounts::class]);
+        $middleware->api(append: [StopDeactivatedAccounts::class]);
+
+        // T-355 — `feature:gift` on a route closes it when the association
+        // has. The door answers, not only the heading above it.
+        $middleware->alias(['feature' => EnsureFeatureIsOpen::class]);
 
         /*
          | The platform terminates TLS at its edge and forwards over http, so

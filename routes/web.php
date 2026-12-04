@@ -18,6 +18,12 @@ use App\Livewire\GiveAgift;
 use Illuminate\Support\Facades\Route;
 
 // Public site — every page is CMS-driven (T-36).
+/*
+ | T-355 — five of the routes below carry `feature:<name>`. The association
+ | closes one of those paths from the panel, and the route answers rather
+ | than only the heading disappearing: a link to «الهدايا» lives in a hundred
+ | forwarded messages and in whatever a donor bookmarked.
+ */
 Route::get('/', [PublicController::class, 'home'])->name('home');
 Route::get('/news', [PublicController::class, 'news'])->name('news');
 Route::get('/news/{slug}', [PublicController::class, 'post'])->name('post');
@@ -31,14 +37,14 @@ Route::get('/news/{slug}', [PublicController::class, 'post'])->name('post');
 Route::middleware('auth')
     ->get('/news/{slug}/preview', [PublicController::class, 'previewPost'])
     ->name('post.preview');
-Route::get('/campaigns', [PublicController::class, 'campaigns'])->name('campaigns.public');
+Route::get('/campaigns', [PublicController::class, 'campaigns'])->name('campaigns.public')->middleware('feature:campaigns');
 
 /*
  | T-117 — one address per campaign, so its story can be read and sent on.
  | The list clamps the text to three lines, which is a card and not a story;
  | «عندنا موضوع القصة او المعلومات اكثر, نقدر نضيفها بي الحملات», 22 October.
  */
-Route::get('/campaigns/{campaign}', [PublicController::class, 'campaign'])->name('campaign.public');
+Route::get('/campaigns/{campaign}', [PublicController::class, 'campaign'])->name('campaign.public')->middleware('feature:campaigns');
 Route::get('/cases', BrowseCases::class)->name('cases.browse');
 
 /*
@@ -46,7 +52,7 @@ Route::get('/cases', BrowseCases::class)->name('cases.browse');
  | يظهر كل كفاله, ايش نوعها يتيم ارمله طالب», 1 November. The row of doors
  | T-208 put on the list of cases has a page of its own.
  */
-Route::get('/sponsorships', BrowseSponsorships::class)->name('sponsorships.browse');
+Route::get('/sponsorships', BrowseSponsorships::class)->name('sponsorships.browse')->middleware('feature:sponsorships');
 
 // One address per family file, so an opportunity can be sent on. It serves the
 // same masked card the list serves — nothing here that the list does not show.
@@ -64,7 +70,7 @@ Route::get('/cases/{fileNumber}', [PublicController::class, 'case'])->name('oppo
  | until the finance desk matches the reference against the statement, so an
  | invented record is noise in a queue rather than money in a figure.
  */
-Route::get('/donate', GeneralDonation::class)->name('donate.general');
+Route::get('/donate', GeneralDonation::class)->name('donate.general')->middleware('feature:general_donation');
 
 /*
  | T-258 — «تواصل معنا» is a desk, not a page: a ticket, a reference and a
@@ -74,14 +80,14 @@ Route::get('/donate', GeneralDonation::class)->name('donate.general');
 Route::get('/contact', ContactDesk::class)->name('contact');
 
 // T-242 — the page a donor fills in to give a gift.
-Route::get('/gift', GiveAgift::class)->name('gift.give');
+Route::get('/gift', GiveAgift::class)->name('gift.give')->middleware('feature:gift');
 
 /*
  | T-241 — the gift card, at a private address. No account, because the
  | recipient has none, and a token rather than an id so one card's address
  | cannot be guessed from another's.
  */
-Route::get('/gift/card/{token}', [PublicController::class, 'giftCard'])->name('gift.card');
+Route::get('/gift/card/{token}', [PublicController::class, 'giftCard'])->name('gift.card')->middleware('feature:gift');
 
 /*
  | T-262 — the receipt the platform hands the donor, at a private address and
@@ -108,8 +114,8 @@ Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
  | shape — one script writing a hundred accounts, each with an email of its
  | own — and only the address is the same across them all.
  */
-Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware('guest');
-Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register']);
+Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware(['guest', 'feature:donor_registration']);
+Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register', 'feature:donor_registration']);
 
 // Donor portal (T-26).
 Route::middleware('auth')->group(function () {

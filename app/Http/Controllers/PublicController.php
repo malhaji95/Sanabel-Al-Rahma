@@ -14,6 +14,7 @@ use App\Models\Post;
 use App\Models\Setting;
 use App\Services\CoverageService;
 use App\Services\DonorCaseList;
+use App\Services\Features;
 use App\Services\PlatformStats;
 use App\Services\QrCode;
 use Illuminate\Http\Request;
@@ -55,24 +56,32 @@ class PublicController extends Controller
             // line and a destination, so the carousel is what they were for.
             'banners' => Banner::where('is_published', true)->orderBy('sort_order')->get(),
             'posts' => Post::where('is_published', true)->orderByDesc('published_at')->take(2)->get(),
-            'campaigns' => $campaigns,
+            /*
+             | T-355 — a closed door draws nothing of its own. The band is
+             | emptied rather than hidden by a second condition in the page:
+             | the page already draws nothing when there is nothing. The
+             | `/campaigns` page itself is shut by the route.
+             */
+            'campaigns' => Features::enabled('campaigns') ? $campaigns : collect(),
             'monthlyFunding' => $this->monthlyFunding($campaigns),
             'cases' => $urgent,
             // T-228 — whether there is a sponsorships page to send anybody
             // to. Empty when the association has closed the words, or when
             // no published file carries one of the kinds.
-            'sponsorshipDoors' => app(DonorCaseList::class)->sponsorshipDoors(),
+            'sponsorshipDoors' => Features::enabled('sponsorships')
+                ? app(DonorCaseList::class)->sponsorshipDoors()
+                : collect(),
             'stats' => app(PlatformStats::class)->all(),
-            'features' => $cards->get('feature', collect()),
-            'tiles' => $cards->get('tile', collect()),
-            'advantages' => $cards->get('advantage', collect()),
+            'features' => Features::drawable($cards->get('feature', collect())),
+            'tiles' => Features::drawable($cards->get('tile', collect())),
+            'advantages' => Features::drawable($cards->get('advantage', collect())),
             /*
              | T-327 — the six doors of «تعرّف علينا» and the four questions
              | the approved page puts on the front. Both are rows in the same
              | query as every other band, so neither costs a trip of its own.
              */
-            'aboutTiles' => $cards->get('about_tile', collect()),
-            'homeFaq' => $cards->get('faq_home', collect()),
+            'aboutTiles' => Features::drawable($cards->get('about_tile', collect())),
+            'homeFaq' => Features::drawable($cards->get('faq_home', collect())),
             // The two cards at the foot of the page: the association's own
             // words, on pages it already edits.
             'about' => Page::where('slug', 'about')->where('is_published', true)->first(),

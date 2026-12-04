@@ -197,7 +197,10 @@
 
                 <article class="card overflow-hidden !p-0">
                     @if ($art)
-                        <a href="{{ $feature->link ?: route('donate.general') }}" class="block no-underline">
+                        {{-- T-355 — a card with no destination of its own falls
+                             back to the general donation, which may itself be a
+                             door the association has closed. --}}
+                        <a href="{{ $feature->link ?: (\App\Services\Features::enabled('general_donation') ? route('donate.general') : route('home')) }}" class="block no-underline">
                             <img src="{{ $art }}"
                                  alt="{{ trim($feature->title_ar.' — '.$feature->body_ar, ' —') }}"
                                  class="aspect-square w-full object-cover" loading="lazy">
@@ -330,10 +333,12 @@
                  is somewhere to send the donor who came for one kind of
                  family. Drawn only when there are doors to walk through. --}}
             @if (filled($sponsorshipDoors ?? []))
+                @feature('sponsorships')
                 <a href="{{ route('sponsorships.browse') }}" class="btn-secondary inline-flex items-center gap-1 no-underline">
                     {{ __('sanabel.public.all_sponsorships') }}
                     <x-brand.icon name="chevron-left" class="h-4 w-4" />
                 </a>
+                @endfeature
             @endif
         </div>
     </section>
@@ -360,10 +365,12 @@
             </div>
 
             <div class="mt-5 text-center">
+                @feature('campaigns')
                 <a href="{{ route('campaigns.public') }}" class="btn-secondary inline-flex items-center gap-1 no-underline">
                     {{ __('sanabel.public.all_campaigns') }}
                     <x-brand.icon name="chevron-left" class="h-4 w-4" />
                 </a>
+                @endfeature
             </div>
         </section>
     @endif
@@ -435,14 +442,16 @@
         </p>
 
         <x-home.health-path-banner
-            :treatment="route('donate.general')"
+            :treatment="\App\Services\Features::enabled('general_donation') ? route('donate.general') : route('cases.browse')"
             :provider="route('page', 'contact')"
         />
 
         <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+            @feature('general_donation')
             <a href="{{ route('donate.general') }}" class="btn-primary no-underline">
                 {{ __('sanabel.public.health_support') }}
             </a>
+            @endfeature
             <a href="{{ route('page', 'contact') }}" class="btn-secondary no-underline">
                 {{ __('sanabel.public.health_provider_signup') }}
             </a>
@@ -468,9 +477,11 @@
         </a>
 
         <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+            @feature('general_donation')
             <a href="{{ route('donate.general') }}" class="btn-primary no-underline">
                 {{ __('sanabel.public.kifaya_support') }}
             </a>
+            @endfeature
             <a href="{{ route('page', 'sufficiency-path') }}" class="btn-secondary no-underline">
                 {{ __('sanabel.public.path_learn_more') }}
             </a>

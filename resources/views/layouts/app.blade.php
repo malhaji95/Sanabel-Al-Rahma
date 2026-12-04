@@ -89,10 +89,12 @@
                      drawer button, in that order. The sticky button of T-103
                      stays for the long scroll; this one is for a reader who
                      has decided before scrolling at all. --}}
+                @feature('general_donation')
                 <a href="{{ route('donate.general') }}"
                    class="btn-primary inline-flex shrink-0 whitespace-nowrap !px-3 text-sm no-underline">
                     {{ __('sanabel.public.donate_now') }}
                 </a>
+                @endfeature
 
                 {{-- T-327 — their approved bar on a telephone holds three
                      things only: the drawer, «تبرع الآن», and the logo. The
@@ -289,11 +291,13 @@
             x-transition.opacity
             class="fixed bottom-5 end-5 z-40 hidden print:hidden sm:block"
         >
+            @feature('general_donation')
             <a href="{{ route('donate.general') }}"
                class="btn-primary inline-flex items-center gap-2 !rounded-full text-sm shadow-lg no-underline sm:text-base">
                 <x-brand.icon name="hand-heart" class="h-4 w-4 sm:h-5 sm:w-5" />
                 {{ __('sanabel.public.donate_sticky') }}
             </a>
+            @endfeature
         </div>
     @endunless
 
@@ -320,7 +324,10 @@
                 ['account', route('donor.portal'), 'person'],
                 ['cases', route('cases.browse'), 'family'],
                 ['basket', route('donor.basket'), 'card'],
-                ['gifts', route('gift.give'), 'gift'],
+                // T-355 — only while that door is open.
+                ...(\App\Services\Features::enabled('gift')
+                    ? [['gifts', route('gift.give'), 'gift']]
+                    : []),
                 ['favourites', route('donor.favourites'), 'heart'],
             ] as [$key, $href, $icon])
                 <a href="{{ $href }}"

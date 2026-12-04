@@ -37,9 +37,11 @@
             <button type="submit" class="btn-primary w-full">{{ __('sanabel.public.login') }}</button>
 
             {{-- T-337 — the way to an account, which this page did not have. --}}
+        @feature('donor_registration')
             <a href="{{ route('register') }}" class="block text-center text-sm">
                 {{ __('sanabel.auth.no_account') }}
             </a>
+        @endfeature
         </form>
     </div>
 @endsection

@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Services\AnonymiseService;
+use App\Services\Features;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -75,6 +76,10 @@ class ManageSettings extends Page implements HasForms
                 'platform_wallet_holder' => $wallet['holder'] ?? null,
                 'platform_wallet_account' => $wallet['account'] ?? null,
             ],
+            // T-355 — the doors, read through the same service the routes ask.
+            collect(Features::all())
+                ->mapWithKeys(fn (bool $open, string $feature) => ['feature_'.$feature => $open])
+                ->all(),
         ));
     }
 
@@ -106,8 +111,25 @@ class ManageSettings extends Page implements HasForms
             ->values()
             ->all();
 
+        /*
+         | T-355 — the doors. A section of their own, because closing one is
+         | not the same kind of act as changing a number: it takes a path off
+         | the site for everybody, including whoever follows a link somebody
+         | forwarded last year.
+         */
+        $doors = [
+            Forms\Components\Section::make(__('sanabel.features.title'))
+                ->description(__('sanabel.features.help'))
+                ->schema(collect(Features::all())
+                    ->map(fn (bool $open, string $feature) => Forms\Components\Toggle::make('feature_'.$feature)
+                        ->label(__('sanabel.features.'.$feature)))
+                    ->values()
+                    ->all())
+                ->collapsed(),
+        ];
+
         return $form
-            ->schema(array_merge($numeric, $switches, [
+            ->schema(array_merge($numeric, $switches, $doors, [
                 Forms\Components\TextInput::make('platform_wallet_number')
                     ->label(__('sanabel.settings.keys.platform_wallet_number')),
 
@@ -267,6 +289,16 @@ class ManageSettings extends Page implements HasForms
             $state['platform_wallet_number'], $state['platform_wallet_holder'],
             $state['security_alert_roles'], $state['reopen_reasons'],
         );
+
+        /*
+         | T-355 — the doors, before the loop below, which reads its keys out
+         | of `setting_defaults` and would not know what to make of these.
+         | Each is an ordinary settings row, so rule 4 records who closed it.
+         */
+        foreach (array_keys(Features::all()) as $feature) {
+            Setting::put(Features::key($feature), (bool) ($state['feature_'.$feature] ?? true));
+            unset($state['feature_'.$feature]);
+        }
 
         $defaults = config('sanabel.setting_defaults');
 
