@@ -7,7 +7,10 @@ use App\Models\ContentCard;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Setting;
+use App\Models\User;
+use Database\Seeders\AdminUserSeeder;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * T-104 — what is still demonstration, asked for by name.
@@ -42,6 +45,11 @@ class LaunchCheck extends Command
             $this->cardsWithoutArtwork(),
             $this->unwrittenNews(),
             $this->moneyHasNowhereToLand(),
+            // T-361 — the two that are not about demonstration content but
+            // belong to the same morning: a door anyone can open, and a lock
+            // somebody turned off.
+            $this->seededAdminIsStillOpen(),
+            $this->twoFactorIsOff(),
         ]);
 
         if ($findings === []) {
@@ -65,6 +73,50 @@ class LaunchCheck extends Command
         $this->error(__('sanabel.launch.not_ready', ['count' => count($findings)]));
 
         return self::FAILURE;
+    }
+
+    /**
+     * T-361 — the first account, still answering to a password anybody knows.
+     *
+     * Checked by trying them rather than by reading a flag: a seeder that was
+     * fixed afterwards says nothing about the row it already wrote, and the
+     * row is what somebody would be signing into. Five hashes on one account
+     * on the morning of a launch is a cost worth paying once.
+     */
+    private function seededAdminIsStillOpen(): ?array
+    {
+        $admin = User::withTrashed()->where('email', AdminUserSeeder::EMAIL)->first();
+
+        if ($admin === null || ! $admin->is_active) {
+            return null;
+        }
+
+        foreach (AdminUserSeeder::WEAK as $guess) {
+            if (Hash::check($guess, (string) $admin->password)) {
+                return [
+                    __('sanabel.launch.seeded_admin', ['email' => AdminUserSeeder::EMAIL]),
+                    [__('sanabel.launch.seeded_admin_fix')],
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * T-361 — and the second factor, which is a setting and can be off.
+     *
+     * It defaults to on, so finding it off means somebody turned it off: on
+     * a system holding national numbers and wallets that is a line worth
+     * reading before a launch rather than after one.
+     */
+    private function twoFactorIsOff(): ?array
+    {
+        if (config('sanabel.two_factor_enforced')) {
+            return null;
+        }
+
+        return [__('sanabel.launch.two_factor_off'), [__('sanabel.launch.two_factor_off_fix')]];
     }
 
     /** The flag that lets synthetic families exist at all (rule 11). */
