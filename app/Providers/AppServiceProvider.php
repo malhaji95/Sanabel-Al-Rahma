@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\AuditLog;
 use App\Models\ContentCard;
+use App\Models\OfficialHoliday;
+use App\Models\Setting;
 use App\Payments\ManualDriver;
 use App\Payments\PaymentGateway;
 use App\Services\Features;
@@ -17,6 +20,7 @@ use Illuminate\Foundation\Events\LocaleUpdated;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
@@ -130,6 +134,36 @@ class AppServiceProvider extends ServiceProvider
          | belongs to.
          */
         Blade::if('feature', fn (string $feature) => Features::enabled($feature));
+
+        /*
+         | T-362 — a worker is not a request, and three memos believed it was.
+         |
+         | Each of these is a value read once and kept for the length of a
+         | process, which is exactly right for a web request: the process ends
+         | and the memo dies with it. A worker does not end. `queue:work` runs
+         | for hours, and each of the three was answering a job at four in the
+         | afternoon with what it had read at nine in the morning:
+         |
+         |   · the audit log's request id (T-360) — every row from every job
+         |     carried one id, so a day of unrelated work read as a single
+         |     act. Worse than no id, because an id that is wrong is one
+         |     somebody believes.
+         |   · the holiday calendar (T-358) — a deadline computed without the
+         |     holiday somebody entered that morning.
+         |   · the settings (long before either) — a feature flag closed from
+         |     the panel, an approval ceiling raised, a reference amount
+         |     changed: none of them reaching queued work until the worker was
+         |     restarted. That one is not new and is fixed here because it is
+         |     the same defect, in the same hook, found in the same reading.
+         |
+         | One line, because the answer to all three is the same: a job is its
+         | own act and starts with nothing remembered.
+         */
+        Queue::before(function () {
+            AuditLog::forgetRequestId();
+            OfficialHoliday::forget();
+            Setting::forgetLoaded();
+        });
 
         // Rule 3 — nothing is hard-deleted. Guarded here as well as in the policies.
         Model::preventLazyLoading(false);
