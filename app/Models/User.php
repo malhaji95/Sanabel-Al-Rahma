@@ -179,6 +179,12 @@ class User extends Authenticatable implements FilamentUser
         $this->leanedOnGrants = [];
     }
 
+    /** T-363 — the ambassadorship this account holds, if it holds one. */
+    public function ambassador()
+    {
+        return $this->hasOne(Ambassador::class);
+    }
+
     public function can_(string $permissionKey): bool
     {
         return app(PermissionService::class)->has($this, $permissionKey);
