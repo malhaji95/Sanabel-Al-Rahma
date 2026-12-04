@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\ChangeRequest;
+use App\Models\OfficialHoliday;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -94,12 +95,40 @@ class OverdueTaskAlerts
 
         $counted = 0;
 
+        /*
+         | T-358 — ت-٤: and the days the association is not at work for a
+         | reason that does not repeat.
+         |
+         | The weekend is a setting because it comes round every week; a
+         | holiday is a row because it does not. Without this, a request
+         | landing on the eve of a four-day Eid falls due in the middle of
+         | it, the desk is marked late for days nobody was at work, and the
+         | alert that fires teaches people to ignore alerts.
+         |
+         | The guard above still holds: a week with every day in the weekend
+         | falls back to plain days, and so does a run of holidays long
+         | enough to swallow the whole window — `$guard` is the number of
+         | days this is willing to walk before it stops pretending the
+         | calendar is sane.
+         */
+        $guard = 0;
+
         while ($counted < $days) {
             $cursor->addDay();
 
-            if (! in_array($cursor->dayOfWeek, $weekend, true)) {
-                $counted++;
+            if (++$guard > 370) {
+                return $from->copy()->addDays($days);
             }
+
+            if (in_array($cursor->dayOfWeek, $weekend, true)) {
+                continue;
+            }
+
+            if (OfficialHoliday::isHoliday($cursor)) {
+                continue;
+            }
+
+            $counted++;
         }
 
         return $cursor;
