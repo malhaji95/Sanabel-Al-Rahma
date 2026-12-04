@@ -43,9 +43,21 @@ class Sponsorship extends Model
         return $this->belongsTo(HouseholdMember::class, 'household_member_id');
     }
 
+    /**
+     * T-366 — in the order a person reads months.
+     *
+     * The relation had no ordering, so the rows came back in whatever order
+     * the database happened to hold them. A sponsorship's months are a list
+     * somebody reads from January down, and «May, June, January» is a list
+     * that reads as a mistake in the data.
+     *
+     * Found by the suite: the same six months came back in a different order
+     * on one run, which is the shape of a bug that would have reached a donor
+     * long before it reached a test again.
+     */
     public function installments(): HasMany
     {
-        return $this->hasMany(SponsorshipInstallment::class);
+        return $this->hasMany(SponsorshipInstallment::class)->orderBy('period');
     }
 
     /** Start and end date are both required (rule 8). */

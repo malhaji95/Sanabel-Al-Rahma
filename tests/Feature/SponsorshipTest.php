@@ -110,3 +110,55 @@ it('reminds the donor before the due date, once', function () {
         ->and(AppNotification::where('template_key', 'sponsorship_due')->exists())->toBeTrue()
         ->and(SponsorshipInstallment::whereNotNull('reminded_at')->count())->toBe(1);
 });
+
+/*
+ | T-366 — the order months are read in, and the order they are counted in.
+ |
+ | The relation had none, so the rows came back in whatever order the database
+ | happened to hold them — and a run of the suite returned «May, June,
+ | January», which reads as a mistake in the data rather than a mistake in a
+ | query. Worse: the lapse rule walks backwards from the most recent due
+ | installment, and it was walking an order nothing had defined.
+ |
+ | So the relation carries the reading order, and the walk clears it and says
+ | its own. Both halves are held here, because fixing one by breaking the
+ | other is exactly what happened on the way to this.
+ */
+
+it('reads a sponsorship’s months in the order a person reads them', function () {
+    $sponsorship = app(SponsorshipService::class)->create([
+        'donor_id' => Donor::factory()->create()->id,
+        'beneficiary_id' => publishedCase(regionWithRates())->id,
+        'amount' => 20_000,
+        'start_date' => '2026-01-15',
+        'end_date' => '2026-06-10',
+    ]);
+
+    // Touched out of order, so no physical order can be mistaken for the
+    // right one.
+    $sponsorship->installments()->reorder()->get()
+        ->sortByDesc('period')
+        ->each(fn ($i) => $i->touch());
+
+    expect($sponsorship->fresh()->installments->pluck('period')->all())
+        ->toBe(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06']);
+});
+
+it('still counts the unpaid run backwards from the most recent one', function () {
+    $sponsorship = app(SponsorshipService::class)->create([
+        'donor_id' => Donor::factory()->create()->id,
+        'beneficiary_id' => publishedCase(regionWithRates())->id,
+        'amount' => 20_000,
+        'start_date' => now()->subMonths(4)->startOfMonth()->toDateString(),
+        'end_date' => now()->addMonth()->endOfMonth()->toDateString(),
+    ]);
+
+    // The oldest paid, the two most recent not: a run of two, and an order
+    // that reads forwards would have found a run of nothing.
+    $due = $sponsorship->installments()->reorder('due_date', 'asc')
+        ->whereDate('due_date', '<=', now()->toDateString())->get();
+
+    $due->take($due->count() - 2)->each(fn ($i) => $i->forceFill(['status' => 'paid'])->save());
+
+    expect(app(SponsorshipService::class)->consecutiveUnpaid($sponsorship->fresh()))->toBe(2);
+});

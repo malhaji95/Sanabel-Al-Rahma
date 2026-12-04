@@ -255,9 +255,18 @@ class SponsorshipService
     /** The longest run of unpaid installments ending at the most recent due one. */
     public function consecutiveUnpaid(Sponsorship $sponsorship): int
     {
+        /*
+         | T-366 — `reorder` and not `orderByDesc`.
+         |
+         | The relation carries the order a person reads months in, and an
+         | order on a relation is inherited by every query built from it. This
+         | one walks backwards from the most recent due date, so it says so by
+         | clearing what it inherited rather than adding a second key the
+         | first one would win against.
+         */
         $past = $sponsorship->installments()
             ->whereDate('due_date', '<=', now()->toDateString())
-            ->orderByDesc('due_date')
+            ->reorder('due_date', 'desc')
             ->get();
 
         $run = 0;
