@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\Auditable;
+use App\Services\PermissionService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/**
+ * T-356 — one permission, one person, a number of hours, and a reason.
+ *
+ * The rules that are not relaxed, held here rather than in the screen that
+ * writes a row, because a screen is one way in and a seeder, a console
+ * command and a test are three more:
+ *
+ *   · a grant ends. `expires_at` is required and is held to the ceiling the
+ *     association set, so «مفتوح لحين إشعار آخر» is not a state that exists.
+ *   · a grant names a key somebody could otherwise hold. A key that is not in
+ *     the matrix at all is a typo, and a typo must not become an authority.
+ *   · a grant never lifts a hard rule. The oversight committee writes nothing
+ *     and the technical account decides nothing, and if either of those could
+ *     be set aside for four hours they were never rules.
+ */
+class BreakGlassGrant extends Model
+{
+    use Auditable;
+    use SoftDeletes;
+
+    protected $fillable = [
+        'user_id', 'permission_key', 'reason_ar', 'granted_by',
+        'starts_at', 'expires_at', 'revoked_at', 'revoked_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'starts_at' => 'datetime',
+            'expires_at' => 'datetime',
+            'revoked_at' => 'datetime',
+            'last_used_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        /*
+         | Whoever is signed in has already asked about their own grants
+         | before reaching this screen, and that answer is now stale. The
+         | account the grant is *for* is somebody else, in their own request,
+         | which asks afresh.
+         */
+        $forget = fn () => auth()->user()?->forgetGrants();
+
+        static::saved($forget);
+        static::deleted($forget);
+
+        static::saving(function (self $grant) {
+            if (! in_array($grant->permission_key, PermissionService::permissionKeys(), true)) {
+                throw new \RuntimeException(__('sanabel.break_glass.unknown_permission'));
+            }
+
+            $grant->starts_at ??= now();
+
+            if ($grant->expires_at === null || $grant->expires_at->lessThanOrEqualTo($grant->starts_at)) {
+                throw new \RuntimeException(__('sanabel.break_glass.needs_an_end'));
+            }
+
+            $ceiling = (int) Setting::value('break_glass_max_hours', 4);
+
+            if ($grant->starts_at->diffInMinutes($grant->expires_at) > $ceiling * 60) {
+                throw new \RuntimeException(__('sanabel.break_glass.too_long', ['hours' => $ceiling]));
+            }
+
+            if (trim((string) $grant->reason_ar) === '') {
+                throw new \RuntimeException(__('sanabel.break_glass.needs_a_reason'));
+            }
+        });
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function grantedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'granted_by');
+    }
+
+    public function revokedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'revoked_by');
+    }
+
+    /** Open right now: started, not expired, not revoked. */
+    public function scopeOpen(Builder $query): Builder
+    {
+        return $query->whereNull('revoked_at')
+            ->where('starts_at', '<=', now())
+            ->where('expires_at', '>', now());
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->revoked_at === null
+            && $this->starts_at !== null
+            && $this->starts_at->lessThanOrEqualTo(now())
+            && $this->expires_at->greaterThan(now());
+    }
+
+    /**
+     * The roles the association named as able to open one.
+     *
+     * Empty until they name them, and while it is empty nobody can open a
+     * grant at all — the same answer `security_alert_roles` gives, and for
+     * the same reason: an authority nobody was named for is not an authority,
+     * it is a door with no lock.
+     *
+     * @return array<int,string>
+     */
+    public static function authorisedRoles(): array
+    {
+        return array_values(array_filter((array) Setting::value('break_glass_roles', [])));
+    }
+
+    public static function mayGrant(?User $user): bool
+    {
+        $roles = self::authorisedRoles();
+
+        return $roles !== [] && $user !== null && in_array($user->role?->key, $roles, true);
+    }
+}

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable implements FilamentUser
@@ -156,6 +157,26 @@ class User extends Authenticatable implements FilamentUser
     public function isReadOnly(): bool
     {
         return (bool) $this->role?->is_read_only;
+    }
+
+    /**
+     * T-356 — the break-glass grants open for this account, read once.
+     *
+     * Declared properties and not attributes: they are a memo for the length
+     * of this object's life, never a column, and nothing writes them back.
+     *
+     * @var Collection<string,BreakGlassGrant>|null
+     */
+    public ?Collection $openGrants = null;
+
+    /** @var array<int,bool> the grants already written down as used */
+    public array $leanedOnGrants = [];
+
+    /** After opening or closing one, so the next question is asked afresh. */
+    public function forgetGrants(): void
+    {
+        $this->openGrants = null;
+        $this->leanedOnGrants = [];
     }
 
     public function can_(string $permissionKey): bool

@@ -425,6 +425,23 @@ return [
         'security_alert_roles' => [],
 
         /*
+         | T-356 — who may break the glass, and for how long at most.
+         |
+         | Empty until the association names the roles, and while it is empty
+         | nobody can open a grant at all. That is the same answer
+         | `security_alert_roles` gives above, and for the same reason: an
+         | authority nobody was named for is not an authority, it is a door
+         | with no lock. We do not get to decide who in the association may
+         | widen somebody's permissions for an afternoon.
+         |
+         | Four hours is a starting ceiling and theirs to change. It is the
+         | longest a grant may be written for, not how long one lasts: each
+         | says its own end.
+         */
+        'break_glass_roles' => [],
+        'break_glass_max_hours' => 4,
+
+        /*
          | T-239 — «نحتاج قائمة أسباب منظمة» for reopening a file, 3 November.
          |
          | Their words, not ours, and a setting rather than a constant: the

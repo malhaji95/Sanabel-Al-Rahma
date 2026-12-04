@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
+use App\Models\BreakGlassGrant;
 use App\Models\Permission;
 use App\Models\Region;
 use App\Models\Role;
@@ -111,7 +113,90 @@ class PermissionService
             return false;
         }
 
-        return $this->permissionsFor($user)->has($permissionKey);
+        if ($this->permissionsFor($user)->has($permissionKey)) {
+            return true;
+        }
+
+        return $this->brokeGlassFor($user, $permissionKey);
+    }
+
+    /**
+     * T-356 — «كسر الزجاج»: the key the role does not hold, open for a few
+     * named hours because somebody wrote down why.
+     *
+     * It is asked last, and only last. The three refusals above it are hard
+     * rules — the oversight committee writes nothing, the technical account
+     * decides nothing — and a rule that can be set aside for four hours was
+     * never a rule. So a grant widens what a working role may do; it cannot
+     * reach the two restrictions that exist to keep roles apart.
+     *
+     * The use is written down the first time a request leans on it, and once
+     * per request. `has()` is asked hundreds of times to draw one page (a list
+     * of twenty-five families asks roughly three hundred), and an audit row
+     * for each would bury the one line an auditor is looking for under the
+     * page that happened to be open.
+     */
+    private function brokeGlassFor(User $user, string $permissionKey): bool
+    {
+        $open = $this->grantsFor($user)->get($permissionKey);
+
+        if (! $open) {
+            return false;
+        }
+
+        $seen = $user->leanedOnGrants[$open->getKey()] ?? false;
+
+        if (! $seen) {
+            $user->leanedOnGrants[$open->getKey()] = true;
+
+            $open->forceFill([
+                'used_count' => $open->used_count + 1,
+                'last_used_at' => now(),
+            ])->saveQuietly();
+
+            AuditLog::create([
+                'actor_id' => $user->getKey(),
+                'actor_role' => $user->role?->key,
+                'action' => 'break_glass_used',
+                'entity_type' => BreakGlassGrant::class,
+                'entity_id' => $open->getKey(),
+                'before_json' => null,
+                'after_json' => [
+                    'permission_key' => $permissionKey,
+                    'granted_by' => $open->granted_by,
+                    'expires_at' => $open->expires_at?->toIso8601String(),
+                ],
+            ]);
+        }
+
+        return true;
+    }
+
+    /**
+     * The grants open for this account right now, keyed by the permission
+     * each one opens. Loaded once per request for the same reason the role's
+     * own permissions are.
+     *
+     * @return Collection<string,BreakGlassGrant>
+     */
+    private function grantsFor(User $user): Collection
+    {
+        /*
+         | Held on the account rather than in a static, so it lives exactly as
+         | long as the account object does: one web request, one queued job,
+         | one test. A static here would be read by the next request a worker
+         | picked up, and a grant that ended an hour ago would still answer
+         | yes.
+         |
+         | A grant closed while a page is being drawn therefore takes effect
+         | on the next page, which is as fine a grain as a permission check
+         | can honestly promise.
+         */
+        return $user->openGrants ??= BreakGlassGrant::query()
+            ->where('user_id', $user->getKey())
+            ->open()
+            ->get()
+            ->keyBy('permission_key');
     }
 
     public function scopeFor(?User $user, string $permissionKey): ?string

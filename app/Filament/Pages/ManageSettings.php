@@ -194,6 +194,18 @@ class ManageSettings extends Page implements HasForms
                     ->options(__('sanabel.masked.story_titles'))
                     ->selectablePlaceholder(false),
 
+                /*
+                 | T-356 — the roles that may open a break-glass grant. Empty
+                 | means nobody can, which is the honest state until the
+                 | association says otherwise.
+                 */
+                Forms\Components\Select::make('break_glass_roles')
+                    ->label(__('sanabel.settings.keys.break_glass_roles'))
+                    ->helperText(__('sanabel.settings.help.break_glass_roles'))
+                    ->multiple()
+                    ->options(fn () => Role::orderBy('id')->pluck('name_ar', 'key'))
+                    ->columnSpanFull(),
+
                 Forms\Components\Select::make('security_alert_roles')
                     ->label(__('sanabel.settings.keys.security_alert_roles'))
                     ->helperText(__('sanabel.settings.help.security_alert_roles'))
@@ -280,7 +292,7 @@ class ManageSettings extends Page implements HasForms
 
         // T-240 — the two audiences and the association's own week. Stored
         // as they came, and held to the keys the screen offered.
-        foreach (['data_task_alert_roles', 'data_task_escalation_roles', 'weekend_days'] as $key) {
+        foreach (['data_task_alert_roles', 'data_task_escalation_roles', 'weekend_days', 'break_glass_roles'] as $key) {
             Setting::put($key, array_values(array_filter((array) ($state[$key] ?? []))));
             unset($state[$key]);
         }
