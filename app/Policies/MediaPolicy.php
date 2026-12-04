@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Media;
 use App\Models\User;
 use App\Policies\Concerns\DeniesReadOnlyRoles;
+use App\Services\AnonymiseService;
 
 class MediaPolicy
 {
@@ -39,5 +40,20 @@ class MediaPolicy
     public function forceDelete(User $user, Media $model): bool
     {
         return false;
+    }
+
+    /**
+     * T-357 — ت-٣: placing or releasing a legal hold.
+     *
+     * The offices that carry out an erasure are the ones that decide what
+     * the law keeps from it. A hold blocks a family's own request to be
+     * erased, so it is not an ordinary act on a document and does not follow
+     * `upload_media`: a researcher who can attach a paper must not be able to
+     * make it undeletable.
+     */
+    public function legalHold(User $user, Media $model): bool
+    {
+        return ! $user->isReadOnly()
+            && $user->hasRole(...AnonymiseService::AUTHORISED_ROLES);
     }
 }

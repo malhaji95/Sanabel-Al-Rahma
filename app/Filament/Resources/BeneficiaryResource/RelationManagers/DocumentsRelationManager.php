@@ -79,6 +79,18 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('sanabel.document.uploaded_by'))->placeholder('—'),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label(__('sanabel.document.uploaded_at'))->dateTime('Y-m-d H:i'),
+
+                // T-357 — ت-٣. Drawn only when it is true, because a column
+                // that says «no» on every row teaches people to stop reading
+                // it.
+                Tables\Columns\TextColumn::make('legal_hold_at')
+                    ->label(__('sanabel.document.legal_hold'))
+                    ->badge()->color('danger')
+                    ->state(fn (Media $record) => $record->isUnderLegalHold()
+                        ? __('sanabel.document.held_since', ['date' => $record->legal_hold_at->format('Y-m-d')])
+                        : null)
+                    ->tooltip(fn (Media $record) => $record->legal_hold_reason_ar)
+                    ->placeholder('—'),
             ])
             ->headerActions([
                 Tables\Actions\Action::make('upload')
@@ -129,10 +141,49 @@ class DocumentsRelationManager extends RelationManager
                     ->url(fn (Media $record) => app(MediaService::class)->temporaryUrl($record))
                     ->openUrlInNewTab(),
 
-                // Rule 3 — archived, never erased.
+                /*
+                 | T-357 — ت-٣: the hold, and letting it go.
+                 |
+                 | Two actions rather than one toggle: placing a hold and
+                 | releasing it are different decisions taken months apart,
+                 | and only the first asks for a reason.
+                 */
+                Tables\Actions\Action::make('legal_hold')
+                    ->label(__('sanabel.document.hold'))
+                    ->icon('heroicon-o-scale')
+                    ->color('danger')
+                    ->visible(fn (Media $record) => ! $record->isUnderLegalHold()
+                        && auth()->user()?->can('legalHold', $record))
+                    ->form([
+                        Forms\Components\Textarea::make('reason_ar')
+                            ->label(__('sanabel.document.hold_reason'))
+                            ->helperText(__('sanabel.document.hold_reason_help'))
+                            ->required()->minLength(10)->rows(3),
+                    ])
+                    ->action(function (Media $record, array $data) {
+                        $record->placeLegalHold(auth()->user(), $data['reason_ar']);
+
+                        Notification::make()->title(__('sanabel.document.hold_placed'))->success()->send();
+                    }),
+
+                Tables\Actions\Action::make('release_legal_hold')
+                    ->label(__('sanabel.document.release_hold'))
+                    ->icon('heroicon-o-lock-open')
+                    ->requiresConfirmation()
+                    ->visible(fn (Media $record) => $record->isUnderLegalHold()
+                        && auth()->user()?->can('legalHold', $record))
+                    ->action(function (Media $record) {
+                        $record->releaseLegalHold(auth()->user());
+
+                        Notification::make()->title(__('sanabel.document.hold_released'))->success()->send();
+                    }),
+
+                // Rule 3 — archived, never erased. And not even archived while
+                // the law is holding it (T-357).
                 Tables\Actions\DeleteAction::make()
                     ->label(__('sanabel.document.archive'))
-                    ->visible(fn () => auth()->user()?->can_('upload_media')),
+                    ->visible(fn (Media $record) => ! $record->isUnderLegalHold()
+                        && auth()->user()?->can_('upload_media')),
             ])
             ->emptyStateHeading(__('sanabel.document.none'))
             ->emptyStateDescription(__('sanabel.document.none_help'))

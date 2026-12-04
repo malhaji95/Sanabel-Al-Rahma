@@ -107,6 +107,13 @@ class MediaService
     /** Rule 3 — nothing is hard-deleted, the object included. */
     public function softDelete(Media $media): void
     {
+        // T-357 — ت-٣. Archiving is not destruction, but a paper nobody can
+        // find is a paper nobody can produce, and that is what a hold is
+        // about.
+        if ($media->isUnderLegalHold()) {
+            throw new \RuntimeException(__('sanabel.document.held_by_law'));
+        }
+
         $media->delete();
     }
 }

@@ -19,6 +19,15 @@ class Media extends Model
     ];
 
     /*
+     | T-357 — ت-٣: the legal hold.
+     |
+     | Not fillable. A hold is placed and released by the two methods below
+     | and by nothing else: it is an exception to the strongest promise this
+     | system makes to a family, and an exception that can be set by a mass
+     | assignment somewhere is not an exception anybody is accountable for.
+     */
+
+    /*
      | T-58 (FILE-01) — where an upload stands.
      |
      |   clean    passed every check the system can run, and may be served
@@ -33,7 +42,84 @@ class Media extends Model
 
     protected function casts(): array
     {
-        return ['scanned_at' => 'datetime'];
+        return [
+            'scanned_at' => 'datetime',
+            'legal_hold_at' => 'datetime',
+            'legal_hold_released_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Whether the law is holding this paper right now.
+     *
+     * Both ends are kept, so a released hold still reads as a hold that
+     * happened. «Held» is the first set and the second not.
+     */
+    public function isUnderLegalHold(): bool
+    {
+        return $this->legal_hold_at !== null && $this->legal_hold_released_at === null;
+    }
+
+    public function scopeUnderLegalHold($query)
+    {
+        return $query->whereNotNull('legal_hold_at')->whereNull('legal_hold_released_at');
+    }
+
+    /**
+     * Places the hold. The reason is typed, never chosen: this line is read
+     * months later by somebody deciding whether it still stands.
+     */
+    public function placeLegalHold(User $actor, string $reasonAr): void
+    {
+        if (trim($reasonAr) === '') {
+            throw new \RuntimeException(__('sanabel.document.hold_needs_a_reason'));
+        }
+
+        $this->forceFill([
+            'legal_hold_at' => now(),
+            'legal_hold_by' => $actor->getKey(),
+            'legal_hold_reason_ar' => trim($reasonAr),
+            'legal_hold_released_at' => null,
+            'legal_hold_released_by' => null,
+        ])->saveQuietly();
+
+        $this->writeHoldAudit('legal_hold_placed', $actor, ['reason_ar' => trim($reasonAr)]);
+    }
+
+    /** Lets it go. The paper becomes ordinary again, and erasable. */
+    public function releaseLegalHold(User $actor): void
+    {
+        if (! $this->isUnderLegalHold()) {
+            return;
+        }
+
+        $this->forceFill([
+            'legal_hold_released_at' => now(),
+            'legal_hold_released_by' => $actor->getKey(),
+        ])->saveQuietly();
+
+        $this->writeHoldAudit('legal_hold_released', $actor, []);
+    }
+
+    /**
+     * Its own line in the log, under its own name.
+     *
+     * `saveQuietly` above, so the ordinary «updated» row of the Auditable
+     * trait does not say «a column changed» where the record should read
+     * «the law is holding this» — and so the before/after of a hold is the
+     * hold itself rather than two timestamps.
+     */
+    private function writeHoldAudit(string $action, User $actor, array $after): void
+    {
+        AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'actor_role' => $actor->role?->key,
+            'action' => $action,
+            'entity_type' => self::class,
+            'entity_id' => $this->getKey(),
+            'before_json' => null,
+            'after_json' => $after + ['kind' => $this->kind],
+        ]);
     }
 
     /**

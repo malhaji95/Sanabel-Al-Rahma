@@ -417,7 +417,15 @@ class AnonymiseService
             // through the account they filed it from.
             $cleared['complaints'] = $this->sweepComplaints($case);
 
+            /*
+             | T-357 — ت-٣. A paper the law is holding survives the erasure,
+             | and the count of those sits beside the count of what was
+             | destroyed. A partial erasure reported as a complete one is
+             | worse than no erasure at all.
+             */
+            $this->papersHeld = 0;
             $cleared['media'] = $this->destroyPapers($case);
+            $cleared['media_held'] = $this->papersHeld;
             $cleared['account'] = $this->closeAccount($case) ? 1 : 0;
             $cleared['audit_rows'] = $this->redactAuditHistory($case);
 
@@ -535,6 +543,9 @@ class AnonymiseService
      * The rows are archived rather than erased (rule 3) and serve nothing
      * afterwards.
      */
+    /** T-357 — papers this erasure left behind because the law holds them. */
+    private int $papersHeld = 0;
+
     private function destroyPapers(Beneficiary $case): int
     {
         $disk = Storage::disk(config('sanabel.media_disk'));
@@ -575,6 +586,17 @@ class AnonymiseService
         }
 
         foreach (Media::withTrashed()->whereIn('id', $ids->unique()->filter()->all())->get() as $paper) {
+            /*
+             | T-357 — ت-٣: a document named in a dispute may not be destroyed
+             | while that lasts. It is counted rather than skipped silently:
+             | the act says what it kept.
+             */
+            if ($paper->isUnderLegalHold()) {
+                $this->papersHeld++;
+
+                continue;
+            }
+
             if ($paper->storage_key && $disk->exists($paper->storage_key)) {
                 $disk->delete($paper->storage_key);
             }
