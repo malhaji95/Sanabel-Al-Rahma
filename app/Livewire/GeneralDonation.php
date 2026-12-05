@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
+use App\Models\Campaign;
 use App\Models\Donor;
 use App\Payments\PaymentGateway;
 /*
@@ -54,6 +55,16 @@ use Livewire\WithFileUploads;
 class GeneralDonation extends Component
 {
     use WithFileUploads;
+
+    /*
+     | T-367 — the campaign a visitor opened and pressed «تبرع الآن» on.
+     |
+     | Carried through the form so the money reaches the thing the button
+     | named. Without it a visitor's transfer landed in the general fund and
+     | the campaign's bar stayed at zero, which is what happened on
+     | 5 December and what this page is now answerable for.
+     */
+    public ?int $campaignId = null;
 
     public ?int $amount = null;
 
@@ -127,6 +138,9 @@ class GeneralDonation extends Component
                 'amount' => $this->amount,
                 'transaction_ref' => $this->transactionRef,
                 'route' => 'platform',
+                // T-367 — and the campaign the button named, so verification
+                // allocates it there instead of leaving it general.
+                'campaign_id' => $this->campaignId,
             ]);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
@@ -186,9 +200,35 @@ class GeneralDonation extends Component
         );
     }
 
+    /**
+     * The campaign named in the address, if it is one a visitor may give to.
+     *
+     * A campaign that has closed, filled or was never published is simply not
+     * carried: the page still takes the donation, as general money, and says
+     * nothing about a campaign it would not reach.
+     */
+    public function mount(): void
+    {
+        $id = (int) request()->query('campaign');
+
+        if ($id <= 0) {
+            return;
+        }
+
+        $campaign = Campaign::query()
+            ->where('is_published', true)
+            ->where('status', 'active')
+            ->find($id);
+
+        if ($campaign && $campaign->acceptsPledges()) {
+            $this->campaignId = $campaign->getKey();
+        }
+    }
+
     public function render()
     {
         return view('livewire.general-donation', [
+            'campaign' => $this->campaignId ? Campaign::find($this->campaignId) : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
             'signedIn' => (bool) auth()->user()?->donor,
         ])->layout('layouts.app');

@@ -39,6 +39,51 @@
         open: false,
         q: '',
         countries: @js($codes),
+
+        /*
+         | T-368 — what the button shows is what the field holds.
+         |
+         | It used to show the default code, always, however empty the field
+         | was. A person read «+963» as a code already chosen, typed their
+         | local number beside it, and the form answered «مفتاح الدولة غير
+         | معروف» — about a code the screen had just shown them. The button
+         | was a label pretending to be a choice.
+         |
+         | So it reads the field. And on an empty field the default is
+         | written into the field itself rather than drawn above it, through
+         | the same `input` event the picker uses, so Livewire's own property
+         | is set too and the two never disagree.
+         */
+        dial: '',
+
+        init() {
+            const field = this.$refs.number;
+
+            if (field.value.trim() === '') {
+                field.value = @js($default) + ' ';
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            this.sync();
+        },
+
+        sync() {
+            const typed = (this.$refs.number.value.match(/^\s*\+?(\d{1,4})/) || [])[1] || '';
+
+            // The longest declared code the number starts with, so «+1» does
+            // not answer for «+1868» — and nothing at all when it matches
+            // none, rather than a country the field does not say.
+            const known = this.countries
+                .map((c) => c.dial.replace('+', ''))
+                .filter((d) => typed.startsWith(d))
+                .sort((a, b) => b.length - a.length)[0];
+
+            // Nothing is claimed when no declared code matches: «+» reads as
+            // «choose one», which is the state. «+9912» would be the button
+            // inventing a country out of the first four digits of a number.
+            this.dial = known ? '+' + known : '+';
+        },
+
         get matches() {
             const q = this.q.trim().toLowerCase();
 
@@ -58,6 +103,7 @@
             field.value = c.dial + ' ' + rest.trim();
             field.dispatchEvent(new Event('input', { bubbles: true }));
 
+            this.sync();
             this.open = false;
             this.q = '';
             field.focus();
@@ -71,7 +117,7 @@
                 :aria-expanded="open"
                 aria-label="{{ __('sanabel.gift.country_search') }}"
             >
-                <span class="tabular text-sm font-medium" dir="ltr">{{ $default }}</span>
+                <span class="tabular text-sm font-medium" dir="ltr" x-text="dial">{{ $default }}</span>
                 <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                 </svg>
@@ -116,6 +162,7 @@
             inputmode="tel"
             autocomplete="tel"
             value="{{ old($name, $value) }}"
+            @input="sync()"
             placeholder="{{ $default }} 931 234 567"
             @required($required)
             {{ $attributes->merge(['class' => 'field w-full']) }}

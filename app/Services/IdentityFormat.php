@@ -69,6 +69,20 @@ final class IdentityFormat
                 return;
             }
 
+            /*
+             | T-368 — a field holding a code and nothing else is a field
+             | nobody filled in.
+             |
+             | The picker now writes the country code into the box so that
+             | what a person sees is what will be sent. On an optional field
+             | — the general donation's telephone is one — that would
+             | otherwise turn «left alone» into «too short», and refuse a
+             | donation over a box the donor never touched.
+             */
+            if (self::isBareDialCode((string) $value)) {
+                return;
+            }
+
             $full = self::msisdn((string) $value);
             $length = strlen((string) $full);
 
@@ -110,6 +124,24 @@ final class IdentityFormat
      * not the formatter's business to refuse one; validation says so, where
      * the person who typed it can read the reason.
      */
+    /** Whether this is a country code with no number after it. */
+    public static function isBareDialCode(string $value): bool
+    {
+        $digits = self::digits($value);
+
+        if ($digits === null || $digits === '') {
+            return true;
+        }
+
+        foreach (app(CallingCodes::class)->all() as $country) {
+            if ($digits === ltrim((string) $country['dial'], '+')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function msisdn(?string $value): ?string
     {
         $digits = self::digits($value);

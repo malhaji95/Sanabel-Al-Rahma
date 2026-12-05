@@ -30,6 +30,8 @@ class Donation extends Model
         'reference_no', 'receipt_token',
         'donor_id', 'route', 'designation', 'amount', 'currency', 'transaction_ref', 'receipt_media_id',
         'status', 'verified_by', 'verified_at', 'reject_reason', 'fund_id', 'basket_id',
+        // T-367 — the campaign a visitor opened and gave to.
+        'campaign_id',
         'transfer_record_media_id',
         'reversal_of_id', 'created_by',
     ];
@@ -111,6 +113,12 @@ class Donation extends Model
     public function gifts(): HasMany
     {
         return $this->hasMany(Gift::class);
+    }
+
+    /** T-367 — the campaign this money was given to, when a visitor named one. */
+    public function campaign()
+    {
+        return $this->belongsTo(Campaign::class);
     }
 
     public function allocations(): HasMany

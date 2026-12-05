@@ -204,7 +204,10 @@
     @elseif ($campaign->acceptsPledges($collected))
         <div class="mt-auto space-y-2 pt-4">
             @feature('general_donation')
-            <a href="{{ route('donate.general') }}" class="btn-primary block text-center no-underline">
+            {{-- T-367 — the campaign goes with them. Without it the transfer
+                 landed in the general fund and this bar stayed at zero. --}}
+            <a href="{{ route('donate.general', ['campaign' => $campaign->id]) }}"
+               class="btn-primary block text-center no-underline">
                 {{ __('sanabel.public.donate_now') }}
             </a>
             @endfeature

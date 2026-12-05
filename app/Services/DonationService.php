@@ -233,6 +233,29 @@ class DonationService
             $gift->campaign?->closeFundingIfMet();
         }
 
+        /*
+         | T-367 — and the campaign a visitor opened and gave to.
+         |
+         | The same machinery as the gift above and for the same reason: one
+         | allocation row naming the campaign and no family. Without it the
+         | association received a transfer for «فزعة», confirmed it, and the
+         | bar stayed at zero — because a campaign totals what was allocated
+         | to it, and nothing had been.
+         |
+         | Only when the gifts did not already name it: a donation is not
+         | counted twice for being described twice.
+         */
+        if ($donation->campaign_id && $gifts->isEmpty()) {
+            DonationAllocation::create([
+                'donation_id' => $donation->getKey(),
+                'campaign_id' => $donation->campaign_id,
+                'amount' => $donation->amount,
+                'currency' => $donation->currency,
+            ]);
+
+            $donation->campaign?->closeFundingIfMet();
+        }
+
         $basket = $donation->basket;
 
         if (! $basket) {

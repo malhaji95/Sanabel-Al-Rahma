@@ -10,10 +10,21 @@
 <div class="mx-auto max-w-xl">
     {{-- T-335 — كل سبب رفض, مجموعاً في مكان يُرى. --}}
     <x-form-errors />
-    <h1 class="text-xl">{{ __('sanabel.public.general_donation') }}</h1>
-    <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
-        {{ __('sanabel.public.general_donation_body') }}
-    </p>
+    {{-- T-367 — a visitor who pressed «تبرع الآن» on a campaign is told, before
+         they transfer rather than after, that the money goes to it. Without
+         this the page read as general giving and the campaign's bar stayed at
+         zero while the association had the money in hand. --}}
+    @if ($campaign)
+        <h1 class="text-xl">{{ __('sanabel.donate_to.heading', ['campaign' => $campaign->title_ar]) }}</h1>
+        <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
+            {{ __('sanabel.donate_to.help') }}
+        </p>
+    @else
+        <h1 class="text-xl">{{ __('sanabel.public.general_donation') }}</h1>
+        <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
+            {{ __('sanabel.public.general_donation_body') }}
+        </p>
+    @endif
 
     @if ($notice)
         <div class="card mt-5 text-center" x-data x-init="$nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'center' }))">
