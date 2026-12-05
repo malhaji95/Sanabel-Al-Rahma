@@ -38,8 +38,25 @@ class Ambassador extends Model
 
     public const STATUSES = [self::PENDING, self::ACTIVE, self::SUSPENDED, self::CLOSED];
 
+    /*
+     | T-372 — «السبب الذي كُتِب ورُمِي».
+     |
+     | The panel's own suspend action asks for a reason, requires it, and
+     | refuses fewer than five letters. It then wrote it with update(), and
+     | every field but `status` fell out of the mass assignment unheard: the
+     | screen said «تم الإيقاف», the reason was never stored, and nobody could
+     | afterwards say why an ambassador had been stopped. The same silence
+     | swallowed who activated, suspended or closed an account, and when.
+     |
+     | `code` stays out, deliberately and by T-363's rule: the link is printed
+     | on a card and handed to people, so it is permanent and no form may
+     | rewrite it.
+     */
     protected $fillable = [
         'user_id', 'status', 'charter_version', 'charter_accepted_at', 'privacy_accepted_at',
+        'activated_at', 'activated_by',
+        'suspended_at', 'suspended_by', 'suspend_reason_ar',
+        'closed_at', 'closed_by',
     ];
 
     protected function casts(): array
