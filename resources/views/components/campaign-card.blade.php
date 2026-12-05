@@ -212,11 +212,23 @@
             </a>
             @endfeature
 
+            {{-- T-369 — a line that is true for whoever is reading it.
+
+                 This branch is reached by a visitor and by a signed-in
+                 account that is not a donor's — a staff account browsing the
+                 site, or one opened in the panel before T-337 and never
+                 given a donor row. Both were told «سجّل الدخول», which a
+                 person who is signed in reads as the system not knowing who
+                 they are. --}}
             <p class="text-center text-xs" style="color: var(--text-muted);">
-                <a href="{{ route('login') }}" style="color: var(--accent);">
-                    {{ __('sanabel.public.login') }}
-                </a>
-                {{ __('sanabel.public.pledge_needs_account') }}
+                @auth
+                    {{ __('sanabel.public.donation_is_tracked') }}
+                @else
+                    <a href="{{ route('login') }}" style="color: var(--accent);">
+                        {{ __('sanabel.public.login') }}
+                    </a>
+                    {{ __('sanabel.public.pledge_needs_account') }}
+                @endauth
             </p>
         </div>
     @else

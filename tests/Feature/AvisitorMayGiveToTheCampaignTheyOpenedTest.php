@@ -4,6 +4,7 @@ use App\Livewire\GeneralDonation;
 use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\DonationAllocation;
+use App\Models\Donor;
 use App\Services\DonationService;
 
 use function Pest\Livewire\livewire;
@@ -141,4 +142,40 @@ it('counts a gift to a campaign once, not twice', function () {
     app(DonationService::class)->verify($donation, $this->treasurer->getKey());
 
     expect(DonationAllocation::where('donation_id', $donation->getKey())->count())->toBe(1);
+});
+
+/*
+ | T-369 — and the line under the button, which has three readers.
+ |
+ | «حسابي هو حساب مدير انا عملته», 5 December. An administrator is not a
+ | donor and holds no donor row, so the card showed them the visitor's branch
+ | — correctly, because a pledge holds money against a goal and has to be
+ | somebody's. What was not correct was the sentence: «سجّل الدخول», read by
+ | somebody who was signed in, says the system does not know who they are.
+ */
+
+it('invites a visitor to sign in', function () {
+    $html = $this->get('/campaigns')->assertOk()->getContent();
+
+    expect($html)->toContain(__('sanabel.public.pledge_needs_account'));
+});
+
+it('tells a signed-in account what happens to their donation instead', function () {
+    // An administrator, which is what raised this: not a donor, so no
+    // pledge — and no reason to be told to sign in.
+    $html = $this->actingAs(userWithRole('admin'))
+        ->get('/campaigns')->assertOk()->getContent();
+
+    expect($html)->toContain(__('sanabel.public.donation_is_tracked'))
+        ->and($html)->not->toContain(__('sanabel.public.pledge_needs_account'));
+});
+
+it('still gives a donor the pledge form rather than either line', function () {
+    $donor = userWithRole('donor');
+    Donor::create(['user_id' => $donor->getKey(), 'name_ar' => 'متبرع', 'email' => 'd@example.test']);
+
+    $html = $this->actingAs($donor)->get('/campaigns')->assertOk()->getContent();
+
+    expect($html)->not->toContain(__('sanabel.public.pledge_needs_account'))
+        ->and($html)->not->toContain(__('sanabel.public.donation_is_tracked'));
 });
