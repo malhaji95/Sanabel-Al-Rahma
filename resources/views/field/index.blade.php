@@ -742,11 +742,24 @@
                     const families = await window.SanabelField.syncFamilies()
                     const refused = families.refused ?? []
 
+                    const landed = (families.accepted ?? []).length
+
+                    /*
+                     | م-٣ — and what became of the families, which is not the
+                     | same question as whether the transfer worked. The file
+                     | arrives waiting to be assessed (FieldFamilySync says so
+                     | in its own words), and a delegate who reads «تمت
+                     | المزامنة بنجاح» alone reads it as finished.
+                     */
+                    const tail = landed
+                        ? ' ' + @js(__('sanabel.field.families_awaiting_assessment', ['count' => ':n'])).replace(':n', landed)
+                        : ''
+
                     this.message = refused.length
                         ? refused[0].reason
-                        : (result.conflicts > 0
+                        : ((result.conflicts > 0
                             ? @js(__('sanabel.field.synced_with_conflicts'))
-                            : @js(__('sanabel.field.synced')))
+                            : @js(__('sanabel.field.synced'))) + tail)
 
                     await this.sendPapersNow(false)
                 } catch (e) {
