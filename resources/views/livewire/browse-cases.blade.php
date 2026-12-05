@@ -163,7 +163,11 @@
                                 the way through until the sponsorship has a
                                 path of its own.
                             --}}
-                        @elseif (auth()->check() && ! auth()->user()->isFamily())
+                        @elseif (auth()->user()?->isFamily())
+                            {{-- T-220 — «حساب عيلة وبدها تتبرع؟ هاد الخيار
+                                 مرفوض وغير ممكن». It used to fall through to
+                                 the invitation below. --}}
+                        @elseif (auth()->user()?->donor)
                             <livewire:add-to-basket
                                 :file-number="$case['file_number']"
                                 :remaining="$case['remaining_amount']"
@@ -198,16 +202,29 @@
                                 name on the gift.
                             --}}
                             <div class="space-y-2">
-                                <a href="{{ route('donate.general') }}"
+                                {{-- T-370 — with this file in the address.
+                                     Without it the invitation above was
+                                     honest about everything except where the
+                                     money went: it arrived general, and this
+                                     card's bar stayed where it was. --}}
+                                <a href="{{ route('donate.general', ['case' => $case['file_number']]) }}"
                                    class="btn-primary block w-full text-center no-underline">
                                     {{ __('sanabel.public.donate_now') }}
                                 </a>
 
+                                {{-- T-369 — and a line that is true for
+                                     whoever reads it. This branch is reached
+                                     by a visitor and by a signed-in account
+                                     that holds no donor row. --}}
                                 <p class="text-center text-xs" style="color: var(--text-muted);">
-                                    <a href="{{ route('login') }}" style="color: var(--accent);">
-                                        {{ __('sanabel.public.login') }}
-                                    </a>
-                                    {{ __('sanabel.public.earmark_needs_account') }}
+                                    @auth
+                                        {{ __('sanabel.public.donation_is_tracked_family') }}
+                                    @else
+                                        <a href="{{ route('login') }}" style="color: var(--accent);">
+                                            {{ __('sanabel.public.login') }}
+                                        </a>
+                                        {{ __('sanabel.public.earmark_needs_account') }}
+                                    @endauth
                                 </p>
                             </div>
                         @endif

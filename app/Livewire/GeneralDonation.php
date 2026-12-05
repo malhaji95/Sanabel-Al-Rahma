@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
+use App\Http\Resources\MaskedCaseResource;
+use App\Models\Beneficiary;
 use App\Models\Campaign;
 use App\Models\Donor;
 use App\Payments\PaymentGateway;
@@ -15,6 +17,7 @@ use App\Payments\PaymentGateway;
  | anybody. Hard rule 1 says a duplicate is refused with a message asking for
  | review; the refusal worked and the message was unreachable.
  */
+use App\Services\CoverageService;
 use App\Services\IdentityFormat;
 use App\Services\MediaService;
 use App\Services\TransferRouting;
@@ -65,6 +68,16 @@ class GeneralDonation extends Component
      | 5 December and what this page is now answerable for.
      */
     public ?int $campaignId = null;
+
+    /*
+     | T-370 — and the file a visitor opened and pressed «تبرع الآن» on.
+     |
+     | «تأكد انه التبرع حسب الملفات او العائلات بنفس الشكل بحيث يمكن تتبعه ولا
+     | يذهب لتبرع عام», 5 December. The family's own page sent a donor to an
+     | empty basket and the list sent a visitor here with nothing in the
+     | address, so money given for one household arrived belonging to none.
+     */
+    public ?int $beneficiaryId = null;
 
     public ?int $amount = null;
 
@@ -140,7 +153,9 @@ class GeneralDonation extends Component
                 'route' => 'platform',
                 // T-367 — and the campaign the button named, so verification
                 // allocates it there instead of leaving it general.
-                'campaign_id' => $this->campaignId,
+                'campaign_id' => $this->carriedCampaign($this->campaignId)?->getKey(),
+                // T-370 — or the file it named.
+                'beneficiary_id' => $this->carriedCase($this->beneficiaryId)?->getKey(),
             ]);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
@@ -201,18 +216,33 @@ class GeneralDonation extends Component
     }
 
     /**
-     * The campaign named in the address, if it is one a visitor may give to.
+     * What the address names, if it is something a visitor may give to.
      *
-     * A campaign that has closed, filled or was never published is simply not
-     * carried: the page still takes the donation, as general money, and says
-     * nothing about a campaign it would not reach.
+     * A campaign that has closed, filled or was never published — and a family
+     * whose months are all answered — is simply not carried: the page still
+     * takes the donation, as general money, and says nothing about a
+     * destination the money would not reach.
      */
     public function mount(): void
     {
-        $id = (int) request()->query('campaign');
+        $this->campaignId = $this
+            ->carriedCampaign((int) request()->query('campaign'))?->getKey();
 
-        if ($id <= 0) {
-            return;
+        $this->beneficiaryId = $this
+            ->carriedCase(null, (string) request()->query('case'))?->getKey();
+    }
+
+    /**
+     * The campaign a visitor may give to, or null.
+     *
+     * Used both on the way in, from the address, and again on the way out,
+     * from the property — because a property travels to the browser and back,
+     * so what returns is the donor's to edit. One rule, read twice.
+     */
+    private function carriedCampaign(?int $id): ?Campaign
+    {
+        if (! $id || $id <= 0) {
+            return null;
         }
 
         $campaign = Campaign::query()
@@ -220,15 +250,52 @@ class GeneralDonation extends Component
             ->where('status', 'active')
             ->find($id);
 
-        if ($campaign && $campaign->acceptsPledges()) {
-            $this->campaignId = $campaign->getKey();
+        return $campaign && $campaign->acceptsPledges() ? $campaign : null;
+    }
+
+    /**
+     * The file a visitor may give to, by id or by file number, or null.
+     *
+     * Published only, and only while it has an open month that is still short:
+     * a page that promised a bar would move has to be able to move it.
+     */
+    private function carriedCase(?int $id, string $fileNumber = ''): ?Beneficiary
+    {
+        $fileNumber = trim($fileNumber);
+
+        if (! $id && $fileNumber === '') {
+            return null;
         }
+
+        $case = Beneficiary::published()
+            ->when($id, fn ($q) => $q->whereKey($id))
+            ->when($fileNumber !== '', fn ($q) => $q->where('file_number', $fileNumber))
+            ->first();
+
+        if (! $case) {
+            return null;
+        }
+
+        $coverage = app(CoverageService::class);
+        $month = $coverage->fundableMonth($case);
+
+        return $month && $coverage->remainingNeed($case, month: $month) > 0 ? $case : null;
     }
 
     public function render()
     {
+        $case = $this->carriedCase($this->beneficiaryId);
+
         return view('livewire.general-donation', [
             'campaign' => $this->campaignId ? Campaign::find($this->campaignId) : null,
+            /*
+             | Rule 2 — a family on a donor's screen is a masked family, from
+             | the one resource that is allowed to put it there, even for the
+             | single line that says where this money is going.
+             */
+            'case' => $case
+                ? (new MaskedCaseResource($case, month: app(CoverageService::class)->fundableMonth($case)))->resolve()
+                : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
             'signedIn' => (bool) auth()->user()?->donor,
         ])->layout('layouts.app');

@@ -19,6 +19,19 @@
         <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
             {{ __('sanabel.donate_to.help') }}
         </p>
+    {{-- T-370 — and the family, by the same route and for the same reason:
+         without it the page read as general giving and that family's bar
+         stayed where it was while the association held the money. --}}
+    @elseif ($case)
+        <h1 class="text-xl">{{ __('sanabel.donate_to.family_heading', ['file' => $case['file_number']]) }}</h1>
+        <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
+            {{ __('sanabel.donate_to.family_help') }}
+        </p>
+        @if (filled($case['coverage_month_label'] ?? null))
+            <p class="mt-1 text-sm" style="color: var(--text-muted);">
+                {{ __('sanabel.funding.covers_month', ['month' => $case['coverage_month_label']]) }}
+            </p>
+        @endif
     @else
         <h1 class="text-xl">{{ __('sanabel.public.general_donation') }}</h1>
         <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">

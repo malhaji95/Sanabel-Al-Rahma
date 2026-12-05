@@ -32,6 +32,8 @@ class Donation extends Model
         'status', 'verified_by', 'verified_at', 'reject_reason', 'fund_id', 'basket_id',
         // T-367 — the campaign a visitor opened and gave to.
         'campaign_id',
+        // T-370 — and the file, for the same reason and by the same route.
+        'beneficiary_id',
         'transfer_record_media_id',
         'reversal_of_id', 'created_by',
     ];
@@ -119,6 +121,12 @@ class Donation extends Model
     public function campaign()
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /** T-370 — the file this money was given for, when a visitor named one. */
+    public function beneficiary(): BelongsTo
+    {
+        return $this->belongsTo(Beneficiary::class);
     }
 
     public function allocations(): HasMany

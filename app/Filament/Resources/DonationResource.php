@@ -176,6 +176,13 @@ class DonationResource extends Resource
                  | a household without seeing which. General money has no file
                  | yet by design, so its cell says so rather than sitting
                  | blank — «لم يُخصَّص بعد» is a state, not a gap.
+                 |
+                 | T-370 — with one exception now. A visitor who gives from a
+                 | family's own page sends general money with that file named,
+                 | and verification allocates it there: the row reads «عام»,
+                 | because that is the fund it sits in and any surplus over
+                 | the family's month stays placeable, and this cell names the
+                 | file all the same. The two are not in disagreement.
                  */
                 Tables\Columns\TextColumn::make('allocations.beneficiary.file_number')
                     ->label(__('sanabel.donation.files'))

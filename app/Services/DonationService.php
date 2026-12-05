@@ -256,6 +256,68 @@ class DonationService
             $donation->campaign?->closeFundingIfMet();
         }
 
+        /*
+         | T-370 — and the family a visitor opened and gave to.
+         |
+         | «تأكد انه التبرع حسب الملفات او العائلات بنفس الشكل بحيث يمكن تتبعه
+         | ولا يذهب لتبرع عام», 5 December. Same machinery again, with the one
+         | difference a family has and a campaign does not: a month. A gift
+         | answers the month the family is being funded for, which is the month
+         | the page the donor read was asking for.
+         |
+         | Capped at what that month is actually short, exactly as the basket
+         | caps it (T-201): a family credited with six times its need would
+         | read as six hundred per cent covered and the surplus would be
+         | invisible. What is over the cap stays general money, where
+         | «توزيع المال العام» shows it waiting to be placed — which is the
+         | truth of it. A campaign is not capped, deliberately: a campaign may
+         | overshoot its goal and says in its own surplus policy what then
+         | happens to the excess.
+         |
+         | Never alongside a campaign or a basket: the blocks above have
+         | already placed the whole amount, and a donation is not counted twice
+         | for being described twice.
+         */
+        $case = $donation->beneficiary_id
+            && $gifts->isEmpty()
+            && ! $donation->campaign_id
+            && ! $donation->basket_id
+                // Null where the file was withdrawn between the transfer and
+                // its confirmation. The money stays general; there is no file
+                // left to credit and no researcher left to tell.
+                ? $donation->beneficiary
+                : null;
+
+        if ($case) {
+            $month = $this->coverage->fundableMonth($case) ?? $this->coverage->currentMonth();
+            $amount = min($donation->amount, max(0, $this->coverage->remainingNeed($case, month: $month)));
+
+            // A month answered between the donor reading the page and the
+            // treasurer confirming the transfer. The money stays general
+            // rather than being forced onto a family that is not short.
+            if ($amount > 0) {
+                DonationAllocation::create([
+                    'donation_id' => $donation->getKey(),
+                    'beneficiary_id' => $case->getKey(),
+                    'coverage_month' => $month,
+                    'amount' => $amount,
+                    'currency' => $donation->currency,
+                ]);
+
+                // Rule 10 — the file number and nothing else about the family.
+                // T-263's lesson: a file may have nobody recorded as having
+                // opened it, and that is not a reason for a verification to
+                // die.
+                if ($case->created_by) {
+                    $this->notifications->send(
+                        $case->created_by,
+                        'coverage_updated',
+                        ['file_number' => $case->file_number],
+                    );
+                }
+            }
+        }
+
         $basket = $donation->basket;
 
         if (! $basket) {
