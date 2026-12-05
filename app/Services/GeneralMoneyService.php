@@ -87,6 +87,64 @@ class GeneralMoneyService
         });
     }
 
+    /**
+     * Places part of a general donation on a campaign.
+     *
+     * T-371 — «ما انا يلي اتبرعت وصلني رسالة منهم انهم اتبرعوا لحملة بس عداد
+     * الحملة ما تحدث», 5 December.
+     *
+     * T-367 closed the hole for every gift given from that day on. It could
+     * do nothing for the money already in the association's hand: a transfer
+     * they had received and confirmed for «تدفئة الشتاء», sitting in the
+     * general fund with no screen in the system able to put it on that
+     * campaign's counter. The money was never lost and never needed a second
+     * transfer — it needed somewhere to be placed, which is what this is.
+     *
+     * The mirror of allocate(): the same lock, the same balance that cannot
+     * be overdrawn, the same refusals. The one difference is the destination,
+     * and the family that comes with it.
+     */
+    public function allocateToCampaign(Donation $donation, Campaign $campaign, int $amount): DonationAllocation
+    {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException(__('sanabel.general.amount_required'));
+        }
+
+        return DB::transaction(function () use ($donation, $campaign, $amount) {
+            $locked = Donation::whereKey($donation->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->designation !== 'general' || $locked->status !== 'verified') {
+                throw new \RuntimeException(__('sanabel.general.not_general'));
+            }
+
+            if ($amount > $this->remaining($locked)) {
+                throw new \RuntimeException(__('sanabel.general.exceeds_remaining'));
+            }
+
+            $allocation = DonationAllocation::create([
+                'donation_id' => $locked->getKey(),
+                'campaign_id' => $campaign->getKey(),
+                /*
+                 | The family the campaign was opened for, exactly as a pledge
+                 | through the basket carries it (BasketService::addCampaign).
+                 | Null for a door, which is the right answer there too: the
+                 | money then reads as sitting on the door, where T-263's own
+                 | screen draws it down onto a family by hand.
+                 */
+                'beneficiary_id' => $campaign->beneficiary_id,
+                'amount' => $amount,
+                'currency' => $locked->currency,
+            ]);
+
+            // Reaching the goal closes funding. It never completes the
+            // campaign: the money still has to be moved and its delivery
+            // proved.
+            $campaign->closeFundingIfMet();
+
+            return $allocation;
+        });
+    }
+
     /*
      | T-263 — the money a door holds, and how it leaves.
      |

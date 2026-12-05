@@ -3,10 +3,12 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DonationResource\Pages;
+use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\Fund;
 use App\Payments\PaymentGateway;
 use App\Services\DonationService;
+use App\Services\GeneralMoneyService;
 use App\Services\MediaService;
 use App\Services\Money;
 use Filament\Forms;
@@ -306,6 +308,72 @@ class DonationResource extends Resource
                         app(DonationService::class)->reverse($record, auth()->id(), $data['reason']);
 
                         Notification::make()->title(__('sanabel.actions.reversed'))->warning()->send();
+                    }),
+
+                /*
+                 | T-371 — where money already in hand reaches the campaign it
+                 | was given for.
+                 |
+                 | «ما انا يلي اتبرعت وصلني رسالة منهم انهم اتبرعوا لحملة بس
+                 | عداد الحملة ما تحدث», 5 December. T-367 fixed the path for
+                 | every gift after it and could do nothing for that transfer,
+                 | which the association had received and confirmed. It is
+                 | here, beside the row itself, because this is the screen the
+                 | treasurer is already on when they look the transfer up.
+                 |
+                 | «توزيع المال العام» places general money on a family and
+                 | will go on doing exactly that; a campaign is the other
+                 | destination the same money has, and it needs no month.
+                 */
+                Tables\Actions\Action::make('placeOnCampaign')
+                    ->label(__('sanabel.general.place_on_campaign'))
+                    ->icon('heroicon-o-megaphone')
+                    ->color('info')
+                    ->visible(fn (Donation $record) => (auth()->user()?->can_('manage_distribution') ?? false)
+                        && $record->designation === 'general'
+                        && $record->status === 'verified'
+                        && $record->reversal_of_id === null
+                        && app(GeneralMoneyService::class)->remaining($record) > 0)
+                    ->form(fn (Donation $record) => [
+                        // What is actually left of this transfer, so nobody
+                        // types a figure the row cannot carry.
+                        Forms\Components\Placeholder::make('left')
+                            ->label(__('sanabel.general.remaining'))
+                            ->content(number_format(app(GeneralMoneyService::class)->remaining($record))
+                                .' '.Money::short($record->currency)),
+
+                        Forms\Components\Select::make('campaign_id')
+                            ->label(__('sanabel.general.to_campaign'))
+                            ->options(fn () => Campaign::query()
+                                ->where('is_published', true)
+                                ->whereIn('status', ['active', 'funded', 'awaiting_execution'])
+                                ->orderByDesc('id')
+                                ->pluck('title_ar', 'id'))
+                            ->searchable()
+                            ->required(),
+
+                        Forms\Components\TextInput::make('amount')
+                            ->label(__('sanabel.general.amount'))
+                            ->numeric()
+                            ->minValue(1)
+                            ->default(app(GeneralMoneyService::class)->remaining($record))
+                            ->suffix(Money::short($record->currency))
+                            ->required(),
+                    ])
+                    ->action(function (Donation $record, array $data) {
+                        try {
+                            app(GeneralMoneyService::class)->allocateToCampaign(
+                                $record,
+                                Campaign::findOrFail($data['campaign_id']),
+                                (int) $data['amount'],
+                            );
+                        } catch (\RuntimeException|\InvalidArgumentException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title(__('sanabel.general.placed_on_campaign'))->success()->send();
                     }),
 
                 Tables\Actions\EditAction::make()
