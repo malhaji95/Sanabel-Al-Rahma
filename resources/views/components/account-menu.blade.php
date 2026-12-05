@@ -57,6 +57,15 @@
                 ...(\App\Services\Features::enabled('sponsorships')
                     ? [['label' => __('sanabel.public.sponsorships'), 'href' => route('sponsorships.browse')]]
                     : []),
+                /*
+                 | T-365 — and the ambassador's own page, for whoever is one.
+                 | A page nothing links to is a page nobody opens: the link
+                 | and its square are the whole of what an ambassador does,
+                 | and they have to be one tap from anywhere.
+                 */
+                ...(auth()->user()->ambassador
+                    ? [['label' => __('sanabel.ambassador.my_page'), 'href' => route('ambassador.page')]]
+                    : []),
             ] as $item)
                 <a href="{{ $item['href'] }}" class="block px-4 py-2.5 text-sm no-underline hover:opacity-80">
                     {{ $item['label'] }}

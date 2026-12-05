@@ -10,6 +10,7 @@ use App\Http\Middleware\KeepFamiliesOutOfTheDonorPortal;
 use App\Livewire\BrowseCases;
 use App\Livewire\BrowseSponsorships;
 use App\Livewire\ContactDesk;
+use App\Livewire\AmbassadorPage;
 use App\Livewire\DonorBasket;
 use App\Livewire\DonorFavourites;
 use App\Livewire\DonorPortal;
@@ -133,6 +134,14 @@ Route::middleware('auth')->group(function () {
         // T-180 — the families this donor kept, to come back to. Paying does
         // not take one off the list; only the donor does.
         Route::get('/portal/favourites', DonorFavourites::class)->name('donor.favourites');
+
+        /*
+         | T-365 — the ambassador's own page. Inside the same group as the
+         | donor's screens: a household account has no business here either,
+         | and the page itself answers 404 to anybody who holds no
+         | ambassadorship.
+         */
+        Route::get('/portal/ambassador', AmbassadorPage::class)->name('ambassador.page');
     });
 
     // The household's own page: their file, and the one question only they
