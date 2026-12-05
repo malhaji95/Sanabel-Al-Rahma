@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\Ambassador;
 use App\Models\DonationAssignment;
+use App\Models\MediaKitItem;
 use App\Services\QrCode;
 use Livewire\Component;
 
@@ -68,6 +69,13 @@ class AmbassadorPage extends Component
              | empty list on this site.
              */
             'anyYet' => $donations > 0,
+            /*
+             | T-373 — «المكتبة الاعلامية». The association writes the post
+             | once and every ambassador shares the same words; without it
+             | each of them writes their own about a family they have never
+             | met, and the association learns what was said afterwards.
+             */
+            'kit' => MediaKitItem::published()->get(),
         ])->layout('layouts.app');
     }
 }
