@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\FieldFamilySync;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -51,6 +52,32 @@ class FieldFamilySyncController extends Controller
                     // Rows the database could not take, so the delegate can be
                     // told which one to finish rather than wondering.
                     'incomplete_rows' => $this->sync->droppedRows,
+                ];
+            } catch (QueryException $e) {
+                /*
+                 | T-375 — the database's own words are not a message.
+                 |
+                 | The line below used to be `$e->getMessage()` for every
+                 | throwable alike, and the intent written beside it was
+                 | right: «the reason is the message, never the stack». But a
+                 | QueryException's message IS the statement — measured at
+                 | nine hundred and forty-seven characters for a repeated file
+                 | number, carrying the whole INSERT with the family's answers
+                 | and the hash of their national number, in English, to a
+                 | telephone in a village.
+                 |
+                 | Every refusal this service means to make is a
+                 | RuntimeException with a sentence a delegate can act on.
+                 | Anything the database refuses on its own is a case nobody
+                 | wrote a sentence for yet, so it gets one that is true and
+                 | says what to do, and the detail stays in the log where the
+                 | association can read it.
+                 */
+                report($e);
+
+                $refused[] = [
+                    'client_uuid' => $family['client_uuid'],
+                    'reason' => __('sanabel.field.refused_by_the_record'),
                 ];
             } catch (\Throwable $e) {
                 /*

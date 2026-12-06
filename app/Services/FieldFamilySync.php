@@ -99,6 +99,26 @@ class FieldFamilySync
             throw new \RuntimeException(__('sanabel.field.consent_required'));
         }
 
+        /*
+         | T-375 — and the number the delegate wrote on the paper.
+         |
+         | `file_number` is a box on the field form, typed in a house with no
+         | signal and no way to ask what the next number is. Two delegates in
+         | two villages can therefore choose the same one, and the unique
+         | index that stops a number meaning two families is what refuses the
+         | second — in Postgres's own words, which is what a delegate was
+         | being shown: nine hundred characters of SQL carrying the family's
+         | own answers and the hash of their national number.
+         |
+         | Refused by name instead, exactly as a household already filed is
+         | (above). The device keeps the file, the delegate changes one box.
+         */
+        $wanted = trim((string) ($payload['values']['beneficiaries']['file_number'] ?? ''));
+
+        if ($wanted !== '' && Beneficiary::withoutGlobalScopes()->where('file_number', $wanted)->exists()) {
+            throw new \RuntimeException(__('sanabel.field.file_number_taken', ['file' => $wanted]));
+        }
+
         $schema = $this->schema();
         $own = $this->allowed($schema, 'beneficiaries');
         $values = Arr::only((array) ($payload['values']['beneficiaries'] ?? []), $own);
