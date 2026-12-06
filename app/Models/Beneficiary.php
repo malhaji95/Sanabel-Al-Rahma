@@ -114,6 +114,20 @@ class Beneficiary extends Model
     ];
 
     protected $fillable = [
+        /*
+         | T-376 — «Idempotent by design», and it was not.
+         |
+         | `FieldFamilySync` writes `client_uuid` so that a push repeated
+         | after a flaky connection returns the family it already made. The
+         | column exists and the service passes it; the model never named it,
+         | so mass assignment dropped it without a word and every family filed
+         | from a telephone carried a null. The lookup that makes the push
+         | idempotent then found nothing, and the delegate was answered «this
+         | household is already on file F-123» by their own earlier push —
+         | after which the device keeps a file it believes failed until the
+         | seven days of T-348 sweep it away.
+         */
+        'client_uuid',
         'file_number', 'legacy_file_no', 'user_id', 'national_id_encrypted', 'national_id_hash', 'first_name', 'father_name',
         'family_name', 'phone_encrypted', 'region_id', 'association_id', 'marital_status', 'wallet_encrypted',
         'support_type', 'zakat_category', 'zakat_recommended', 'case_classifications', 'legacy_review_json', 'is_shareable', 'previous_aid_ar',
