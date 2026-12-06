@@ -101,9 +101,24 @@ it('numbers a new file the association’s way, and in one place only', function
 });
 
 it('moves the number on as files are opened', function () {
+    /*
+     | T-378 — the file is opened AT the number that was offered, which is
+     | what the panel does with it.
+     |
+     | This used to open a file at whatever number the factory minted and
+     | expect the next offer to differ, and it passed because the generator
+     | counted rows and never looked at their numbers. That was the defect:
+     | on the live register fifty-seven rows carried numbers up to SWA-0060,
+     | so it offered SWA-0058 and would have offered a number already held two
+     | files later. The contract it was describing was the wrong one.
+     */
     $first = Beneficiary::nextFileNumber();
 
-    familyOf($this->region, adults: 1, children: 0);
+    familyOf($this->region, adults: 1, children: 0)
+        ->forceFill(['file_number' => $first])
+        ->save();
 
-    expect(Beneficiary::nextFileNumber())->not->toBe($first);
+    expect(Beneficiary::nextFileNumber())->not->toBe($first)
+        ->and(Beneficiary::withoutGlobalScopes()->where('file_number', Beneficiary::nextFileNumber())->exists())
+        ->toBeFalse();
 });
