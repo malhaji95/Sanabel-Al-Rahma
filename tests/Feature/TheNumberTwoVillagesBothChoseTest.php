@@ -124,3 +124,62 @@ it('still refuses a household that already holds a file, by its file number', fu
             'file' => $this->taken->file_number,
         ]));
 });
+
+/*
+ | And the guard itself, at the door the device actually knocks on.
+ |
+ | Everything above drives the service, where every refusal is a sentence
+ | somebody wrote. The controller's job is the other half: whatever the
+ | database refuses on its own, for a reason nobody anticipated, must still
+ | not travel to a telephone as SQL. `legacy_file_no` is the honest way to
+ | provoke it — optional on the field form, unique in the database, and
+ | checked nowhere before the insert.
+ */
+
+it('lets no database refusal reach the device, whatever caused it', function () {
+    $first = aFamilyFromTheField([
+        'file_number' => 'SWA-8801',
+        'legacy_file_no' => 'OLD-777',
+    ]);
+
+    $second = aFamilyFromTheField([
+        'file_number' => 'SWA-8802',
+        'legacy_file_no' => 'OLD-777',          // the same old paper file
+        'national_id_encrypted' => '09811111111',
+    ]);
+
+    $response = $this->actingAs($this->delegate, 'sanctum')
+        ->postJson('/api/field/families/sync', ['families' => [$first, $second]])
+        ->assertCreated();
+
+    expect($response->json('accepted'))->toHaveCount(1)
+        ->and($response->json('refused'))->toHaveCount(1);
+
+    $reason = $response->json('refused.0.reason');
+
+    expect($reason)->toBe(__('sanabel.field.refused_by_the_record'))
+        ->and($reason)->not->toContain('SQLSTATE')
+        ->and($reason)->not->toContain('insert into');
+
+    // And nothing anywhere else in the answer carries the statement either.
+    expect($response->getContent())->not->toContain('SQLSTATE')
+        ->and($response->getContent())->not->toContain('insert into')
+        ->and($response->getContent())->not->toContain('unique constraint');
+});
+
+it('does not let one refused family take the day’s other files down', function () {
+    // T-351's own promise, held at the same door: the first family is written
+    // and answered for even though the second cannot be.
+    $first = aFamilyFromTheField(['file_number' => 'SWA-8803', 'legacy_file_no' => 'OLD-888']);
+    $second = aFamilyFromTheField([
+        'file_number' => 'SWA-8804',
+        'legacy_file_no' => 'OLD-888',
+        'national_id_encrypted' => '09822222222',
+    ]);
+
+    $response = $this->actingAs($this->delegate, 'sanctum')
+        ->postJson('/api/field/families/sync', ['families' => [$first, $second]])
+        ->assertCreated();
+
+    expect($response->json('accepted.0.file_number'))->toBe('SWA-8803');
+});
