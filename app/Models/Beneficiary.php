@@ -742,12 +742,56 @@ class Beneficiary extends Model
      *
      * Four digits because that is what they wrote; `str_pad` only pads, so the
      * ten thousandth file is `SWA-10000` rather than a collision.
+     *
+     * T-378 — and it reads the file numbers, not the row ids.
+     *
+     * It used to answer `max(id) + 1`, which is the same thing only while
+     * every file was numbered by this method in the order it was created.
+     * They are not: the number is a box anybody may type, and on 6 December
+     * the live register held fifty-seven files whose highest number was
+     * SWA-0060 while the ids reached 57. So it offered SWA-0058, and two
+     * files later it would have offered SWA-0060 — which exists. The clerk
+     * would have been refused by the unique index with a validation message
+     * about a field they never touched.
+     *
+     * So: the highest number any file actually holds, plus one, and then past
+     * anything already taken. Hand-typed numbers that are not of this shape —
+     * `SWA -0005`, `SR0000096`, `2`, all of them real — are read for their
+     * digits where they have them and ignored where they do not, because a
+     * generator that trips over them is a generator that stops working the
+     * first time somebody types in a hurry.
      */
     public static function nextFileNumber(): string
     {
-        $next = (int) static::withoutGlobalScopes()->max('id') + 1;
+        /*
+         | One column, every row including the trashed: a soft-deleted file
+         | still holds its number against the unique index, so a number freed
+         | by deletion is not free at all.
+         */
+        $taken = static::withoutGlobalScopes()
+            ->whereNotNull('file_number')
+            ->pluck('file_number');
 
-        return 'SWA-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        $highest = 0;
+
+        foreach ($taken as $number) {
+            // «SWA -0005» is real: the space fell between the letters and the
+            // dash, so both are optional and either may be padded.
+            if (preg_match('/^SWA\s*-?\s*(\d+)$/i', trim((string) $number), $m)) {
+                $highest = max($highest, (int) $m[1]);
+            }
+        }
+
+        $held = $taken->map(fn ($n) => trim((string) $n))->flip();
+        $next = $highest + 1;
+
+        // Past anything a hand already wrote there. It terminates: `$next`
+        // only climbs, and the register is finite.
+        while ($held->has($candidate = 'SWA-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT))) {
+            $next++;
+        }
+
+        return $candidate;
     }
 
     public static function hashNationalId(string $nationalId): string
