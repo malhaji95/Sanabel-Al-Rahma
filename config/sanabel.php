@@ -490,11 +490,26 @@ return [
 
         /*
          | T-241 — «اختيار مبلغ جاهز أو إدخال مبلغ مخصص». The ready amounts
-         | are the association's own and move from the settings screen; the
-         | custom amount is whatever the donor types, so this list narrows
-         | nothing.
+         | are the association's own; the custom amount is whatever the donor
+         | types, so this list narrows nothing.
+         |
+         | T-379 — «بالهدايا العملة القديمة لازم الجديدة والمبالغ 500 1000
+         | 2500 5000», 7 December. They were right and the fault was ours:
+         | T-136 put «ليرة سورية جديدة» beside every figure on the site, and
+         | these four stayed at the magnitudes of the old lira — fifty
+         | thousand, a hundred, two hundred and fifty, five hundred. A page
+         | that writes the new currency's name over the old currency's numbers
+         | asks a donor to give a hundred times what they meant.
+         |
+         | Divided by the hundred that separates the two, which is what they
+         | wrote: 500, 1,000, 2,500, 5,000.
+         |
+         | The value is read through `Setting::value()` so it can be moved
+         | without a release — but there is no screen for it yet, so today it
+         | moves here. That screen is worth building when they next want these
+         | changed.
          */
-        'gift_amounts' => [50000, 100000, 250000, 500000],
+        'gift_amounts' => [500, 1000, 2500, 5000],
 
         /*
          | T-249 — «نقترح يكون استقرار الدخل مثبت لمدة ثلاثة أشهر على الأقل،
