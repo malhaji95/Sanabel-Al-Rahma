@@ -2630,8 +2630,25 @@ class BeneficiaryResource extends Resource
                  | that cannot be typed into a box cannot be fished out of one.
                  */
                 self::nameColumn(),
+                /*
+                 | T-380 — «البحث، لازم، بالقرى», 7 December.
+                 |
+                 | The column was sortable and not searchable, so typing a
+                 | village into the search box found nothing at all — and the
+                 | box is the first thing anybody reaches for. The two-step
+                 | filter beside it has always worked (area, then the locality
+                 | inside it), but a filter is a different motion from a
+                 | search: it is for narrowing a list you are reading, not for
+                 | finding the one place you already have in mind.
+                 |
+                 | Searching the related column, so «إزرع» finds the files in
+                 | إزرع whether or not the column is drawn — and it is hidden
+                 | by default, which is exactly why the search had to carry
+                 | it.
+                 */
                 Tables\Columns\TextColumn::make('region.name_ar')
                     ->label(__('sanabel.beneficiary.region'))
+                    ->searchable()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('support_type')
