@@ -173,3 +173,16 @@ it('opens it again, with nothing lost', function () {
 
     $this->get('/gift')->assertOk();
 });
+
+it('gives every door a name in Arabic, since the switch screen draws it', function () {
+    /*
+     | T-388 — بابُ «shamcash» وُلِدَ بلا اسم, فكانتِ الشاشةُ سترسمُ مفتاحَ
+     | الترجمةِ نفسَه فوقَ المفتاح. المادةُ ٥: نصٌّ مكتوبٌ في الشيفرةِ عطب,
+     | ونصٌّ مفقودٌ أسوأُ منه. والحارسُ هنا عامّ حتى لا يتكرّرَ مع بابٍ قادم.
+     */
+    foreach (array_keys(Features::all()) as $feature) {
+        $key = 'sanabel.features.'.$feature;
+
+        expect(__($key))->not->toBe($key, "البابُ «{$feature}» بلا اسمٍ عربيّ");
+    }
+});

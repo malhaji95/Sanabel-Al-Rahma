@@ -2405,6 +2405,7 @@ return [
         'sponsorships' => 'الكفالات',
         'general_donation' => 'التبرع العام',
         'donor_registration' => 'إنشاء حساب متبرع',
+        'shamcash' => 'الدفع عبر شام كاش',
     ],
 
     'errors' => [
