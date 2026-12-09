@@ -32,13 +32,19 @@ function closeDoor(string $feature): void
     Setting::forgetLoaded();
 }
 
-it('opens every door out of the box', function () {
+it('opens every door out of the box but the one shut on purpose', function () {
+    /*
+     | T-383 — «shamcash» هي الاستثناءُ الوحيد, والقائمةُ هنا مكتوبةٌ كاملةً
+     | حتى يسقطَ هذا الاختبارُ في وجهِ بابٍ جديدٍ يُولَدُ مغلقاً دونَ أن ينتبهَ
+     | أحدٌ إلى أنّه كذلك.
+     */
     expect(Features::all())->toBe([
         'gift' => true,
         'campaigns' => true,
         'sponsorships' => true,
         'general_donation' => true,
         'donor_registration' => true,
+        'shamcash' => false,
     ]);
 });
 
