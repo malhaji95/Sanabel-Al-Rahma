@@ -25,9 +25,29 @@ class GiftCard extends Model
 
     protected $casts = ['is_published' => 'boolean', 'sort_order' => 'integer'];
 
+    /** T-381 — the two kinds of gift, and the card that suits either. */
+    public const GENERAL = 'general';
+
+    public const PROJECT = 'project';
+
+    public const BOTH = 'both';
+
+    public const KINDS = [self::GENERAL, self::PROJECT, self::BOTH];
+
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('is_published', true)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * T-381 — whether this card may be shown for the kind of gift chosen.
+     *
+     * A card marked for both is shown either way, which is what every card
+     * written before this column is: they are occasions, not projects.
+     */
+    public function suits(string $kind): bool
+    {
+        return $this->kind === self::BOTH || $this->kind === $kind;
     }
 
     /** The artwork, or null while the association has not uploaded it yet. */

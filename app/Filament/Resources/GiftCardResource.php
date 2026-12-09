@@ -43,6 +43,22 @@ class GiftCardResource extends Resource
         return $form->schema([
             Forms\Components\TextInput::make('name_ar')
                 ->label(__('sanabel.gift.design_name'))->required(),
+            /*
+             | T-381 — which kind of gift this card is for. «كلاهما» is what
+             | every card written before the column is, and the list the giver
+             | sees separates the moment the association says otherwise.
+             */
+            Forms\Components\Select::make('kind')
+                ->label(__('sanabel.gift.design_kind'))
+                ->helperText(__('sanabel.gift.design_kind_help'))
+                ->options([
+                    GiftCard::BOTH => __('sanabel.gift.design_kind_both'),
+                    GiftCard::GENERAL => __('sanabel.gift.design_kind_general'),
+                    GiftCard::PROJECT => __('sanabel.gift.design_kind_project'),
+                ])
+                ->default(GiftCard::BOTH)
+                ->required(),
+
             Forms\Components\TextInput::make('sort_order')
                 ->label(__('sanabel.gift.design_sort'))->numeric()->minValue(0)->default(0),
             Forms\Components\Toggle::make('is_published')

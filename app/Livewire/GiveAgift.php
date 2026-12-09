@@ -97,6 +97,27 @@ class GiveAgift extends Component
         if (preg_match('/^cards\.(\d+)\.gift_card_id$/', $property, $m)) {
             $this->cards[(int) $m[1]]['card_variant'] = 'a';
         }
+
+        /*
+         | T-381 — «عند التبديل بين النوعين، يتم تحديث البطاقات تلقائياً
+         | وإلغاء الاختيار السابق», 8 December.
+         |
+         | A card chosen under one kind may not be offered under the other,
+         | and leaving its id behind means a giver who switched is still
+         | holding a design they can no longer see. The project goes with it:
+         | `rows()` already refuses to carry one on a general gift, but a
+         | screen should not keep showing a choice it will drop.
+         */
+        if (preg_match('/^cards\.(\d+)\.kind$/', $property, $m)) {
+            $i = (int) $m[1];
+
+            $this->cards[$i]['gift_card_id'] = null;
+            $this->cards[$i]['card_variant'] = 'a';
+
+            if (($this->cards[$i]['kind'] ?? 'general') !== 'project') {
+                $this->cards[$i]['campaign_id'] = null;
+            }
+        }
     }
 
     public function addCard(): void

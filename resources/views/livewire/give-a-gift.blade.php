@@ -112,8 +112,32 @@
                             whole signal before, and on a phone in daylight it
                             was no signal.
                         --}}
+                        {{--
+                            T-381 — «عند اختيار إهداء عام، تظهر بطاقات الإهداء
+                            العام فقط», 8 December. «الهدف إنه ما نشتت
+                            المستخدم بعرض جميع البطاقات».
+
+                            Filtered here rather than in a second query: the
+                            list is small, every card on the page would ask
+                            for its own, and the giver may hold two cards of
+                            different kinds in one basket. A card marked for
+                            both kinds is drawn either way, which is what
+                            every card written before this column is.
+                        --}}
+                        @php
+                            $suited = $designs->filter(
+                                fn ($design) => $design->suits($card['kind'] ?? 'general')
+                            );
+                        @endphp
+
+                        @if ($suited->isEmpty())
+                            <p class="mt-2 text-sm" style="color: var(--text-muted);">
+                                {{ __('sanabel.gift.no_cards_for_kind') }}
+                            </p>
+                        @endif
+
                         <div class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                            @foreach ($designs as $design)
+                            @foreach ($suited as $design)
                                 @php
                                     $isChosen = (int) ($card['gift_card_id'] ?? 0) === $design->id;
                                 @endphp
