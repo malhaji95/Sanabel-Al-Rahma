@@ -267,6 +267,13 @@ return [
             // The one route that takes a national ID (T-38).
             'national_id' => env('SANABEL_RATE_NATIONAL_ID', 10),
             /*
+             | T-385 — بابُ إشعارِ شام كاش. فضفاضٌ عن قصد: من يطرُقُه خادمُهم
+             | لا متصفّح، وردُّ 429 على إشعارِ دفعٍ حقيقيٍّ أسوأُ بكثيرٍ من
+             | طلبٍ زائدٍ يُفَكُّ ختمُه ثمَّ يُرفَض. والحدُّ هنا حارسُ ضجيجٍ
+             | لا حارسُ هويّة؛ الهويّةُ هي الختم.
+             */
+            'shamcash_callback' => env('SANABEL_RATE_SHAMCASH', 300),
+            /*
              | T-66 — /livewire/update, which T-57 missed because its test only
              | looked at the api/ prefix. It is the write path for the donor
              | portal, the family portal and every panel screen, and the public

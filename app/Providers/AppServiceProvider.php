@@ -197,6 +197,10 @@ class AppServiceProvider extends ServiceProvider
         // The one route that takes a national ID (T-38).
         RateLimiter::for('national-id', fn (Request $request) => Limit::perMinute($limits['national_id'])->by($byActor($request)));
 
+        // T-385 — ShamCash knocking. Keyed on the address, because the caller
+        // is their server and never signs in.
+        RateLimiter::for('shamcash', fn (Request $request) => Limit::perMinute($limits['shamcash_callback'])->by($request->ip()));
+
         /*
          | T-66 — the Livewire endpoint. T-57 put a limit on every api/ route
          | and a test held it there, but the browser does not write through

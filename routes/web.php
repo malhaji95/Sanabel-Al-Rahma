@@ -82,7 +82,9 @@ Route::get('/cases/{fileNumber}', [PublicController::class, 'case'])->name('oppo
  | ولا رمزَ CSRF هنا: المُنادي خادمٌ في دمشقَ لا متصفّحٌ فتحَ صفحتَنا، وهويّتُه
  | ختمُ الحمولةِ بمفتاحِنا لا جلسةٌ عندَنا.
  */
-Route::post('/shamcash/callback', ShamCashCallbackController::class)->name('shamcash.callback');
+Route::post('/shamcash/callback', ShamCashCallbackController::class)
+    ->name('shamcash.callback')
+    ->middleware('throttle:shamcash');
 
 /*
  | T-386 — وحيثُ يعودُ المتبرعُ من صفحةِ شام كاش. داخلَ «pay» فتُغلقُها البوابة:

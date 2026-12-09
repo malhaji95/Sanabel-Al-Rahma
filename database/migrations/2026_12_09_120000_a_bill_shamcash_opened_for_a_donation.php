@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
@@ -51,6 +52,18 @@ return new class extends Migration
 
             $table->index(['status', 'created_at']);
         });
+
+        /*
+         | T-343 — العملةُ الواحدةُ التي يرفضُ المحرّكُ كسرَها. الهجرةُ التي
+         | وضعَتِ القيدَ على كلِّ جدولٍ يحملُ العمودَ مرّتْ قبلَ وجودِ هذا
+         | الجدول، فيأخذُ قيدَه هنا بالاسمِ نفسِه. والمادةُ ٩: قيدٌ في قاعدةِ
+         | البيانات لا شرطٌ في شيفرة.
+         */
+        DB::statement(sprintf(
+            'ALTER TABLE payment_bills ADD CONSTRAINT chk_payment_bills_currency'
+            .' CHECK (currency IS NULL OR currency = %s)',
+            DB::getPdo()->quote((string) config('sanabel.currency', 'SYP')),
+        ));
     }
 
     public function down(): void
