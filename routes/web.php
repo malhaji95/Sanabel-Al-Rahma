@@ -16,6 +16,7 @@ use App\Livewire\DonorFavourites;
 use App\Livewire\DonorPortal;
 use App\Livewire\FamilyPortal;
 use App\Livewire\GeneralDonation;
+use App\Http\Controllers\ShamCashCallbackController;
 use App\Livewire\GiveAgift;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +73,17 @@ Route::get('/cases/{fileNumber}', [PublicController::class, 'case'])->name('oppo
  | until the finance desk matches the reference against the statement, so an
  | invented record is noise in a queue rather than money in a figure.
  */
+/*
+ | T-385 — البابُ الذي تطرُقُه شام كاش حينَ تُدفَعُ فاتورةٌ أو تنتهي.
+ |
+ | خارجَ المقطعِ «pay» عن قصد: بوابةُ «shamcash» تملكُ ذلك المقطع، وإغلاقُها
+ | يجبُ أن يمنعَ فاتورةً جديدةً لا أن يقطعَ خبرَ فاتورةٍ خرجتْ قبلَ الإغلاق.
+ |
+ | ولا رمزَ CSRF هنا: المُنادي خادمٌ في دمشقَ لا متصفّحٌ فتحَ صفحتَنا، وهويّتُه
+ | ختمُ الحمولةِ بمفتاحِنا لا جلسةٌ عندَنا.
+ */
+Route::post('/shamcash/callback', ShamCashCallbackController::class)->name('shamcash.callback');
+
 Route::get('/donate', GeneralDonation::class)->name('donate.general')->middleware('feature:general_donation');
 
 /*

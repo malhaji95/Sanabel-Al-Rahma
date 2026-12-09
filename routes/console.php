@@ -29,3 +29,10 @@ Schedule::command('sanabel:chase-complaints')->dailyAt('07:15');
 
 // T-241 — gift cards whose scheduled hour has come.
 Schedule::command('sanabel:issue-gifts')->everyFifteenMinutes()->withoutOverlapping();
+
+/*
+ | T-385 — الفواتيرُ التي لم يصلْ خبرُها. كلُّ خمسِ دقائقَ يمرُّ على ما مضى على
+ | فتحِه ربعُ ساعةٍ وما يزالُ معلّقاً، وثلاثةُ أسئلةٍ لكلِّ فاتورةٍ على الأكثر:
+ | وثيقتُهم تمنعُ الاستجوابَ الدوريّ.
+ */
+Schedule::command('sanabel:shamcash-reconcile')->everyFiveMinutes()->withoutOverlapping();

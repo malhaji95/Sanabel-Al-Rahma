@@ -39,6 +39,14 @@ return new class extends Migration
             $table->text('payment_url')->nullable();
             $table->timestamp('settled_at')->nullable();
 
+            /*
+             | T-385 — كم مرّةً سألْنا عنها حينَ لم يصلْ إشعارُها. وثيقتُهم
+             | تمنعُ الاستجوابَ الدوريَّ وتطلبُ سؤالاً واحداً بعدَ انقضاءِ
+             | عمرِ الفاتورة؛ وهذا العدّادُ هو ما يمنعُ السؤالَ من أن يصيرَ
+             | دوريّاً حينَ لا يأتي جواب.
+             */
+            $table->unsignedTinyInteger('reconcile_attempts')->default(0);
+
             $table->timestamps();
 
             $table->index(['status', 'created_at']);

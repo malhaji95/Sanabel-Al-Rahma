@@ -20,7 +20,7 @@ use Throwable;
  */
 class ShamCashPing extends Command
 {
-    protected $signature = 'shamcash:ping {--amount=50000 : المبلغُ بالوحدةِ الصغرى}';
+    protected $signature = 'sanabel:shamcash-ping {--amount=50000 : المبلغُ بالوحدةِ الصغرى}';
 
     protected $description = 'Opens one throwaway bill against ShamCash to prove the connection.';
 

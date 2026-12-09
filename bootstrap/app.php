@@ -59,6 +59,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['feature' => EnsureFeatureIsOpen::class]);
 
         /*
+         | T-385 — إشعارُ شام كاش. خادمٌ بعيدٌ ينادينا بلا جلسةٍ ولا رمز، وما
+         | يُثبِتُ هويّتَه ختمُ حمولتِه بمفتاحِنا — وهذا ما يفحصُه المُستقبِل.
+         */
+        $middleware->validateCsrfTokens(except: ['shamcash/callback']);
+
+        /*
          | The platform terminates TLS at its edge and forwards over http, so
          | without this Laravel reads the request as insecure: it builds
          | http:// URLs, never sets a Secure cookie and never sends HSTS.

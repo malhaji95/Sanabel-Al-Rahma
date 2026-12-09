@@ -123,11 +123,23 @@ class ShamCashPayment
      * المالَ مرّتين. فالقفلُ على الصفِّ داخلَ عملٍ واحد، والفاتورةُ التي
      * استقرّتْ تُعادُ كما هي دونَ أن يُمَسَّ تبرعُها (المادة ٦).
      *
-     * @param  int  $statusId  ٤ مدفوعة، ٣ منتهية.
+     * @param  int  $statusId  ٤ مدفوعة، ٣ منتهية. وما عداهما لم يستقرَّ بعد.
      */
     public function settle(string $billNo, int $statusId, ?int $tranId = null): ?PaymentBill
     {
-        $bill = DB::transaction(function () use ($billNo, $statusId, $tranId) {
+        /*
+         | الإشعارُ لا يأتي إلّا بالأربعةِ أو الثلاثة، لكنَّ التسويةَ تسألُ عن
+         | الفاتورةِ سؤالاً عامّاً وقد تعودُ بـ«قيدَ الانتظار» أو بـ«مُعادٌ
+         | بعضُها». فما ليسَ نهايةً لا يُنهي شيئاً: الصمتُ هنا أصحُّ من أن
+         | تُحسَبَ فاتورةٌ حيّةٌ منتهية.
+         */
+        $terminal = [4 => PaymentBill::PAID, 3 => PaymentBill::EXPIRED];
+
+        if (! array_key_exists($statusId, $terminal)) {
+            return PaymentBill::where('bill_no', $billNo)->first();
+        }
+
+        $bill = DB::transaction(function () use ($billNo, $statusId, $tranId, $terminal) {
             $bill = PaymentBill::where('bill_no', $billNo)->lockForUpdate()->first();
 
             if ($bill === null || $bill->settled()) {
@@ -135,7 +147,7 @@ class ShamCashPayment
             }
 
             $bill->forceFill([
-                'status' => $statusId === 4 ? PaymentBill::PAID : PaymentBill::EXPIRED,
+                'status' => $terminal[$statusId],
                 'tran_id' => $statusId === 4 ? $tranId : null,
                 'settled_at' => now(),
             ])->save();
