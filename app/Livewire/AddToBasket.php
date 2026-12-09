@@ -29,6 +29,14 @@ class AddToBasket extends Component
     // Named `notice`, not `message`: Blade's @error directive binds $message.
     public ?string $notice = null;
 
+    /*
+     | T-382 — a notice that names a way on, where there is one. Null on every
+     | other notice, so nothing is drawn that was not meant.
+     */
+    public ?string $noticeHref = null;
+
+    public ?string $noticeAction = null;
+
     /**
      * T-147 — «المفروض عند اضافة اي مبلغ للسله يضل بنفس المكان مع اعطاءه
      * خيار مواصلة التبرع او اتمام عملية التبرع», 29 October.
@@ -107,7 +115,24 @@ class AddToBasket extends Component
         $donor = auth()->user()->donor;
 
         if (! $donor) {
+            /*
+             | T-382 — «عند ادخال التبرع يجب اعطائه تنبيه ان يقوم بالتسجيل من
+             | أجل اكمال عملية التبرع», 8 December, filmed.
+             |
+             | What it said was «هذا الحساب ليس حساب متبرع»: true, and a dead
+             | end. It names a state and no way out of it, and the person
+             | reading it has already typed an amount and pressed the button.
+             |
+             | It cannot simply say «سجّل», either: `/register` is behind the
+             | `guest` middleware, so an account that is signed in — which is
+             | every account that reaches this line — is turned away from it.
+             | The honest way on is the donation page, which takes anybody and
+             | which carries this file with it since T-370, so the money is
+             | still tracked against it.
+             */
             $this->notice = __('sanabel.public.donor_account_required');
+            $this->noticeHref = route('donate.general', ['case' => $this->fileNumber]);
+            $this->noticeAction = __('sanabel.public.donate_for_this_file');
 
             return;
         }

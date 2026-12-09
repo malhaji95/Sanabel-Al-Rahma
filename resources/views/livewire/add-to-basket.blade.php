@@ -108,5 +108,14 @@
         </div>
     @elseif ($notice)
         <p class="mt-2 text-xs font-medium" style="color: var(--accent);">{{ $notice }}</p>
+
+        {{-- T-382 — and the way on, where the refusal has one. A person who
+             has typed an amount and pressed the button is owed a door, not
+             only the name of the wall. --}}
+        @if ($noticeHref)
+            <a href="{{ $noticeHref }}" class="btn-primary mt-2 block text-center text-sm no-underline">
+                {{ $noticeAction }}
+            </a>
+        @endif
     @endif
 </div>
