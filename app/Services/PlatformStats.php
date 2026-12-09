@@ -70,7 +70,19 @@ class PlatformStats
          | Rule 9 — integers in the smallest unit, formatted where they are
          | shown and never divided here.
          */
-        $verified = Donation::where('status', 'verified');
+        /*
+         | T-389 — ناقصاً ما رُدّ.
+         |
+         | «reverse» لا تُعدّلُ تبرعاً مُحقَّقاً — المادة ٥ تمنعُ ذلك — بل تُحوّلُ
+         | حالَه إلى «reversed» وتكتبُ صفّاً مقابلاً مُحقَّقاً يحملُ المبلغَ نفسَه
+         | موجباً. فالأصلُ يخرجُ من هذا العدِّ لأنّ حالَه تغيّرت، والمقابلُ كانَ
+         | يدخلُه فيبقى الرقمُ على حالِه وكأنّ المالَ ما رُدّ.
+         |
+         | تغطيةُ العائلةِ والحملةِ كانتا تُنقِصانِ الردَّ بحسابِ الدائنِ والمدين
+         | (CoverageService::confirmedSupport)، فالخللُ كانَ في رقمينِ اثنينِ
+         | على الصفحةِ الرئيسيةِ وحدَهما: «تم التبرع» و«عدّاد التبرعات».
+         */
+        $verified = Donation::where('status', 'verified')->whereNull('reversal_of_id');
 
         return [
             'families' => $families,

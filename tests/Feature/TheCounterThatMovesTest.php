@@ -88,3 +88,28 @@ it('leaves a figure out when the association switches it off', function () {
 it('draws the strip on the front page itself', function () {
     $this->get('/')->assertOk()->assertSeeLivewire(PlatformCounters::class);
 });
+
+it('takes a reversed transfer back off the front page, and its mirror with it', function () {
+    /*
+     | T-389 — «هل التبرع الاختباري يزيد من عدد التبرعات؟» 9 ديسمبر.
+     |
+     | «reverse» لا تُعدّلُ تبرعاً مُحقَّقاً (المادة ٥): تُحوّلُ حالَه وتكتبُ
+     | صفّاً مقابلاً مُحقَّقاً بالمبلغِ نفسِه موجباً. فكانَ الأصلُ يخرجُ من
+     | العدِّ والمقابلُ يدخلُه, والرقمُ لا يتحرّك — مالٌ رُدَّ وعدّادٌ يقولُ
+     | إنّه ما يزالُ عندَنا.
+     */
+    $original = transferOf(50_000, 'verified');
+
+    app(App\Services\DonationService::class)->reverse(
+        $original,
+        userWithRole('treasurer')->id,
+        'تبرع اختباري',
+    );
+
+    Cache::forget('platform.stats');
+
+    $stats = app(PlatformStats::class)->all();
+
+    expect($stats['donated'])->toBe(0)
+        ->and($stats['donations'])->toBe(0);
+});
