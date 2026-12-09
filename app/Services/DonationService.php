@@ -84,7 +84,7 @@ class DonationService
      * across the basket's families, updates the campaign, refreshes the badge
      * and notifies both sides.
      */
-    public function verify(Donation $donation, int $verifierId): Donation
+    public function verify(Donation $donation, ?int $verifierId): Donation
     {
         // Money paths always act on database truth, never on whatever a caller
         // left dirty on the in-memory model.

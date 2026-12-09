@@ -18,7 +18,7 @@ class ManualDriver implements PaymentGateway
         return $this->donations->record($payload);
     }
 
-    public function verify(Donation $donation, int $verifierId): Donation
+    public function verify(Donation $donation, ?int $verifierId): Donation
     {
         return $this->donations->verify($donation, $verifierId);
     }

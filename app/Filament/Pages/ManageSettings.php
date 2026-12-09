@@ -4,6 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\User;
+use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\AnonymiseService;
 use App\Services\Features;
 use Filament\Forms;
@@ -214,6 +216,18 @@ class ManageSettings extends Page implements HasForms
                     ->columnSpanFull(),
 
                 /*
+                 | T-384 — من يرى زرَّ الدفعِ عبرَ شام كاش ما دامَ تحتَ التجربة.
+                 | قائمةٌ فارغةٌ تعني «للجميع»، فهي الحالُ يومَ يُفتَحُ الدفع.
+                 */
+                Forms\Components\Select::make(ShamCashPayment::TESTERS)
+                    ->label(__('sanabel.settings.keys.shamcash_testers'))
+                    ->helperText(__('sanabel.settings.help.shamcash_testers'))
+                    ->multiple()
+                    ->searchable()
+                    ->options(fn () => User::orderBy('name')->pluck('name', 'id'))
+                    ->columnSpanFull(),
+
+                /*
                  | T-239 — the association's own reasons for reopening a file.
                  | Typed here rather than by us, because a list of reasons is
                  | the association's vocabulary and the record is only
@@ -276,6 +290,10 @@ class ManageSettings extends Page implements HasForms
             (array) ($state['security_alert_roles'] ?? [])
         )));
 
+        Setting::put(ShamCashPayment::TESTERS, array_values(array_filter(array_map(
+            'intval', (array) ($state[ShamCashPayment::TESTERS] ?? [])
+        ))));
+
         Setting::put('reopen_reasons', array_values(array_filter(array_map(
             fn ($reason) => trim((string) $reason),
             (array) ($state['reopen_reasons'] ?? [])
@@ -300,6 +318,7 @@ class ManageSettings extends Page implements HasForms
         unset(
             $state['platform_wallet_number'], $state['platform_wallet_holder'],
             $state['security_alert_roles'], $state['reopen_reasons'],
+            $state[ShamCashPayment::TESTERS],
         );
 
         /*

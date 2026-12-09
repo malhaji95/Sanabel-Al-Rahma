@@ -1,0 +1,52 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/*
+ | T-384 — الفاتورةُ التي فتحَتْها شام كاش لتبرعٍ بعينِه.
+ |
+ | صفٌّ لكلِّ محاولةِ دفع, لا لكلِّ تبرع. المتبرعُ قد يفتحَ صفحةَ الدفعِ ويتركَها
+ | حتى تنتهيَ, ثمَّ يعود: تلك محاولتانِ وفاتورتان, والتبرعُ واحد.
+ |
+ | و«bill_no» فريدٌ على مستوى قاعدةِ البيانات. هذا ما يجعلُ إشعارَ شام كاش غيرَ
+ | قابلٍ للتكرار: وثيقتُهم تقولُ إنّهم قد يُعيدونَ إرسالَ الإشعارِ نفسِه, وأنّ
+ | علينا ألّا نُقيّدَ المالَ مرّتين. والحارسُ قيدٌ في المحرّك, لا شرطٌ في شيفرة.
+ |
+ | و«tran_id» فريدٌ كذلك حيثُ وُجِد: رقمُ الحركةِ عندَهم لا يصلحُ لفاتورتين.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('payment_bills', function (Blueprint $table) {
+            $table->id();
+
+            $table->string('bill_no')->unique();
+
+            $table->foreignId('donation_id')->constrained('donations')->cascadeOnUpdate();
+
+            // المادة ٩: عددٌ صحيحٌ بالوحدةِ الصغرى, ومعه عملتُه.
+            $table->unsignedBigInteger('amount');
+            $table->string('currency', 3)->default('SYP');
+
+            // pending|paid|expired|failed
+            $table->string('status')->default('pending');
+
+            $table->unsignedBigInteger('tran_id')->nullable()->unique();
+
+            $table->text('payment_url')->nullable();
+            $table->timestamp('settled_at')->nullable();
+
+            $table->timestamps();
+
+            $table->index(['status', 'created_at']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('payment_bills');
+    }
+};
