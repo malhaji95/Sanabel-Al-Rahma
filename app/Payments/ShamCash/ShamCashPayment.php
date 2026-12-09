@@ -155,7 +155,31 @@ class ShamCashPayment
             return $bill->refresh();
         });
 
-        if ($bill === null || $bill->status !== PaymentBill::PAID) {
+        if ($bill === null) {
+            return null;
+        }
+
+        if ($bill->status === PaymentBill::EXPIRED) {
+            /*
+             | T-390 — ولا تُترَكُ مطالبةٌ معلّقةً خلفَ فاتورةٍ ماتت.
+             |
+             | «معلّق» في هذا النظامِ معناه «متبرعٌ يقولُ إنّه حوّلَ مالاً,
+             | فتحقّقوا». ومتبرعٌ فتحَ صفحةَ الدفعِ ثمَّ أغلقَها لم يقلْ ذلك
+             | ولم يتحرّكْ منه قرش. فترْكُها معلّقةً عملٌ وهميٌّ على أمينِ
+             | الصندوق, يتراكمُ مع كلِّ متبرعٍ تردّد.
+             |
+             | والرافضُ لا إنسان, كما أنّ المُحقِّقَ لا إنسان.
+             */
+            $donation = $bill->donation;
+
+            if ($donation !== null && $donation->status === 'pending') {
+                $this->gateway->reject($donation, null, __('sanabel.donation.shamcash_expired'));
+            }
+
+            return $bill;
+        }
+
+        if ($bill->status !== PaymentBill::PAID) {
             return $bill;
         }
 

@@ -26,7 +26,7 @@ interface PaymentGateway
      */
     public function verify(Donation $donation, ?int $verifierId): Donation;
 
-    public function reject(Donation $donation, int $verifierId, string $reason): Donation;
+    public function reject(Donation $donation, ?int $verifierId, string $reason): Donation;
 
     public function key(): string;
 }

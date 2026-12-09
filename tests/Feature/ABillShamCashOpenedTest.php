@@ -155,7 +155,12 @@ it('credits the same news once, however many times it arrives', function () {
         ->and(Donation::where('transaction_ref', $bill->bill_no)->count())->toBe(1);
 });
 
-it('expires a bill nobody paid, and leaves the donation where it was', function () {
+it('expires a bill nobody paid, and refuses the claim behind it', function () {
+    /*
+     | T-390 — «معلّق» معناه «متبرعٌ يقولُ إنّه حوّل, فتحقّقوا». ومن فتحَ
+     | صفحةَ الدفعِ ثمَّ أغلقَها لم يقلْ ذلك, فترْكُها معلّقةً عملٌ وهميٌّ
+     | على أمينِ الصندوق يتراكمُ مع كلِّ متردّد.
+     */
     Http::fake(['*' => Http::response(['result' => 2500, 'data' => []])]);
     $bill = startABill();
 
@@ -165,7 +170,21 @@ it('expires a bill nobody paid, and leaves the donation where it was', function 
 
     expect($bill->status)->toBe(PaymentBill::EXPIRED)
         ->and($bill->tran_id)->toBeNull()
-        ->and($bill->donation->refresh()->status)->toBe('pending');
+        ->and($bill->donation->refresh()->status)->toBe('rejected')
+        ->and($bill->donation->reject_reason)->toBe(__('sanabel.donation.shamcash_expired'))
+        ->and($bill->donation->verified_by)->toBeNull();
+});
+
+it('refuses the claim once, however many times the news of the expiry arrives', function () {
+    Http::fake(['*' => Http::response(['result' => 2500, 'data' => []])]);
+    $bill = startABill();
+
+    app(ShamCashPayment::class)->settle($bill->bill_no, 3, null);
+    $first = $bill->donation->refresh()->verified_at;
+
+    app(ShamCashPayment::class)->settle($bill->bill_no, 3, null);
+
+    expect($bill->donation->refresh()->verified_at->eq($first))->toBeTrue();
 });
 
 it('says nothing at all about a bill number it never opened', function () {

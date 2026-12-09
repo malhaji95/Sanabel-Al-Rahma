@@ -75,13 +75,13 @@ it('verifies the donation on a sealed notice saying the bill was paid', function
         ->and($bill->donation->refresh()->status)->toBe('verified');
 });
 
-it('closes a bill nobody paid, without touching the donation', function () {
+it('closes a bill nobody paid, and the claim behind it with it', function () {
     $bill = billWaiting();
 
     knock(['billNo' => $bill->bill_no, 'tranId' => null, 'statusId' => 3])->assertOk();
 
     expect($bill->refresh()->status)->toBe(PaymentBill::EXPIRED)
-        ->and($bill->donation->refresh()->status)->toBe('pending');
+        ->and($bill->donation->refresh()->status)->toBe('rejected');
 });
 
 it('refuses a notice sealed with somebody else key, and moves no money', function () {
@@ -160,7 +160,8 @@ it('closes a bill shamcash never received, because no money can have moved under
 
     $this->artisan('sanabel:shamcash-reconcile')->assertSuccessful();
 
-    expect($bill->refresh()->status)->toBe(PaymentBill::EXPIRED);
+    expect($bill->refresh()->status)->toBe(PaymentBill::EXPIRED)
+        ->and($bill->donation->refresh()->status)->toBe('rejected');
 });
 
 it('leaves a bill waiting where it is still pending at their end', function () {
