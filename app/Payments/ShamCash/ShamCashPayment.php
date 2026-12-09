@@ -117,6 +117,47 @@ class ShamCashPayment
     }
 
     /**
+     * T-391 — يفتحُ فاتورةً تُثبِتُ الطريقَ ولا مالَ عليها.
+     *
+     * لا تبرعَ خلفَها ولا متبرع: الغايةُ أن نرى الدفعَ يقعُ والإشعارَ يعود،
+     * وذلك لا يحتاجُ صفّاً في سجلِّ المال. فأثرُها صفٌّ في جدولٍ تقنيٍّ لا
+     * يدخلُ عدّاداً ولا طابورَ تحقُّقٍ ولا سجلَّ متبرع.
+     *
+     * والمالُ الذي يدفعُه المُجرِّبُ يصلُ إلى محفظةِ الجمعيةِ عندَ شام كاش
+     * كأيِّ دفعةٍ أخرى — فليكنْ صغيراً.
+     */
+    public function probe(int $minorAmount, string $callbackUrl, string $redirectUrl, string $note = ''): PaymentBill
+    {
+        $billNo = 'SWA-PROBE-'.strtoupper(Str::random(8));
+
+        $bill = PaymentBill::create([
+            'bill_no' => $billNo,
+            'donation_id' => null,
+            'amount' => $minorAmount,
+            'currency' => config('sanabel.currency'),
+            'status' => PaymentBill::PENDING,
+        ]);
+
+        $answer = ShamCashClient::fromConfig()->createBill(
+            billNo: $billNo,
+            minorAmount: $minorAmount,
+            callbackUrl: $callbackUrl,
+            redirectUrl: $redirectUrl,
+            note: $note,
+        );
+
+        if (! $answer['succeeded']) {
+            $bill->forceFill(['status' => PaymentBill::FAILED, 'settled_at' => now()])->save();
+
+            return $bill->refresh();
+        }
+
+        $bill->forceFill(['payment_url' => $answer['data']['paymentUrl'] ?? null])->save();
+
+        return $bill->refresh();
+    }
+
+    /**
      * يُنهي أمرَ فاتورة، مرّةً واحدةً مهما تكرّرَ الخبر.
      *
      * شام كاش قد تُعيدُ إرسالَ الإشعارِ نفسِه، ووثيقتُهم تطلبُ ألّا نُقيّدَ

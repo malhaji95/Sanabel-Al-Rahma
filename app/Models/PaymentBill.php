@@ -41,6 +41,18 @@ class PaymentBill extends Model
         return $this->belongsTo(Donation::class);
     }
 
+    /**
+     * T-391 — فاتورةٌ بلا تبرعٍ خلفَها.
+     *
+     * فراغُ «donation_id» معناه واحدٌ لا ثاني له: فاتورةُ تحقُّقٍ من الطريق,
+     * فُتِحتْ لتُثبِتَ أنّ الدفعَ والإشعارَ يعملان. لا مالَ لها في النظامِ
+     * ولا متبرعَ, فلا تُحرّكُ رقماً ولا تظهرُ لأحد.
+     */
+    public function isProbe(): bool
+    {
+        return $this->donation_id === null;
+    }
+
     /** هل انتهى أمرُها؟ فاتورةٌ استقرّتْ لا يُعادُ النظرُ فيها. */
     public function settled(): bool
     {
