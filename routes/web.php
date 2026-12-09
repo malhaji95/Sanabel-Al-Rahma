@@ -84,6 +84,14 @@ Route::get('/cases/{fileNumber}', [PublicController::class, 'case'])->name('oppo
  */
 Route::post('/shamcash/callback', ShamCashCallbackController::class)->name('shamcash.callback');
 
+/*
+ | T-386 — وحيثُ يعودُ المتبرعُ من صفحةِ شام كاش. داخلَ «pay» فتُغلقُها البوابة:
+ | هي صفحةُ طمأنةٍ لا صفحةُ خبر، والخبرُ يصلُ من البابِ الآخرِ وحدَه.
+ */
+Route::view('/pay/shamcash/return', 'public.shamcash-returned')
+    ->name('pay.shamcash.return')
+    ->middleware('feature:shamcash');
+
 Route::get('/donate', GeneralDonation::class)->name('donate.general')->middleware('feature:general_donation');
 
 /*

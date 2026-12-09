@@ -8,6 +8,7 @@ use App\Models\Beneficiary;
 use App\Models\Campaign;
 use App\Models\Donor;
 use App\Payments\PaymentGateway;
+use App\Payments\ShamCash\ShamCashPayment;
 /*
  | T-135 — this used to import App\Payments\DuplicateTransactionRef, a class
  | that does not exist. PHP does not complain about catching a class it has
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
+use Throwable;
 
 /**
  * T-103 — giving without picking a family.
@@ -100,6 +102,82 @@ class GeneralDonation extends Component
 
     /** Shown once, under the confirmation, in the association's own words. */
     public bool $thanks = false;
+
+    /**
+     * T-386 — الدفعُ الآنَ بدلَ الحوالةِ ورقمِها.
+     *
+     * الفاتورةُ تُفتَحُ في هذه اللحظةِ بالذات لا قبلَها: عمرُها عشرُ دقائقَ من
+     * لحظةِ فتحِها، فمتبرعٌ فتحَ الصفحةَ وتردّدَ ثلثَ ساعةٍ ثمَّ ضغطَ لا يجدُ
+     * فاتورةً ماتتْ وهو ينظرُ إليها.
+     *
+     * ولا رقمَ حوالةٍ يُطلَبُ هنا ولا صورةَ إيصال: المصرفُ نفسُه هو من سيقولُ
+     * إنّ المالَ وصل، وطلبُ دليلٍ من المتبرعِ على ما سيُثبتُه المصرفُ عبثٌ
+     * يُسقِطُ متبرعين.
+     */
+    public function payWithShamCash()
+    {
+        $this->error = $this->notice = null;
+        $this->thanks = false;
+
+        if (! ShamCashPayment::openTo(auth()->user())) {
+            $this->error = __('sanabel.donation.shamcash_closed');
+
+            return null;
+        }
+
+        $signedIn = auth()->user()?->donor;
+
+        $this->validate(array_filter([
+            'amount' => ['required', 'integer', 'min:1'],
+            'name' => $signedIn ? null : ['required', 'string', 'min:3', 'max:191'],
+            'phone' => $signedIn ? null : ['nullable', 'string', IdentityFormat::phoneRule()],
+        ]), attributes: [
+            'amount' => __('sanabel.donation.amount'),
+            'name' => __('sanabel.donation.donor'),
+            'phone' => __('sanabel.donor.phone'),
+        ]);
+
+        // نفسُ الحدِّ ونفسُ المفتاح: البابُ واحدٌ وإن تعدّدَ الزرّ.
+        if (RateLimiter::tooManyAttempts($key = 'donate:'.request()->ip(), 10)) {
+            $this->error = __('sanabel.donation.too_many');
+
+            return null;
+        }
+
+        RateLimiter::hit($key, 3600);
+
+        $donor = $signedIn ?: $this->guestDonor();
+
+        try {
+            $bill = app(ShamCashPayment::class)->start(
+                [
+                    'donor_id' => $donor->id,
+                    'amount' => $this->amount,
+                    'route' => 'platform',
+                    'campaign_id' => $this->carriedCampaign($this->campaignId)?->getKey(),
+                    'beneficiary_id' => $this->carriedCase($this->beneficiaryId)?->getKey(),
+                ],
+                route('shamcash.callback'),
+                route('pay.shamcash.return'),
+                __('sanabel.donation.shamcash_note'),
+            );
+        } catch (Throwable $e) {
+            report($e);
+            $this->error = __('sanabel.donation.shamcash_unavailable');
+
+            return null;
+        }
+
+        if (blank($bill->payment_url)) {
+            // فاتورةٌ بلا رابطٍ: إمّا رُفِضتْ وإمّا ماتَ الردُّ في الطريق.
+            // التسويةُ تتولّى أمرَها، والمتبرعُ لا يُترَكُ أمامَ صفحةٍ صامتة.
+            $this->error = __('sanabel.donation.shamcash_unavailable');
+
+            return null;
+        }
+
+        return redirect()->away($bill->payment_url);
+    }
 
     public function record(): void
     {
@@ -298,6 +376,8 @@ class GeneralDonation extends Component
                 : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
             'signedIn' => (bool) auth()->user()?->donor,
+            // T-386 — زرُّ الدفعِ الفوريّ, لمن فُتِحَ له وحدَه.
+            'shamCashOpen' => ShamCashPayment::openTo(auth()->user()),
         ])->layout('layouts.app');
     }
 }

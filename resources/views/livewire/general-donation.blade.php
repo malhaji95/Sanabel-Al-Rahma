@@ -157,6 +157,20 @@
                     <span wire:loading.remove wire:target="record">{{ __('sanabel.public.record_transfer') }}</span>
                     <span wire:loading wire:target="record">…</span>
                 </button>
+
+                {{-- T-386 — الدفع الآن عبر شام كاش. لا يظهر إلا لمن فُتح له:
+                     البوابة مغلقة افتراضيًا وفوقها قائمة الحسابات. --}}
+                @if ($shamCashOpen)
+                    <button type="button" wire:click="payWithShamCash"
+                            class="btn-secondary w-full justify-center">
+                        <span wire:loading.remove wire:target="payWithShamCash">{{ __('sanabel.donation.shamcash_pay') }}</span>
+                        <span wire:loading wire:target="payWithShamCash">…</span>
+                    </button>
+
+                    <p class="text-xs" style="color: var(--text-muted);">
+                        {{ __('sanabel.donation.shamcash_hint') }}
+                    </p>
+                @endif
             </form>
         </div>
 
