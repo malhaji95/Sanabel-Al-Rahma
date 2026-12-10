@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Blade;
+
 use App\Livewire\GeneralDonation;
 use App\Models\Donor;
 use App\Models\GiftCard;
@@ -168,4 +170,16 @@ it('offers the country list beside every number the donor types', function () {
 
 it('says on the bar that the one door is both', function () {
     $this->get('/')->assertOk()->assertSee(__('sanabel.public.login_or_register'));
+});
+
+it('shows an example without a country code, since the field writes one itself', function () {
+    /*
+     | T-393 — الحقلُ يكتبُ «‎+963» داخلَ نفسِه عندَ أوّلِ لمسة (T-368), فمثالٌ
+     | يحملُ مفتاحاً ثانياً فوقَ مفتاحٍ مكتوبٍ أصلاً يُقرأُ كأنّه جزءٌ من الرقمِ
+     | المطلوب.
+     */
+    $drawn = Blade::render('<x-phone-field name="phone" />');
+
+    expect($drawn)->toContain('placeholder="931 234 567"')
+        ->and($drawn)->not->toContain('placeholder="+');
 });

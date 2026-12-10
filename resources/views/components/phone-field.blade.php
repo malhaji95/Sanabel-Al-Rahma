@@ -163,7 +163,7 @@
             autocomplete="tel"
             value="{{ old($name, $value) }}"
             @input="sync()"
-            placeholder="{{ $default }} 931 234 567"
+            placeholder="{{ __('sanabel.donor.phone_placeholder') }}"
             @required($required)
             {{ $attributes->merge(['class' => 'field w-full']) }}
         >
