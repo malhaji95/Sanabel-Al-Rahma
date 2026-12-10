@@ -87,12 +87,19 @@ Route::post('/shamcash/callback', ShamCashCallbackController::class)
     ->middleware('throttle:shamcash');
 
 /*
- | T-386 — وحيثُ يعودُ المتبرعُ من صفحةِ شام كاش. داخلَ «pay» فتُغلقُها البوابة:
- | هي صفحةُ طمأنةٍ لا صفحةُ خبر، والخبرُ يصلُ من البابِ الآخرِ وحدَه.
+ | T-386 — وحيثُ يعودُ المتبرعُ من صفحةِ شام كاش.
+ |
+ | T-392 — ولا تُغلقُها البوابة، وإن كانتْ تحتَ «pay».
+ |
+ | ظهرَ هذا في أوّلِ تجربةٍ حيّة: البوابةُ مغلقةٌ والمجرِّبُ دفعَ, فعادَ ليقرأَ
+ | «هذا الباب مغلق حالياً» وهو لا يدري أوصلَ مالُه أم لا. وهو نفسُ المبدأِ
+ | الذي وُضِعَ لأجلِه بابُ الإشعارِ خارجَ المقطع: إغلاقُ بابٍ أمامَ متبرعٍ
+ | جديدٍ شيء, واستقبالُ من هو في منتصفِ الطريقِ برسالةِ إغلاقٍ شيءٌ آخر.
+ |
+ | وهي صفحةُ طمأنةٍ لا تدّعي شيئاً عن الدفع, فلا ضررَ في بقائِها مفتوحة.
  */
 Route::view('/pay/shamcash/return', 'public.shamcash-returned')
-    ->name('pay.shamcash.return')
-    ->middleware('feature:shamcash');
+    ->name('pay.shamcash.return');
 
 Route::get('/donate', GeneralDonation::class)->name('donate.general')->middleware('feature:general_donation');
 

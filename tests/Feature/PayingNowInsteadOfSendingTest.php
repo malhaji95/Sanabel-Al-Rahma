@@ -178,9 +178,18 @@ it('shows the returning donor a page that claims nothing about the payment', fun
         ->assertSee(__('sanabel.shamcash.returned_body'));
 });
 
-it('closes that page with the gate, since it is only a page of reassurance', function () {
+it('keeps that page open though the gate is shut, for whoever is mid-payment', function () {
+    /*
+     | T-392 — ظهرَ في أوّلِ تجربةٍ حيّة. البوابةُ مغلقةٌ والمجرِّبُ دفعَ, فعادَ
+     | ليقرأَ «هذا الباب مغلق» وهو لا يدري أوصلَ مالُه أم لا.
+     |
+     | وهو نفسُ المبدأِ الذي وُضِعَ لأجلِه بابُ الإشعارِ خارجَ المقطع: الإغلاقُ
+     | يمنعُ فاتورةً جديدة, ولا يقطعُ طريقَ من خرجَ قبلَه.
+     */
     Setting::put(Features::key('shamcash'), false);
     Setting::forgetLoaded();
 
-    $this->get(route('pay.shamcash.return'))->assertStatus(503);
+    $this->get(route('pay.shamcash.return'))
+        ->assertOk()
+        ->assertSee(__('sanabel.shamcash.returned_title'));
 });
