@@ -126,10 +126,31 @@ it('shows one donor nothing of another donor’s list', function () {
         ->assertDontSee($case->file_number);
 })->group('AUTH-02');
 
-it('offers no button at all to somebody with no donor account', function () {
+it('keeps a family for a staff account too, under its own name', function () {
+    /*
+     | T-399 — كانَ هذا الزرُّ لا يُرسَمُ لحسابٍ بلا صفِّ متبرع, فموظّفٌ يقرأُ
+     | ملفّاً لا يستطيعُ أن يحفظَه ليعودَ إليه. وصفُّ المتبرعِ صارَ يُفتَحُ
+     | عندَ أوّلِ فعلٍ من هذا النوع (T-396), فالحفظُ فعلُ صاحبِ الحسابِ لا
+     | فعلُ متبرعٍ قديم.
+     */
+    $case = publishedCase($this->region);
+    $staff = userWithRole('case_officer', ['region_id' => $this->region->id]);
+
+    $this->actingAs($staff);
+
+    Livewire\Livewire::test(FavouriteToggle::class, ['fileNumber' => $case->file_number])
+        ->assertSee(__('sanabel.favourites.add'))
+        ->call('toggle');
+
+    expect($staff->fresh()->donor)->not->toBeNull()
+        ->and(DB::table('donor_favourites')->count())->toBe(1);
+});
+
+it('offers no button at all to a household, which may not keep families', function () {
+    // T-220 — حسابُ الأسرةِ لا يصيرُ متبرعاً, فلا سلّةَ له ولا مفضّلة.
     $case = publishedCase($this->region);
 
-    $this->actingAs(userWithRole('case_officer', ['region_id' => $this->region->id]));
+    $this->actingAs(userWithRole('beneficiary'));
 
     Livewire\Livewire::test(FavouriteToggle::class, ['fileNumber' => $case->file_number])
         ->assertDontSee(__('sanabel.favourites.add'))
