@@ -50,7 +50,7 @@ function billWaiting(array $info = ['result' => 2500, 'data' => []]): PaymentBil
     fakeShamCash($info);
 
     return app(ShamCashPayment::class)->start(
-        ['donor_id' => test()->donor->id, 'amount' => 50000],
+        ['donor_id' => test()->donor->id, 'amount' => 500],
         'https://us.test/shamcash/callback',
         'https://us.test/pay/shamcash/return',
     );

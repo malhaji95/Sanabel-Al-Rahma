@@ -54,11 +54,12 @@ class ShamCashClient
      * عشرُ دقائقَ من هذه اللحظةِ بالذات، فإنشاؤُها مبكّراً يعني أن تموتَ قبلَ
      * أن يصلَ إليها.
      *
-     * @param  int  $minorAmount  المبلغُ بالوحدةِ الصغرى كما نحفظُه (المادة ٩).
+     * @param  int  $amount  المبلغُ كما يحفظُه النظامُ ويقرؤُه المتبرعُ على
+     *                       الشاشة: ليرةٌ سوريةٌ جديدةٌ صحيحة، بلا كسور.
      */
     public function createBill(
         string $billNo,
-        int $minorAmount,
+        int $amount,
         string $callbackUrl,
         string $redirectUrl,
         string $note = '',
@@ -66,28 +67,22 @@ class ShamCashClient
     ): array {
         return $this->call('createBill', [
             'billNo' => $billNo,
-            'amount' => self::major($minorAmount),
+            /*
+             | T-395 — الرقمُ كما هو، بلا قسمةٍ ولا ضرب.
+             |
+             | حقلُهم DECIMAL(18,2)، وكانَ يُقسَمُ على مئةٍ ظنّاً أنّ عمودَنا
+             | يحفظُ القروش. وهو لا يحفظُها: ٥٠٠ في العمودِ هي ٥٠٠ ليرةٍ على
+             | شاشةِ المتبرعِ وفي زرِّ الإهداء، وليسَ خمسَ ليرات. فكانتِ
+             | الفاتورةُ تطلبُ واحداً من مئةٍ ممّا نوى المتبرعُ أن يدفع.
+             |
+             | والليرةُ الجديدةُ بلا جزءٍ متداوَل، فلا وحدةَ أصغرَ تُقسَمُ إليها.
+             */
+            'amount' => $amount,
             'currencyId' => $currencyId,
             'callbackUrl' => $callbackUrl,
             'redirectUrl' => $redirectUrl,
             'note' => $note,
         ]);
-    }
-
-    /**
-     * شام كاش تأخذُ المبلغَ عدداً عشرياً بالوحدةِ الكبرى، ونحنُ نحفظُه صحيحاً
-     * بالصغرى (المادة ٩). التحويلُ هنا وحدَه، ولا يتكرّرُ في أيِّ مكانٍ آخر.
-     *
-     * ولا يُقسَمُ قسمةً عائمة. ‎1234567 / 100‎ عددٌ عائمٌ قد يُكتَبُ في JSON
-     * بذيلٍ لا نريدُه، والمادةُ ٩ كُتبتْ لهذا بالضبط. فنأخذُ الصحيحَ والباقيَ
-     * عددينِ صحيحينِ ونبني منهما الرقمَ نصّاً قبلَ أن يصيرَ عدداً.
-     */
-    public static function major(int $minorAmount): float
-    {
-        $sign = $minorAmount < 0 ? '-' : '';
-        $minorAmount = abs($minorAmount);
-
-        return (float) sprintf('%s%d.%02d', $sign, intdiv($minorAmount, 100), $minorAmount % 100);
     }
 
     /**

@@ -43,7 +43,7 @@ function openShamCashDoor(): void
 function startABill(array $extra = []): PaymentBill
 {
     return app(ShamCashPayment::class)->start(
-        ['donor_id' => test()->donor->id, 'amount' => 50000] + $extra,
+        ['donor_id' => test()->donor->id, 'amount' => 500] + $extra,
         'https://us.test/shamcash/callback',
         'https://us.test/pay/shamcash/return',
     );
@@ -82,7 +82,7 @@ it('records the donation pending, under the bill number as its reference', funct
 
     expect($bill->status)->toBe(PaymentBill::PENDING)
         ->and($bill->payment_url)->toBe('https://pay.test/abc')
-        ->and($bill->amount)->toBe(50000);
+        ->and($bill->amount)->toBe(500);
 
     $donation = $bill->donation;
 

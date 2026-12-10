@@ -26,30 +26,30 @@ use Throwable;
 class ShamCashProbe extends Command
 {
     protected $signature = 'sanabel:shamcash-probe
-        {--amount=50000 : المبلغُ بالوحدةِ الصغرى}
+        {--amount=500 : المبلغُ بالليرةِ السوريةِ الجديدة}
         {--wait=11 : دقائقُ الانتظارِ قبلَ السؤالِ المباشر, وصفرٌ لعدمِ الانتظار}';
 
     protected $description = 'Walks the whole ShamCash road on a bill with no donation behind it.';
 
     public function handle(ShamCashPayment $payments): int
     {
-        $minor = (int) $this->option('amount');
+        $amount = (int) $this->option('amount');
 
-        if ($minor <= 0) {
-            $this->error('amount must be a positive number of minor units');
+        if ($amount <= 0) {
+            $this->error('amount must be a positive number of lira');
 
             return self::FAILURE;
         }
 
         $base = rtrim((string) config('app.url'), '/');
 
-        $this->line('المبلغ المُرسَل: '.number_format($minor / 100, 2, '.', '').'  (من '.$minor.' بالوحدة الصغرى)');
+        $this->line('المبلغ المُرسَل: '.number_format($amount).' '.\App\Services\Money::short());
         $this->line('عنوان الإشعار: '.$base.'/shamcash/callback');
         $this->newLine();
 
         try {
             $bill = $payments->probe(
-                $minor,
+                $amount,
                 $base.'/shamcash/callback',
                 $base.'/pay/shamcash/return',
                 'اختبار الربط',

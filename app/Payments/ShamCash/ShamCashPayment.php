@@ -82,7 +82,7 @@ class ShamCashPayment
         try {
             $answer = ShamCashClient::fromConfig()->createBill(
                 billNo: $billNo,
-                minorAmount: $bill->amount,
+                amount: $bill->amount,
                 callbackUrl: $callbackUrl,
                 redirectUrl: $redirectUrl,
                 note: $note,
@@ -126,21 +126,21 @@ class ShamCashPayment
      * والمالُ الذي يدفعُه المُجرِّبُ يصلُ إلى محفظةِ الجمعيةِ عندَ شام كاش
      * كأيِّ دفعةٍ أخرى — فليكنْ صغيراً.
      */
-    public function probe(int $minorAmount, string $callbackUrl, string $redirectUrl, string $note = ''): PaymentBill
+    public function probe(int $amount, string $callbackUrl, string $redirectUrl, string $note = ''): PaymentBill
     {
         $billNo = 'SWA-PROBE-'.strtoupper(Str::random(8));
 
         $bill = PaymentBill::create([
             'bill_no' => $billNo,
             'donation_id' => null,
-            'amount' => $minorAmount,
+            'amount' => $amount,
             'currency' => config('sanabel.currency'),
             'status' => PaymentBill::PENDING,
         ]);
 
         $answer = ShamCashClient::fromConfig()->createBill(
             billNo: $billNo,
-            minorAmount: $minorAmount,
+            amount: $amount,
             callbackUrl: $callbackUrl,
             redirectUrl: $redirectUrl,
             note: $note,

@@ -81,13 +81,13 @@ it('sends the donor to the page shamcash gave, with the money recorded and waiti
 
     Livewire::actingAs($this->user)
         ->test(GeneralDonation::class)
-        ->set('amount', 50000)
+        ->set('amount', 500)
         ->call('payWithShamCash')
         ->assertRedirect('https://pay.test/abc');
 
     $bill = PaymentBill::firstOrFail();
 
-    expect($bill->amount)->toBe(50000)
+    expect($bill->amount)->toBe(500)
         ->and($bill->status)->toBe(PaymentBill::PENDING)
         ->and($bill->donation->donor_id)->toBe($this->donor->id)
         ->and($bill->donation->status)->toBe('pending')
@@ -101,7 +101,7 @@ it('asks for no transfer number, because the bank is the one who will say', func
 
     Livewire::actingAs($this->user)
         ->test(GeneralDonation::class)
-        ->set('amount', 50000)
+        ->set('amount', 500)
         ->set('transactionRef', '')
         ->call('payWithShamCash')
         ->assertHasNoErrors()
@@ -129,7 +129,7 @@ it('refuses the whole thing where the account was never named', function () {
 
     Livewire::actingAs($this->user)
         ->test(GeneralDonation::class)
-        ->set('amount', 50000)
+        ->set('amount', 500)
         ->call('payWithShamCash')
         ->assertSet('error', __('sanabel.donation.shamcash_closed'))
         ->assertNoRedirect();
@@ -144,7 +144,7 @@ it('tells the donor plainly where shamcash would not open the page', function ()
 
     Livewire::actingAs($this->user)
         ->test(GeneralDonation::class)
-        ->set('amount', 50000)
+        ->set('amount', 500)
         ->call('payWithShamCash')
         ->assertSet('error', __('sanabel.donation.shamcash_unavailable'))
         ->assertNoRedirect();
@@ -162,7 +162,7 @@ it('carries the file the visitor opened, so the money is not general money', fun
     Livewire::actingAs($this->user)
         ->test(GeneralDonation::class)
         ->set('beneficiaryId', $case->getKey())
-        ->set('amount', 50000)
+        ->set('amount', 500)
         ->call('payWithShamCash')
         ->assertRedirect('https://pay.test/abc');
 

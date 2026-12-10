@@ -42,7 +42,7 @@ function probeBill(): PaymentBill
     Http::fake(['*createBill' => Http::response(['result' => 2500, 'data' => ['paymentUrl' => 'https://pay.test/probe']])]);
 
     return app(ShamCashPayment::class)->probe(
-        50000,
+        500,
         'https://us.test/shamcash/callback',
         'https://us.test/pay/shamcash/return',
     );
@@ -93,7 +93,7 @@ it('closes the bill where shamcash refused to open it', function () {
     Http::fake(['*createBill' => Http::response(['result' => 1700, 'message' => 'EPay Custom Error'])]);
 
     $bill = app(ShamCashPayment::class)->probe(
-        50000,
+        500,
         'https://us.test/shamcash/callback',
         'https://us.test/pay/shamcash/return',
     );
@@ -109,9 +109,9 @@ it('carries a bill number of its own, so a probe is never read as a donation', f
 it('asks the command for the road and gets a link to walk it', function () {
     Http::fake(['*createBill' => Http::response(['result' => 2500, 'data' => ['paymentUrl' => 'https://pay.test/probe']])]);
 
-    $this->artisan('sanabel:shamcash-probe --amount=50000 --wait=0')
+    $this->artisan('sanabel:shamcash-probe --amount=500 --wait=0')
         ->expectsOutputToContain('https://pay.test/probe')
-        ->expectsOutputToContain('500.00');
+        ->expectsOutputToContain('500');
 
     expect(Donation::count())->toBe(0)
         ->and(PaymentBill::firstOrFail()->isProbe())->toBeTrue();

@@ -133,22 +133,28 @@ it('sends the bill sealed, with the agent key beside it in the clear', function 
     });
 });
 
-it('sends the amount in whole lira, where we hold it in the smallest unit', function () {
+it('sends the amount exactly as the donor read it on the screen', function () {
+    /*
+     | T-395 — ولا قسمةَ ولا ضرب. ٥٠٠ في عمودِنا هي ٥٠٠ ليرةٍ على شاشةِ
+     | المتبرعِ وفي زرِّ الإهداء, فهي ٥٠٠ في الفاتورة. وكانتْ تُقسَمُ على مئةٍ
+     | ظنّاً أنّ العمودَ يحفظُ القروش, فتطلبُ الفاتورةُ واحداً من مئةٍ ممّا
+     | نوى أن يدفع.
+     */
     Http::fake(['*' => Http::response(['result' => 2500, 'data' => []])]);
 
-    shamcashClientAgainstFakes()->createBill('BN-1', 50000, 'https://us.test/cb', 'https://us.test/back');
+    shamcashClientAgainstFakes()->createBill('BN-1', 500, 'https://us.test/cb', 'https://us.test/back');
 
     Http::assertSent(function ($request) {
         $sent = (new Jwe(shamcashTestKey()))->open($request['encData']);
 
         return $sent['billNo'] === 'BN-1'
-            && (float) $sent['amount'] === 500.0
+            && $sent['amount'] === 500
             && $sent['currencyId'] === 2
             && $sent['callbackUrl'] === 'https://us.test/cb';
     });
 });
 
-it('carries the piastres across without a tail the division would have left', function () {
+it('writes a large amount as a plain whole number, with no tail a division would leave', function () {
     Http::fake(['*' => Http::response(['result' => 2500, 'data' => []])]);
 
     shamcashClientAgainstFakes()->createBill('BN-2', 1234567, 'https://us.test/cb', 'https://us.test/back');
@@ -156,16 +162,9 @@ it('carries the piastres across without a tail the division would have left', fu
     Http::assertSent(function ($request) {
         $sent = (new Jwe(shamcashTestKey()))->open($request['encData']);
 
-        // الرقمُ كما كُتِبَ في JSON, لا كما قرأَه PHP بعدَ قسمةٍ عائمة.
-        return json_encode($sent['amount']) === '12345.67';
+        // الرقمُ كما كُتِبَ في JSON, لا كما يخرجُ من حسابٍ عائم.
+        return json_encode($sent['amount']) === '1234567';
     });
-});
-
-it('turns the smallest unit into whole lira and back without losing a piastre', function () {
-    expect(ShamCashClient::major(0))->toBe(0.0)
-        ->and(ShamCashClient::major(5))->toBe(0.05)
-        ->and(ShamCashClient::major(50000))->toBe(500.0)
-        ->and(ShamCashClient::major(1234567))->toBe(12345.67);
 });
 
 it('calls a bill successful on the code inside the body, not the code above it', function () {
