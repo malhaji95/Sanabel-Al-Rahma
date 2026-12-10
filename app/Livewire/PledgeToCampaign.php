@@ -55,10 +55,11 @@ class PledgeToCampaign extends Component
             return;
         }
 
-        $donor = auth()->user()?->donor;
+        // T-396 — ويُفتَحُ له صفُّ متبرعٍ إن لم يكن له. وحسابُ الأسرةِ رُدَّ فوق.
+        $donor = auth()->user()?->donorAccount();
 
         if (! $donor) {
-            $this->notice = __('sanabel.public.donor_account_required');
+            $this->notice = __('sanabel.public.family_may_not_give');
 
             return;
         }

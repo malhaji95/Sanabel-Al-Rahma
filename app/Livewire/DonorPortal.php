@@ -42,7 +42,7 @@ class DonorPortal extends Component
             'generalRef' => __('sanabel.donation.transaction_ref'),
         ]);
 
-        $donor = auth()->user()->donor;
+        $donor = auth()->user()->donorAccount();
 
         if (! $donor) {
             $this->error = __('sanabel.public.donor_account_required');

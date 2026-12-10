@@ -154,7 +154,8 @@ class GiveAgift extends Component
         $this->receiptUrl = null;
         $this->thanks = false;
 
-        $signedIn = auth()->user()?->donor;
+        // T-396 — يُعطي باسمِه, فلا يُسألُ عن اسمِه.
+        $signedIn = (bool) auth()->user()?->givesAsThemselves();
 
         $this->validate(array_filter([
             'cards' => ['required', 'array', 'min:1'],
@@ -215,7 +216,7 @@ class GiveAgift extends Component
 
         RateLimiter::hit($key, 3600);
 
-        $donor = $signedIn ?: $this->guestDonor();
+        $donor = $signedIn ? auth()->user()->donorAccount() : $this->guestDonor();
 
         try {
             $donation = app(PaymentGateway::class)->record([

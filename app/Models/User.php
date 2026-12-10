@@ -84,6 +84,50 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasOne(Donor::class);
     }
 
+    /**
+     * T-396 — «خلي المدير يقدر يتبرع وين المشكلة؟», 10 ديسمبر.
+     *
+     * ولا مشكلةَ فيه. الحسابُ الذي لا يحملُ صفَّ متبرعٍ كانَ يُعامَلُ معاملةَ
+     * الزائر: تُطلَبُ منه اسمُه وهو موقَّع، ويُقيَّدُ تبرعُه باسمٍ كتبَه بيدِه
+     * لا باسمِ حسابِه، ثمَّ لا يجدُه في «تبرعاتي». فالموظّفُ الذي يتبرعُ كانَ
+     * يتبرعُ كغريب.
+     *
+     * الاستثناءُ الوحيدُ حسابُ الأسرة: «حساب عيلة وبدها تتبرع؟ هاد الخيار
+     * مرفوض وغير ممكن» — T-220، ١ تشرين الثاني. فهو وحدَه لا يصيرُ متبرعاً.
+     */
+    public function givesAsThemselves(): bool
+    {
+        return ! $this->isFamily();
+    }
+
+    /**
+     * صفُّ المتبرعِ خلفَ هذا الحساب، يُنشَأُ عندَ أوّلِ عطاءٍ إن لم يكن.
+     *
+     * يُنادى عندَ العطاءِ وحدَه، لا عندَ عرضِ صفحة: صفٌّ يُكتَبُ لأنّ أحداً
+     * فتحَ شاشةً كتابةٌ بلا سبب.
+     */
+    public function donorAccount(): ?Donor
+    {
+        if (! $this->givesAsThemselves()) {
+            return null;
+        }
+
+        if ($this->donor) {
+            return $this->donor;
+        }
+
+        // الاسمُ من الحسابِ لا من حقلٍ يُملأ. والهاتفُ يبقى فارغاً: «phone_hash»
+        // فريد، ونسخُ رقمٍ يحملُه متبرعٌ ضيفٌ قديمٌ يُسقِطُ العطاءَ بخطأِ قيد.
+        $donor = Donor::create([
+            'user_id' => $this->getKey(),
+            'name_ar' => $this->name,
+        ]);
+
+        $this->setRelation('donor', $donor);
+
+        return $donor;
+    }
+
     public function provider()
     {
         return $this->hasOne(Provider::class);

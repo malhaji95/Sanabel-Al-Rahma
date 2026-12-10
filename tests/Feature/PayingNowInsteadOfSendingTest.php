@@ -193,3 +193,66 @@ it('keeps that page open though the gate is shut, for whoever is mid-payment', f
         ->assertOk()
         ->assertSee(__('sanabel.shamcash.returned_title'));
 });
+
+it('records a staff member donation under their own account, not under a typed name', function () {
+    /*
+     | T-396 — «خلي المدير يقدر يتبرع وين المشكلة؟», ١٠ ديسمبر.
+     |
+     | كانَ الحسابُ الذي لا يحملُ صفَّ متبرعٍ يُعامَلُ معاملةَ الزائر: يُسألُ
+     | عن اسمِه وهو موقَّع, ويُقيَّدُ تبرعُه باسمٍ كتبَه بيدِه, ثمَّ لا يجدُه في
+     | «تبرعاتي». فالموظّفُ الذي يتبرعُ كانَ يتبرعُ كغريب.
+     */
+    openPaymentTo();
+
+    $staff = userWithRole('admin', ['name' => 'محمد الحاجي']);
+
+    Http::fake(['*createBill' => Http::response(['result' => 2500, 'data' => ['paymentUrl' => 'https://pay.test/abc']])]);
+
+    Livewire::actingAs($staff)
+        ->test(GeneralDonation::class)
+        ->assertViewHas('signedIn', true)
+        ->set('amount', 500)
+        ->call('payWithShamCash')
+        ->assertHasNoErrors()
+        ->assertRedirect('https://pay.test/abc');
+
+    $donation = PaymentBill::firstOrFail()->donation;
+
+    expect($donation->donor->user_id)->toBe($staff->getKey())
+        ->and($donation->donor->name_ar)->toBe('محمد الحاجي');
+});
+
+it('shows that donation on the staff member own portal once it is verified', function () {
+    openPaymentTo();
+
+    $staff = userWithRole('admin', ['name' => 'محمد الحاجي']);
+
+    Http::fake(['*createBill' => Http::response(['result' => 2500, 'data' => ['paymentUrl' => 'https://pay.test/abc']])]);
+
+    Livewire::actingAs($staff)
+        ->test(GeneralDonation::class)
+        ->set('amount', 500)
+        ->call('payWithShamCash');
+
+    $bill = PaymentBill::firstOrFail();
+
+    app(ShamCashPayment::class)->settle($bill->bill_no, 4, 3580921);
+
+    Livewire::actingAs($staff->fresh())
+        ->test(App\Livewire\DonorPortal::class)
+        ->assertSee($bill->bill_no);
+});
+
+it('still keeps a household out of giving, whatever the gate says', function () {
+    openPaymentTo();
+
+    $family = userWithRole('beneficiary');
+
+    Http::fake();
+
+    Livewire::actingAs($family)
+        ->test(GeneralDonation::class)
+        ->assertViewHas('signedIn', false);
+
+    expect($family->fresh()->donor)->toBeNull();
+});

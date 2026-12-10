@@ -125,7 +125,8 @@ class GeneralDonation extends Component
             return null;
         }
 
-        $signedIn = auth()->user()?->donor;
+        // T-396 — «موقَّع» معناه الآنَ أنّ الحسابَ يُعطي باسمِه، لا أنّ له صفّاً سلفاً.
+        $signedIn = (bool) auth()->user()?->givesAsThemselves();
 
         $this->validate(array_filter([
             'amount' => ['required', 'integer', 'min:1'],
@@ -146,7 +147,7 @@ class GeneralDonation extends Component
 
         RateLimiter::hit($key, 3600);
 
-        $donor = $signedIn ?: $this->guestDonor();
+        $donor = $signedIn ? auth()->user()->donorAccount() : $this->guestDonor();
 
         try {
             $bill = app(ShamCashPayment::class)->start(
@@ -184,7 +185,8 @@ class GeneralDonation extends Component
         $this->error = $this->notice = null;
         $this->thanks = false;
 
-        $signedIn = auth()->user()?->donor;
+        // T-396 — «موقَّع» معناه الآنَ أنّ الحسابَ يُعطي باسمِه، لا أنّ له صفّاً سلفاً.
+        $signedIn = (bool) auth()->user()?->givesAsThemselves();
 
         $this->validate(array_filter([
             'amount' => ['required', 'integer', 'min:1'],
@@ -218,7 +220,7 @@ class GeneralDonation extends Component
 
         RateLimiter::hit($key, 3600);
 
-        $donor = $signedIn ?: $this->guestDonor();
+        $donor = $signedIn ? auth()->user()->donorAccount() : $this->guestDonor();
 
         try {
             // No basket, so the service marks it general on its own. Passing
@@ -375,7 +377,7 @@ class GeneralDonation extends Component
                 ? (new MaskedCaseResource($case, month: app(CoverageService::class)->fundableMonth($case)))->resolve()
                 : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
-            'signedIn' => (bool) auth()->user()?->donor,
+            'signedIn' => (bool) auth()->user()?->givesAsThemselves(),
             // T-386 — زرُّ الدفعِ الفوريّ, لمن فُتِحَ له وحدَه.
             'shamCashOpen' => ShamCashPayment::openTo(auth()->user()),
         ])->layout('layouts.app');

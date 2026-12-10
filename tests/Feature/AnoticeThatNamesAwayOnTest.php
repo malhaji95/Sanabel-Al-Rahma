@@ -4,19 +4,19 @@ use App\Livewire\AddToBasket;
 use App\Models\Donor;
 
 /*
- | T-382 — «عند ادخال التبرع يجب اعطائه تنبيه ان يقوم بالتسجيل من أجل اكمال
- | عملية التبرع», 8 December, filmed on the front page.
+ | T-382 ثمَّ T-396 — «خلي المدير يقدر يتبرع وين المشكلة؟», ١٠ ديسمبر.
  |
- | What the giving box said to an account holding no donor record was «هذا
- | الحساب ليس حساب متبرع». True, and a dead end: it names a state and no way
- | out of it, to somebody who has already typed an amount and pressed the
- | button.
+ | في الثامنِ من ديسمبر قالَ صندوقُ العطاءِ لحسابٍ لا يحملُ صفَّ متبرعٍ «هذا
+ | الحساب ليس حساب متبرع», فبنيتُ له تنبيهاً يدلُّ على طريقٍ بدلَ أن يكونَ
+ | طريقاً مسدوداً.
  |
- | And it cannot simply say «سجّل». `/register` sits behind the `guest`
- | middleware, so every account that reaches this line is turned away from it.
- | The way on that actually works is the donation page, which takes anybody
- | and which has carried the file number since T-370 — so the money is still
- | tracked against this family.
+ | وكانَ الصوابُ أن أسألَ لماذا يُردُّ أصلاً. ولا سببَ: الحسابُ الوحيدُ الذي
+ | لا يجوزُ أن يُعطيَ هو حسابُ الأسرة (T-220), وما عداه موظّفٌ أو مديرٌ أو
+ | حسابٌ بلا دورٍ — وكلُّهم ناسٌ قد يتبرعون. فصارَ صفُّ المتبرعِ يُفتَحُ عندَ
+ | أوّلِ عطاءٍ باسمِ الحسابِ نفسِه, فيُقيَّدُ العطاءُ لصاحبِه ويجدُه في
+ | «تبرعاتي».
+ |
+ | وسقطَ التنبيهُ لأنّ الحالةَ التي بُنِيَ لها لم تعدْ موجودة.
  */
 
 beforeEach(function () {
@@ -24,63 +24,59 @@ beforeEach(function () {
     $this->case = publishedCase(regionWithRates());
 });
 
-/** The giving box as this account sees it, after pressing «إضافة». */
+/** صندوقُ العطاءِ كما يراه هذا الحساب, بعدَ الضغطِ على «إضافة». */
 function theBoxFor($user, string $file)
 {
-    // Signed in before the component is mounted: a late actingAs leaves the
-    // box built for nobody.
+    // موقَّعٌ قبلَ بناءِ المكوّن: توقيعٌ متأخّرٌ يتركُ الصندوقَ مبنيّاً لأحدٍ آخر.
     return Livewire\Livewire::actingAs($user)
         ->test(AddToBasket::class, ['fileNumber' => $file, 'remaining' => 50_000])
         ->set('amount', 100)
         ->call('add');
 }
 
-it('tells an account with no donor record where it can still give', function () {
+it('opens a basket for an account that never had a donor record', function () {
     $staff = userWithRole('admin');
 
-    theBoxFor($staff, $this->case->file_number)
-        ->assertSet('noticeHref', route('donate.general', ['case' => $this->case->file_number]))
-        ->assertSee(__('sanabel.public.donate_for_this_file'));
+    theBoxFor($staff, $this->case->file_number)->assertSet('added', true);
+
+    expect($staff->fresh()->donor)->not->toBeNull();
 });
 
-it('carries this family to that page, not the general fund', function () {
-    // The whole point of offering it: what is given there is still counted
-    // against this file.
+it('writes that record under the account name, not a name typed by hand', function () {
+    $staff = userWithRole('admin', ['name' => 'محمد الحاجي']);
+
+    theBoxFor($staff, $this->case->file_number);
+
+    expect($staff->fresh()->donor->name_ar)->toBe('محمد الحاجي')
+        ->and($staff->fresh()->donor->user_id)->toBe($staff->getKey());
+});
+
+it('opens one record however many times the account gives', function () {
     $staff = userWithRole('admin');
 
-    $href = theBoxFor($staff, $this->case->file_number)->get('noticeHref');
+    theBoxFor($staff, $this->case->file_number);
+    theBoxFor($staff, $this->case->file_number);
 
-    expect($href)->toContain('case='.$this->case->file_number);
+    expect(Donor::where('user_id', $staff->getKey())->count())->toBe(1);
 });
 
-it('does not send them to a door that is shut to them', function () {
-    /*
-     | `/register` is behind `guest`. A notice telling a signed-in account to
-     | register is a notice pointing at a redirect.
-     */
-    $staff = userWithRole('admin');
-
-    $href = theBoxFor($staff, $this->case->file_number)->get('noticeHref');
-
-    expect($href)->not->toContain('/register');
-});
-
-it('offers no way on where the refusal has none', function () {
-    // T-220 — a household is refused outright, and there is no other door to
-    // show it.
+it('still refuses a household outright, which is the one account that may not give', function () {
+    // T-220 — «حساب عيلة وبدها تتبرع؟ هاد الخيار مرفوض وغير ممكن».
     $family = userWithRole('beneficiary');
     $this->case->forceFill(['user_id' => $family->getKey()])->save();
 
     theBoxFor($family, $this->case->file_number)
-        ->assertSet('noticeHref', null)
+        ->assertSet('added', false)
         ->assertSee(__('sanabel.public.family_may_not_give'));
+
+    expect($family->fresh()->donor)->toBeNull();
 });
 
 it('leaves a real donor’s basket exactly as it was', function () {
     $donor = userWithRole('donor');
     Donor::create(['user_id' => $donor->getKey(), 'name_ar' => 'متبرع', 'email' => 'd@example.test']);
 
-    theBoxFor($donor, $this->case->file_number)
-        ->assertSet('noticeHref', null)
-        ->assertSet('added', true);
+    theBoxFor($donor, $this->case->file_number)->assertSet('added', true);
+
+    expect(Donor::where('user_id', $donor->getKey())->count())->toBe(1);
 });
