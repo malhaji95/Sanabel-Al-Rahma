@@ -2836,13 +2836,25 @@ class BeneficiaryResource extends Resource
                             ->live()
                             ->afterStateUpdated(fn (Forms\Set $set) => $set('region_id', null)),
 
+                        /*
+                         | T-397 — والقريةُ تُسألُ وحدَها.
+                         |
+                         | كانتْ لا تظهرُ حتى تُختارَ المنطقةُ فوقَها, فمن يعرفُ
+                         | اسمَ القريةِ ولا يستحضرُ منطقتَها كانَ يراها غيرَ
+                         | موجودة. فإن اختيرتِ المنطقةُ ضاقتِ القائمةُ إلى
+                         | قراها, وإلّا فكلُّ القرى, والبحثُ بالاسمِ فوقَهما.
+                         */
                         Forms\Components\Select::make('region_id')
                             ->label(__('sanabel.beneficiary.region'))
-                            ->options(fn (Forms\Get $get) => Region::where('parent_id', $get('area_id'))
+                            ->options(fn (Forms\Get $get) => Region::query()
+                                ->when(
+                                    filled($get('area_id')),
+                                    fn ($q) => $q->where('parent_id', $get('area_id')),
+                                    fn ($q) => $q->whereNotIn('type', ['governorate', 'area']),
+                                )
                                 ->orderBy('name_ar')
                                 ->pluck('name_ar', 'id'))
-                            ->searchable()
-                            ->visible(fn (Forms\Get $get) => filled($get('area_id'))),
+                            ->searchable(),
                     ])
                     ->query(function (Builder $query, array $data) {
                         if (filled($data['region_id'] ?? null)) {
@@ -2887,6 +2899,24 @@ class BeneficiaryResource extends Resource
                  | dashboard cards count, so a card and the list it opens now
                  | show the same number.
                  */
+                /*
+                 | T-397 — «نحتاج يكون فلتر حسب المندوب», ١٠ ديسمبر.
+                 |
+                 | ومن فتحَ الملفَّ هو ما يُسألُ عنه, وهو العمودُ نفسُه الذي
+                 | يقرؤُه مفتاحُ «ملفاتي فقط» — سؤالٌ واحدٌ لا سؤالان.
+                 |
+                 | والأسماءُ تُقرأُ من الملفاتِ القائمةِ لا من جدولِ الحسابات:
+                 | فتبقى داخلَ نطاقِ من ينظر, ولا تُعرَضُ أسماءُ مندوبينَ لا
+                 | ملفَّ لهم هنا.
+                 */
+                Tables\Filters\SelectFilter::make('created_by')
+                    ->label(__('sanabel.beneficiary.opened_by'))
+                    ->options(fn () => User::query()
+                        ->whereIn('id', Beneficiary::query()->whereNotNull('created_by')->distinct()->pluck('created_by'))
+                        ->orderBy('name')
+                        ->pluck('name', 'id'))
+                    ->searchable(),
+
                 Tables\Filters\Filter::make('mine')
                     ->label(__('sanabel.beneficiary.mine'))
                     ->toggle()
