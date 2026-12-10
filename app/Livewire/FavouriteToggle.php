@@ -30,7 +30,8 @@ class FavouriteToggle extends Component
 
     public function toggle(): void
     {
-        $donor = auth()->user()?->donor;
+        // T-399 — حفظُ ملفٍّ فعلٌ من صاحبِ الحساب, فيُفتَحُ له صفُّه (T-396).
+        $donor = auth()->user()?->donorAccount();
         $case = $this->case();
 
         if (! $donor || ! $case) {

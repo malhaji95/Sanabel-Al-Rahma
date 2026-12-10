@@ -13,7 +13,7 @@
     under «تبرع الآن», and twice is a nag.
 --}}
 <div>
-    @if (auth()->user()?->donor)
+    @if (auth()->user()?->givesAsThemselves())
         <button
             type="button"
             wire:click="toggle"

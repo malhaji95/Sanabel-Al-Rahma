@@ -199,7 +199,7 @@
         belongs to an account, because a pledge holds money against the goal
         and has to be somebody's; what a visitor gets is the way in.
     --}}
-    @if ($campaign->acceptsPledges($collected) && auth()->user()?->donor)
+    @if ($campaign->acceptsPledges($collected) && auth()->user()?->givesAsThemselves())
         <livewire:pledge-to-campaign :campaign="$campaign" :key="'pledge-' . $campaign->id" />
     @elseif ($campaign->acceptsPledges($collected))
         <div class="mt-auto space-y-2 pt-4">

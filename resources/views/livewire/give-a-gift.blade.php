@@ -388,7 +388,7 @@
                         {{-- T-244 — the reminder at the hour goes to an account,
                              and a guest has none. Said here, before the box is
                              ticked, rather than after the form is filled. --}}
-                        @unless (auth()->user()?->donor)
+                        @unless (auth()->user()?->givesAsThemselves())
                             <p class="mt-1 text-xs" style="color: var(--text-muted);">
                                 {{ __('sanabel.gift.schedule_needs_account') }}
                             </p>
@@ -441,7 +441,7 @@
                     <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.transfer.none') }}</p>
                 @endif
 
-                @unless (auth()->user()?->donor)
+                @unless (auth()->user()?->givesAsThemselves())
                     <div>
                         <label class="field-label" for="gift-name">{{ __('sanabel.donation.donor') }}</label>
                         <input id="gift-name" type="text" wire:model="name" class="field">

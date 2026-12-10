@@ -48,7 +48,8 @@ class SponsorOrphans extends Component
     {
         $this->error = $this->notice = null;
 
-        $donor = auth()->user()?->donor;
+        // T-399 — ويُفتَحُ له صفُّ متبرعٍ إن لم يكن له (T-396).
+        $donor = auth()->user()?->donorAccount();
 
         if (! $donor) {
             // A sponsorship is a standing commitment with a donor's name on

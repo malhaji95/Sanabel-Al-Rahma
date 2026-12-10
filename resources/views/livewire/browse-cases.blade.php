@@ -167,7 +167,7 @@
                             {{-- T-220 — «حساب عيلة وبدها تتبرع؟ هاد الخيار
                                  مرفوض وغير ممكن». It used to fall through to
                                  the invitation below. --}}
-                        @elseif (auth()->user()?->donor)
+                        @elseif (auth()->user()?->givesAsThemselves())
                             <livewire:add-to-basket
                                 :file-number="$case['file_number']"
                                 :remaining="$case['remaining_amount']"

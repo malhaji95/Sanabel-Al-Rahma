@@ -256,3 +256,42 @@ it('still keeps a household out of giving, whatever the gate says', function () 
 
     expect($family->fresh()->donor)->toBeNull();
 });
+
+it('draws the pledge box on a campaign for any signed-in account that may give', function () {
+    /*
+     | T-399 — إتمامُ T-396. صندوقُ التعهُّدِ بمبلغِه وخيارَيه — «مواصلة العطاء»
+     | و«إتمام التبرع» — كانَ لا يُرسَمُ إلّا لمن يحملُ صفَّ متبرعٍ سلفاً. وصفُّ
+     | المتبرعِ يُفتَحُ عندَ أوّلِ عطاء, فالموظّفُ لا يرى الصندوقَ فلا يُعطي
+     | فلا يُفتَحُ له صفّ: بابٌ مغلقٌ بمفتاحٍ خلفَه.
+     */
+    $staff = userWithRole('admin');
+
+    $campaign = App\Models\Campaign::factory()->create([
+        'is_published' => true,
+        'goal_amount' => 100000,
+        'currency' => 'SYP',
+        'surplus_policy_text_ar' => 'يُنقل الفائض إلى الحملة التالية.',
+    ]);
+
+    $this->actingAs($staff)
+        ->get(route('campaign.public', ['campaign' => $campaign]))
+        ->assertOk()
+        ->assertSee(__('sanabel.public.amount'))
+        ->assertDontSee(__('sanabel.public.pledge_needs_account'));
+});
+
+it('still draws no such box for a household', function () {
+    $family = userWithRole('beneficiary');
+
+    $campaign = App\Models\Campaign::factory()->create([
+        'is_published' => true,
+        'goal_amount' => 100000,
+        'currency' => 'SYP',
+        'surplus_policy_text_ar' => 'يُنقل الفائض إلى الحملة التالية.',
+    ]);
+
+    $this->actingAs($family)
+        ->get(route('campaign.public', ['campaign' => $campaign]))
+        ->assertOk()
+        ->assertDontSee(__('sanabel.public.pledge'));
+});

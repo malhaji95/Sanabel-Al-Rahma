@@ -53,7 +53,7 @@
             --}}
             @if (auth()->user()?->isFamily())
                 {{-- Nothing. The refusal is in AddToBasket as well. --}}
-            @elseif (auth()->user()?->donor)
+            @elseif (auth()->user()?->givesAsThemselves())
                 <div class="card mt-5">
                     <livewire:add-to-basket
                         :file-number="$card['file_number']"
