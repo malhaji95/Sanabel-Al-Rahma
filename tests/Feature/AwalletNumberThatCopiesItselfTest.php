@@ -9,8 +9,10 @@
  | has no code to photograph — so both are shown, and both copy on a tap.
  */
 
+use App\Models\Donor;
 use App\Models\Setting;
 use App\Services\TransferRouting;
+use Livewire\Livewire;
 
 beforeEach(function () {
     seedCore();
@@ -83,4 +85,31 @@ it('draws one copy button when the association has only the wallet', function ()
 
     expect($html)->not->toContain(__('sanabel.transfer.account'))
         ->and(substr_count($html, 'clipboard'))->toBe(1);
+});
+
+it('draws the donor portal the same wallet it draws a visitor, code and all', function () {
+    /*
+     | T-394 — البوابةُ كانتْ ترسمُ المحفظةَ بيدِها: رقمٌ بلا رمزٍ ولا زرِّ نسخٍ
+     | ولا رقمِ حساب. فالمتبرعُ الذي أنشأَ حساباً كانَ يرى أقلَّ ممّا يراه
+     | زائرٌ لم يُسجّلْ أصلاً.
+     |
+     | وهي حالةُ الثلاثةِ بعينِها: المكوّنُ كُتِبَ وزِيدَ عليه ثلاثَ مرّات، وهذه
+     | النسخةُ اليدويةُ بقيتْ حيثُ هي. فلا تُصلَحُ بنسخةٍ رابعة.
+     */
+    Setting::put('platform_wallet', [
+        'number' => 'c3906d41f04bae9836527f2533b9fb18',
+        'holder' => 'مؤسسة سنابل الوفاء الخيرية',
+        'account' => '7446799024046558',
+    ]);
+    Setting::forgetLoaded();
+
+    $user = userWithRole('donor');
+    Donor::factory()->create(['user_id' => $user->id]);
+
+    $page = Livewire::actingAs($user)->test(App\Livewire\DonorPortal::class);
+
+    $page->assertSee('c3906d41f04bae9836527f2533b9fb18')
+        ->assertSee('7446799024046558')
+        ->assertSee(__('sanabel.transfer.copy'))
+        ->assertSee(__('sanabel.transfer.qr_help'));
 });

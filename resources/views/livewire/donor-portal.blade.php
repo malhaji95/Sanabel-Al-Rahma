@@ -38,16 +38,16 @@
             <p class="mt-1 text-sm" style="color: var(--text-muted);">{{ __('sanabel.designation.general_help') }}</p>
         </div>
 
+        {{-- T-394 — نفس البطاقة التي يراها الزائر على صفحة التبرع.
+
+             كانت هذه الصفحة ترسم المحفظة بيدها: رقم بلا رمز QR, وبلا زر نسخ,
+             وبلا رقم الحساب الذي يكتبه الناس باليد. فالمتبرع الذي أنشأ حسابا
+             كان يرى أقل مما يراه زائر لم يسجل أصلا.
+
+             والسبب أن هذه الكتلة كتبت قبل المكون, ثم أضيفت إلى المكون وحده
+             ثلاث مرات (T-119 و T-123 و T-332) ولم تلحقها هذه. --}}
         @if ($generalRoute)
-            <div class="rounded-lg border p-4" style="border-color: var(--border);">
-                <p class="text-sm font-semibold" style="color: var(--brand-primary);">
-                    {{ __('sanabel.transfer.destination') }}
-                </p>
-                <p class="mt-2 text-lg font-bold tabular" dir="ltr">{{ $generalRoute['wallet'] }}</p>
-                <p class="mt-1 text-xs" style="color: var(--text-muted);">
-                    {{ __('sanabel.transfer.holder') }}: {{ $generalRoute['holder'] }}
-                </p>
-            </div>
+            <x-transfer-wallet :wallet="$generalRoute" />
         @else
             <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.transfer.none') }}</p>
         @endif
