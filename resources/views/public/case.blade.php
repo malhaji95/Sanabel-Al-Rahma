@@ -72,16 +72,13 @@
                     </a>
                     @endfeature
 
-                    {{-- T-369 — a line that is true for whoever reads it. --}}
+                    {{-- T-369 ثمَّ T-399 — ولم يبقَ هنا إلّا الزائر: الأسرةُ
+                         رُدَّتْ فوق, والموظّفُ صارَ يرى الصندوقَ نفسَه. --}}
                     <p class="text-center text-xs" style="color: var(--text-muted);">
-                        @auth
-                            {{ __('sanabel.public.donation_is_tracked_family') }}
-                        @else
-                            <a href="{{ route('login') }}" style="color: var(--accent);">
-                                {{ __('sanabel.public.login') }}
-                            </a>
-                            {{ __('sanabel.public.earmark_needs_account') }}
-                        @endauth
+                        <a href="{{ route('login') }}" style="color: var(--accent);">
+                            {{ __('sanabel.public.login') }}
+                        </a>
+                        {{ __('sanabel.public.earmark_needs_account') }}
                     </p>
                 </div>
             @endif

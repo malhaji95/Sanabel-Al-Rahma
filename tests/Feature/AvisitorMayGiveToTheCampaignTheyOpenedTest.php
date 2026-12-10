@@ -160,14 +160,28 @@ it('invites a visitor to sign in', function () {
     expect($html)->toContain(__('sanabel.public.pledge_needs_account'));
 });
 
-it('tells a signed-in account what happens to their donation instead', function () {
-    // An administrator, which is what raised this: not a donor, so no
-    // pledge — and no reason to be told to sign in.
+it('gives a signed-in staff account the pledge form, same as a donor', function () {
+    /*
+     | T-369 سألَ: ماذا يُقالُ لحسابٍ موقَّعٍ لا يحملُ صفَّ متبرع؟ وأجابَ
+     | بسطرٍ يُطمئنُه. وT-399 أسقطَ السؤالَ: صارَ يُعطي باسمِه متلَ غيرِه,
+     | فيرى الصندوقَ لا سطراً عنه.
+     */
     $html = $this->actingAs(userWithRole('admin'))
         ->get('/campaigns')->assertOk()->getContent();
 
-    expect($html)->toContain(__('sanabel.public.donation_is_tracked'))
+    expect($html)->toContain('pledge-to-campaign')
         ->and($html)->not->toContain(__('sanabel.public.pledge_needs_account'));
+});
+
+it('offers a household neither the form nor a way to give', function () {
+    // T-220 — «حساب عيلة وبدها تتبرع؟ هاد الخيار مرفوض وغير ممكن».
+    $html = $this->actingAs(userWithRole('beneficiary'))
+        ->get('/campaigns')->assertOk()->getContent();
+
+    // «تبرع الآن» في الشريط العلويّ لكلِّ قارئ, فالمسؤولُ عنه الرابطُ الحاملُ
+    // للحملةِ لا الكلمة.
+    expect($html)->not->toContain('pledge-to-campaign')
+        ->and($html)->not->toContain('donate?campaign=');
 });
 
 it('still gives a donor the pledge form rather than either line', function () {

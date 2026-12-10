@@ -195,15 +195,15 @@ it('puts the family in the basket for a donor on the family’s own page', funct
         ->assertSeeLivewire(AddToBasket::class);
 });
 
-it('sends a signed-in account that is not a donor to the file’s own donation address', function () {
-    // The account that raised this: «حسابي هو حساب مدير انا عملته».
-    $html = $this->actingAs(userWithRole('admin'))
+it('gives a signed-in staff account the giving box, same as a donor', function () {
+    /*
+     | كانَ يُرسَلُ إلى صفحةِ التبرعِ لأنّه لا يحملُ صفَّ متبرع. وT-399 جعلَه
+     | يُعطي باسمِه متلَ غيرِه, فيرى الصندوقَ على الملفِّ نفسِه.
+     */
+    $this->actingAs(userWithRole('admin'))
         ->get(route('opportunity', $this->case->file_number))
         ->assertOk()
-        ->getContent();
-
-    expect($html)->toContain(route('donate.general', ['case' => $this->case->file_number]))
-        ->and($html)->toContain(__('sanabel.public.donation_is_tracked_family'));
+        ->assertSeeLivewire(AddToBasket::class);
 });
 
 it('sends a visitor to the same address, and invites them to sign in', function () {

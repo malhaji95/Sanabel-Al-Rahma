@@ -201,6 +201,10 @@
     --}}
     @if ($campaign->acceptsPledges($collected) && auth()->user()?->givesAsThemselves())
         <livewire:pledge-to-campaign :campaign="$campaign" :key="'pledge-' . $campaign->id" />
+    @elseif (auth()->user()?->isFamily())
+        {{-- T-399 — ولا شيء. «حساب عيلة وبدها تتبرع؟ هاد الخيار مرفوض وغير
+             ممكن» (T-220), وصفحةُ الحالةِ تفعلُ هذا منذُ يومِها. وهذه كانتْ
+             ترسمُ للأسرةِ زرَّ «تبرع الآن» وسطراً يقولُ إنّ تبرعَها يُتابَع. --}}
     @elseif ($campaign->acceptsPledges($collected))
         <div class="mt-auto space-y-2 pt-4">
             @feature('general_donation')
@@ -212,23 +216,17 @@
             </a>
             @endfeature
 
-            {{-- T-369 — a line that is true for whoever is reading it.
+            {{-- T-369 ثمَّ T-399 — ولم يبقَ هنا إلّا الزائر.
 
-                 This branch is reached by a visitor and by a signed-in
-                 account that is not a donor's — a staff account browsing the
-                 site, or one opened in the panel before T-337 and never
-                 given a donor row. Both were told «سجّل الدخول», which a
-                 person who is signed in reads as the system not knowing who
-                 they are. --}}
+                 كانَ هذا الفرعُ يستقبلُ الزائرَ وحسابَ الموظّفِ معاً, فبُنِيَ
+                 له سطرانِ يختارُ بينَهما. والموظّفُ صارَ يرى الصندوقَ نفسَه
+                 فوق, والأسرةُ رُدَّتْ قبلَه — فمن يصلُ إلى هنا لا حسابَ له,
+                 وجملةٌ واحدةٌ تكفيه. --}}
             <p class="text-center text-xs" style="color: var(--text-muted);">
-                @auth
-                    {{ __('sanabel.public.donation_is_tracked') }}
-                @else
-                    <a href="{{ route('login') }}" style="color: var(--accent);">
-                        {{ __('sanabel.public.login') }}
-                    </a>
-                    {{ __('sanabel.public.pledge_needs_account') }}
-                @endauth
+                <a href="{{ route('login') }}" style="color: var(--accent);">
+                    {{ __('sanabel.public.login') }}
+                </a>
+                {{ __('sanabel.public.pledge_needs_account') }}
             </p>
         </div>
     @else
