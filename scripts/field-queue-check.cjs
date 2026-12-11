@@ -157,6 +157,49 @@ const PASSWORD = process.argv[3] || 'probe-password-1'
         r.keeps_a_paper_whose_family_is_not_there = forced.sent === 0
             && await F.papersWaiting() === 2
 
+        /*
+         | T-400 — a real photograph, shrunk on the way in.
+         |
+         | The papers above are raw bytes wearing an image's name, which is
+         | what proves the refusals: the browser cannot decode them, so they
+         | pass through untouched and the ceiling catches them. This one is a
+         | photograph the browser drew itself, large and noisy enough that
+         | JPEG cannot talk it down to nothing — so what shrinks it is the
+         | resize, which is the thing being proven.
+         */
+        const photograph = await new Promise((resolve) => {
+            const c = document.createElement('canvas')
+            c.width = 3000
+            c.height = 2000
+            const g = c.getContext('2d')
+            const pixels = g.createImageData(c.width, c.height)
+
+            for (let i = 0; i < pixels.data.length; i += 4) {
+                pixels.data[i] = Math.random() * 255
+                pixels.data[i + 1] = Math.random() * 255
+                pixels.data[i + 2] = Math.random() * 255
+                pixels.data[i + 3] = 255
+            }
+
+            g.putImageData(pixels, 0, 0)
+            c.toBlob((b) => resolve(new File([b], 'هوية-كبيرة.jpeg', { type: 'image/jpeg' })), 'image/jpeg', 0.95)
+        })
+
+        const roomy = {
+            attachments_per_family: 9,
+            attachment_max_bytes: 6 * 1024 * 1024,
+            attachment_long_edge: 1600,
+            attachment_quality: 0.72,
+        }
+        const second = 'f1000000-0000-4000-8000-000000000002'
+
+        await F.queuePaper(second, photograph, roomy)
+        const stored = (await F.papersFor(second))[0]
+
+        r.photograph_was_big_enough_to_matter = photograph.size > 1024 * 1024
+        r.shrinks_a_photograph = stored.size < photograph.size / 3
+        r.shrunk_paper_is_a_jpeg = stored.mime === 'image/jpeg' && stored.name.endsWith('.jpg')
+
         await F.removePaper((await F.papersFor(family))[0].id)
         r.paper_removed = await F.papersFor(family).then((list) => list.length === 1)
 

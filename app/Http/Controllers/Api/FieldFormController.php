@@ -52,7 +52,10 @@ class FieldFormController extends Controller
                 // T-354 — the papers a telephone may carry home, and whether
                 // they wait for a wireless network.
                 'attachments_per_family' => (int) config('sanabel.field.attachments_per_family', 6),
-                'attachment_max_bytes' => (int) config('sanabel.field.attachment_max_bytes', 2 * 1024 * 1024),
+                'attachment_max_bytes' => (int) config('sanabel.field.attachment_max_bytes', 6 * 1024 * 1024),
+                // T-400 — بمَ يُصغّرُ الجهازُ الصورةَ قبلَ أن يحفظَها.
+                'attachment_long_edge' => (int) config('sanabel.field.attachment_long_edge', 1600),
+                'attachment_quality' => (float) config('sanabel.field.attachment_quality', 0.72),
                 'attachments_wifi_only' => (bool) config('sanabel.field.attachments_wifi_only', true),
             ],
         ]);

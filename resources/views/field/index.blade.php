@@ -225,7 +225,8 @@
             limits: {
                 unsent_families: 25, warn_at: 20, keep_unsent_days: 7,
                 // T-354 — replaced by the server's own numbers at sign-in.
-                attachments_per_family: 6, attachment_max_bytes: 2 * 1024 * 1024,
+                attachments_per_family: 6, attachment_max_bytes: 6 * 1024 * 1024,
+                attachment_long_edge: 1600, attachment_quality: 0.72,
                 attachments_wifi_only: true,
             },
             stepIndex: 0,

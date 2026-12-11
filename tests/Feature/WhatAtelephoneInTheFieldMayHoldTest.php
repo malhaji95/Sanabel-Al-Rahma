@@ -45,7 +45,10 @@ it('sends those numbers to the device, so the application holds no second copy',
         'keep_unsent_days' => 7,
         // T-354 — the papers photographed in the house.
         'attachments_per_family' => 6,
-        'attachment_max_bytes' => 2 * 1024 * 1024,
+        // T-400 — ثلاثةُ أضعافِ ما كان, ومعه ما يُصغّرُ به الجهازُ الصورة.
+        'attachment_max_bytes' => 6 * 1024 * 1024,
+        'attachment_long_edge' => 1600,
+        'attachment_quality' => 0.72,
         'attachments_wifi_only' => true,
     ]);
 });

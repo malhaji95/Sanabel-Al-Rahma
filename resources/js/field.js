@@ -551,9 +551,63 @@ async function unsealBytes(db, record) {
  * day that the seventh paper was never going to be accepted has lost the
  * chance to go back. Both refusals are the server's numbers.
  */
-export async function queuePaper(clientUuid, file, limits) {
+/*
+ | T-400 — الجهازُ يُصغّرُ الصورةَ, لا المندوب.
+ |
+ | «لازم ترفع الحجم المسموح لأنه المندوب غير ممكن يضغط الصور عنده عالموبايل»,
+ | ١١ ديسمبر. وهو محقّ: رسالةٌ تطلبُ من واقفٍ في بيتِ أسرةٍ أن يُعيدَ ضبطَ
+ | كاميرتِه هي رسالةُ رفضٍ مهما كُتِبتْ بلطف.
+ |
+ | فالتصغيرُ هنا, قبلَ الحفظِ على الجهاز: ضلعٌ أكبرُ ١٦٠٠ وجودةُ ٧٢٪ تُعطي
+ | نحوَ ثلاثِ مئةِ كيلوبايت تُقرأُ فيها الهويةُ وعقدُ الإيجار. أصغرُ عشرَ
+ | مرّاتٍ من الأصل, وهو ما تحتاجُه شبكةٌ ضعيفةٌ أكثرَ ممّا تحتاجُ دقّةً لا
+ | ينظرُ إليها أحد.
+ |
+ | و«imageOrientation» ليستْ تفصيلاً: بدونَها تنقلبُ صورةُ الجوالِ على جنبِها
+ | عندَ الرسمِ على اللوحة, فتصلُ الهويةُ مقلوبةً إلى من يقرؤُها.
+ |
+ | وكلُّ ما لا يُفَكُّ هنا يمرُّ كما هو: صيغةُ آيفون HEIC لا يقرؤُها كلُّ
+ | متصفّح, وملفُّ PDF ليسَ صورةً أصلاً. ولهذا رُفِعَ السقفُ أيضاً.
+ */
+async function shrunk(file, limits) {
+    if (typeof createImageBitmap !== 'function' || ! file.type?.startsWith('image/')) {
+        return file
+    }
+
+    const edge = limits?.attachment_long_edge ?? 1600
+    const quality = limits?.attachment_quality ?? 0.72
+
+    try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+        const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
+        const width = Math.max(1, Math.round(bitmap.width * scale))
+        const height = Math.max(1, Math.round(bitmap.height * scale))
+
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, width, height)
+        bitmap.close?.()
+
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+
+        // ورقةٌ صغيرةٌ أصلاً قد تكبُرُ بإعادةِ الحفظ. الأصلُ أولى حينَها.
+        if (! blob || blob.size >= file.size) {
+            return file
+        }
+
+        return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+    } catch {
+        // متصفّحٌ لا يقرأُ هذه الصيغة. تمرُّ كما هي, والسقفُ هو الحارس.
+        return file
+    }
+}
+
+export async function queuePaper(clientUuid, original, limits) {
     const room = limits?.attachments_per_family ?? 6
-    const ceiling = limits?.attachment_max_bytes ?? 2 * 1024 * 1024
+    const ceiling = limits?.attachment_max_bytes ?? 6 * 1024 * 1024
+
+    const file = await shrunk(original, limits)
 
     if (file.size > ceiling) {
         throw new PaperRefused('too_large', ceiling)

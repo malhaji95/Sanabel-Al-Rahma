@@ -33,7 +33,7 @@ class FieldAttachmentController extends Controller
     {
         abort_unless($request->user()->can_('record_visit'), 403, __('sanabel.permissions.denied'));
 
-        $max = (int) config('sanabel.field.attachment_max_bytes', 2 * 1024 * 1024);
+        $max = (int) config('sanabel.field.attachment_max_bytes', 6 * 1024 * 1024);
 
         $validated = $request->validate([
             'client_uuid' => ['required', 'uuid'],

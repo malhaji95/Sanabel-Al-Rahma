@@ -112,14 +112,15 @@ it('refuses the seventh paper, whatever the telephone believes', function () {
         ->and(papersOf($this->family)->count())->toBe(6);
 });
 
-it('holds a telephone to two megabytes where the desk may file eight', function () {
+it('holds a telephone under the desk ceiling, and refuses what passes it', function () {
     // The two limits are different numbers on purpose, and the device is not
     // the thing that decides which applies.
     expect((int) config('sanabel.media.max_bytes'))->toBeGreaterThan(
         (int) config('sanabel.field.attachment_max_bytes')
     );
 
-    $response = sendPaper(file: UploadedFile::fake()->create('scan.pdf', 3 * 1024, 'application/pdf'))
+    // T-400 — ستةُ ميغابايتٍ بدلَ اثنين, فالمرفوضُ ما جاوزَها.
+    $response = sendPaper(file: UploadedFile::fake()->create('scan.pdf', 7 * 1024, 'application/pdf'))
         ->assertStatus(422);
 
     // The size is the one refusal the framework words, so this checks it says
@@ -151,8 +152,11 @@ it('tells the device the three numbers it has to obey', function () {
         ->getJson('/api/field/form')->json('limits');
 
     expect($limits['attachments_per_family'])->toBe(6)
-        ->and($limits['attachment_max_bytes'])->toBe(2 * 1024 * 1024)
-        ->and($limits['attachments_wifi_only'])->toBeTrue();
+        ->and($limits['attachment_max_bytes'])->toBe(6 * 1024 * 1024)
+        ->and($limits['attachments_wifi_only'])->toBeTrue()
+        // T-400 — وبمَ يُصغّرُ الصورةَ قبلَ أن يحفظَها.
+        ->and($limits['attachment_long_edge'])->toBe(1600)
+        ->and($limits['attachment_quality'])->toBe(0.72);
 });
 
 /*
