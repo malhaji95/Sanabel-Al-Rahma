@@ -107,15 +107,38 @@ class BrowseCases extends Component
             $this->kind = null;
         }
 
-        $list = $cases->page(
-            $this->supportType,
-            $this->regionId,
-            $page,
-            $perPage,
-            withCovered: true,
-            zakatOnly: $this->zakat,
-            kinds: $this->kind !== null ? [$this->kind] : array_keys($doors),
-        );
+        /*
+         | T-401 — صفحةُ الكفالاتِ بلا أبوابٍ تعرضُ نفسَها فارغة, ولا تُحوّلُ
+         | زائرَها إلى صفحةٍ أخرى.
+         |
+         | «عند الضغط على الكفالات والدخول عليها تظهر الحالات بدل الكفالات»,
+         | ١٢ ديسمبر. وكانَ ذلك تحويلاً مقصوداً حينَ لا تكونُ ثمَّةَ أبواب:
+         | لا أسرةَ منشورةٌ تحملُ «يتيم» أو «أرملة» أو «طالب», أو أنّ الجمعيةَ
+         | أغلقتْ عرضَ نوعِ الكفالة. والقصدُ ألّا يقفَ الزائرُ أمامَ صفحةٍ
+         | فارغة.
+         |
+         | والنتيجةُ أسوأُ ممّا عُولِج: رابطٌ ظاهرٌ يأخذُ من يضغطُه إلى غيرِ
+         | ما وعدَ به, فيقرؤُه كعطب. والصفحةُ الفارغةُ تقولُ الحقيقةَ:
+         | «لا توجد كفالات متاحة حالياً», ومعها الطريقُ إلى الحالات.
+         |
+         | وقائمةُ الأنواعِ الفارغةُ تعني «كلَّ الأنواع» في الطبقةِ تحت, فلو
+         | مرَّ السؤالُ كما هو لعُرِضتْ كلُّ الأسرِ تحتَ عنوانِ «الكفالات» —
+         | وهو بالضبطُ الإفشاءُ الذي حرسَه التحويل (القاعدة ٢). فلا يُسألُ
+         | أصلاً.
+         */
+        $noDoors = $this->sponsorships && $doors === [];
+
+        $list = $noDoors
+            ? ['cards' => [], 'total' => 0]
+            : $cases->page(
+                $this->supportType,
+                $this->regionId,
+                $page,
+                $perPage,
+                withCovered: true,
+                zakatOnly: $this->zakat,
+                kinds: $this->kind !== null ? [$this->kind] : array_keys($doors),
+            );
 
         return view('livewire.browse-cases', [
             // T-208 — the doors that have somebody behind them, in the

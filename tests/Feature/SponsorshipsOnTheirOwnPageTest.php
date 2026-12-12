@@ -118,28 +118,41 @@ it('lets go of a real classification that is not one of the doors', function () 
         ->assertDontSee($poor->file_number);
 });
 
-it('sends the visitor to the list of cases when the association closes the words', function () {
+it('says it is empty rather than showing families when the association closes the words', function () {
     sponsored($this->region, ['orphan']);
 
     Setting::updateOrCreate(['key' => 'show_sponsorship_kind'], ['value_json' => false]);
     Setting::forgetLoaded();
 
     /*
-     | Rule 2 — to be shown a family under «يتيم» is to be told that family
-     | is an orphan file, which is the disclosure this switch governs. With
-     | it closed the page would publish exactly that and call itself a page,
-     | so there is no page: the visitor is sent where every one of these
-     | families already is.
+     | T-401 — «عند الضغط على الكفالات والدخول عليها تظهر الحالات بدل
+     | الكفالات», ١٢ ديسمبر. كانَ تحويلاً مقصوداً, ويُقرأُ كعطب.
+     |
+     | والقاعدةُ ٢ محفوظةٌ كما كانت: أن تُعرَضَ أسرةٌ تحتَ «الكفالات» هو أن
+     | يُقالَ إنّها ملفُّ كفالة, وهذا ما يحكمُه هذا المفتاح. فالصفحةُ تُرسَمُ
+     | ولا أسرةَ فيها.
      */
     Livewire::test(BrowseSponsorships::class)
-        ->assertRedirect(route('cases.browse'));
+        ->assertNoRedirect()
+        ->assertViewHas('total', 0)
+        ->assertSee(__('sanabel.public.no_sponsorships'));
 });
 
-it('sends the visitor away when no published file carries any kind either', function () {
+it('says it is empty when no published file carries any kind either', function () {
     sponsored($this->region, ['poor']);
 
     Livewire::test(BrowseSponsorships::class)
-        ->assertRedirect(route('cases.browse'));
+        ->assertNoRedirect()
+        ->assertViewHas('total', 0)
+        ->assertSee(__('sanabel.public.no_sponsorships'));
+});
+
+it('still answers on its own address with nothing to show', function () {
+    sponsored($this->region, ['poor']);
+
+    $this->get(route('sponsorships.browse'))
+        ->assertOk()
+        ->assertSee(__('sanabel.public.no_sponsorships'));
 });
 
 it('answers on its own address', function () {

@@ -32,9 +32,9 @@ class BrowseSponsorships extends BrowseCases
      */
     public function mount(): void
     {
-        if (app(DonorCaseList::class)->sponsorshipDoors() === []) {
-            $this->redirectRoute('cases.browse', navigate: true);
-        }
+        // T-401 — ولا تحويلَ بعدَ اليوم: الصفحةُ تُرسَمُ وتقولُ إنّها فارغة.
+        // «رابطٌ يأخذُ من يضغطُه إلى غيرِ ما وعدَ به» يُقرأُ كعطب, والفراغُ
+        // المكتوبُ أصدقُ منه. والأسرُ لا تُعرَضُ هنا بلا بابٍ يحملُها.
     }
 
     /**
