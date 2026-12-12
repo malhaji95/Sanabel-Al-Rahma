@@ -32,6 +32,21 @@
                 {{ __('sanabel.funding.covers_month', ['month' => $case['coverage_month_label']]) }}
             </p>
         @endif
+
+        {{-- T-405 — «ماعم يظهر, مبلغ التبرع مثلا اللي يحتاج», 12 December.
+             The card said it, this page asked for a figure without it. It is
+             the figure the box below is filled with, and the sentence beside
+             it says the box may be lowered. --}}
+        @if ($offer)
+            <p class="tabular mt-2 text-sm">
+                <span style="color: var(--text-muted);">{{ __('sanabel.donate_to.family_remaining') }}:</span>
+                <span class="font-bold">{{ number_format($offer) }}</span>
+                <span style="color: var(--text-muted);">{{ \App\Services\Money::label($case['currency']) }}</span>
+            </p>
+            <p class="mt-1 text-xs" style="color: var(--text-muted);">
+                {{ __('sanabel.donate_to.amount_prefilled') }}
+            </p>
+        @endif
     @else
         <h1 class="text-xl">{{ __('sanabel.public.general_donation') }}</h1>
         <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">

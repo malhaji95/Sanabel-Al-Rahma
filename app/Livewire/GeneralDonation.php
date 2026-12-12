@@ -308,8 +308,55 @@ class GeneralDonation extends Component
         $this->campaignId = $this
             ->carriedCampaign((int) request()->query('campaign'))?->getKey();
 
-        $this->beneficiaryId = $this
-            ->carriedCase(null, (string) request()->query('case'))?->getKey();
+        $case = $this->carriedCase(null, (string) request()->query('case'));
+
+        $this->beneficiaryId = $case?->getKey();
+
+        /*
+         | T-405 — «ماعم يظهر, مبلغ التبرع مثلا اللي يحتاج, يتبرع بمبلغ اقل
+         | وينتقل لحاله ثانيه», 12 December, filmed.
+         |
+         | The card said «المتبقي: ١٢٠٠٠٠». The button beside it brought a
+         | visitor here, and here the page named the file and its month and
+         | then asked for a figure it had just stopped showing — an empty box
+         | and nothing to measure it against. A donor who had read the
+         | remainder one screen earlier was being asked to remember it.
+         |
+         | A signed-in donor never had this: `AddToBasket` has offered the
+         | remainder in the box since T-78. So the hole was the guest's
+         | alone, which is the one reader who cannot look it up again.
+         |
+         | The box is filled, not fixed. «يتبرع بمبلغ اقل» is the same
+         | sentence, and lowering the number is all it takes; «وينتقل لحاله
+         | ثانيه» is the browse link that already follows the thanks.
+         */
+        if ($case) {
+            $this->amount = $this->offerFor($case);
+        }
+    }
+
+    /**
+     * What the box offers for a carried file: the stage being funded now, and
+     * the whole remaining month where no stage is set.
+     *
+     * The same two lines `AddToBasket` has read since T-78, so the guest's
+     * box and the donor's box cannot disagree about one family. Null where
+     * there is nothing left to ask for, which leaves the box empty rather
+     * than offering a zero.
+     */
+    private function offerFor(Beneficiary $case): ?int
+    {
+        $coverage = app(CoverageService::class);
+        $month = $coverage->fundableMonth($case);
+
+        if (! $month) {
+            return null;
+        }
+
+        $stage = $coverage->targetRemaining($case, month: $month);
+        $offer = $stage > 0 ? $stage : $coverage->remainingNeed($case, month: $month);
+
+        return $offer > 0 ? $offer : null;
     }
 
     /**
@@ -376,6 +423,13 @@ class GeneralDonation extends Component
             'case' => $case
                 ? (new MaskedCaseResource($case, month: app(CoverageService::class)->fundableMonth($case)))->resolve()
                 : null,
+            /*
+             | T-405 — the figure the box was filled with, said in words above
+             | it. Read from the same method that filled it rather than worked
+             | out again in the view, so the sentence and the box cannot drift
+             | apart by a stage.
+             */
+            'offer' => $case ? $this->offerFor($case) : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
             'signedIn' => (bool) auth()->user()?->givesAsThemselves(),
             // T-386 — زرُّ الدفعِ الفوريّ, لمن فُتِحَ له وحدَه.
