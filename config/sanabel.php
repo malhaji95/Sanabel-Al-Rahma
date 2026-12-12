@@ -92,10 +92,9 @@ return [
          | numbers because the device is not trusted to: a rooted telephone
          | can be told any limit at all.
          |
-         | And they wait for a wireless network by default. A day of visits is
-         | a dozen megabytes, which on a delegate's own bundle is their money.
-         | The switch is theirs to turn off, and the button beside it sends
-         | them now whatever the network is.
+         | They used to wait for a wireless network by default, because a day
+         | of visits was a dozen megabytes and that is the delegate's own
+         | money. Both halves of that reason have gone (T-410, below).
          */
         'attachments_per_family' => (int) env('SANABEL_FIELD_ATTACHMENTS', 6),
 
@@ -123,7 +122,31 @@ return [
          */
         'attachment_long_edge' => (int) env('SANABEL_FIELD_ATTACHMENT_EDGE', 1600),
         'attachment_quality' => (float) env('SANABEL_FIELD_ATTACHMENT_QUALITY', 0.72),
-        'attachments_wifi_only' => (bool) env('SANABEL_FIELD_ATTACHMENTS_WIFI_ONLY', true),
+        /*
+         | T-410 — papers go out on whatever network there is.
+         |
+         | Two things were wrong with waiting for a wireless one, and the
+         | second is the serious one.
+         |
+         |   The price has gone. T-400 shrinks every paper on the device to
+         |   about three hundred kilobytes, so a full day of visits is some
+         |   two megabytes rather than a dozen. The bundle this was protecting
+         |   is no longer being spent.
+         |
+         |   And the gate never worked on half the telephones. `onWifi()` asks
+         |   `navigator.connection`, which Safari on iPhone and Firefox do not
+         |   implement at all — so it answers «not on wi-fi» on those devices
+         |   for ever, wi-fi included. On an iPhone the papers were therefore
+         |   never sent automatically on any network: they sat in the queue
+         |   until the delegate pressed «أرسل الأوراق الآن», and if nobody
+         |   pressed it they were forgotten after `keep_unsent_days`. That is
+         |   part of «الموضوع عم يسبب إلنا مشاكل كبيرة بالعمل الميداني».
+         |
+         | The switch stays, and an association on metered connections can
+         | close it again from `.env`. What changes is which way it points
+         | when nobody has said.
+         */
+        'attachments_wifi_only' => (bool) env('SANABEL_FIELD_ATTACHMENTS_WIFI_ONLY', false),
     ],
 
     /*

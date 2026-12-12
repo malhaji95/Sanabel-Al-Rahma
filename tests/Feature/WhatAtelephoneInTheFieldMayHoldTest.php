@@ -49,7 +49,9 @@ it('sends those numbers to the device, so the application holds no second copy',
         'attachment_max_bytes' => 6 * 1024 * 1024,
         'attachment_long_edge' => 1600,
         'attachment_quality' => 0.72,
-        'attachments_wifi_only' => true,
+        // T-410 — الأوراقُ تخرجُ على أيِّ شبكة: الثمنُ زالَ بعدَ T-400, وبوّابةُ
+        // الواي فاي لم تكنْ تعملُ أصلاً على آيفون.
+        'attachments_wifi_only' => false,
     ]);
 });
 

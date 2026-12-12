@@ -153,7 +153,8 @@ it('tells the device the three numbers it has to obey', function () {
 
     expect($limits['attachments_per_family'])->toBe(6)
         ->and($limits['attachment_max_bytes'])->toBe(6 * 1024 * 1024)
-        ->and($limits['attachments_wifi_only'])->toBeTrue()
+        // T-410 — the device is told to send on whatever network it has.
+        ->and($limits['attachments_wifi_only'])->toBeFalse()
         // T-400 — وبمَ يُصغّرُ الصورةَ قبلَ أن يحفظَها.
         ->and($limits['attachment_long_edge'])->toBe(1600)
         ->and($limits['attachment_quality'])->toBe(0.72);
