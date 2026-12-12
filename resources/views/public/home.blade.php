@@ -375,37 +375,23 @@
         </section>
     @endif
 
-    {{-- ---------- what sets the association apart ------------------------
-         T-327 — «اشتغل على نفس الشكل تماما», 26 November.
+    {{-- ---------- the ways to give, with the six promises between them ----
+         T-407 — «وهذا الي تكون بي الوسط بي أبواب العطاء يكون 4 في اعلى و4
+         الأسفل … وبينهم: ما الذي يجعل عطاءك مع سنابل الوفاء مختلفا»,
+         12 December.
 
-         Six promises used to be drawn here as six icons over six lines of
-         text. Their approved page puts one picture in their place — the
-         association's own artwork, with the heading and the six cards set
-         inside it — so that is what goes here.
+         This reverses T-327, and deliberately. On 26 November their own
+         approved file carried the eight doors together and we put them
+         together; they have read the page since and asked, in their own
+         words and naming the artwork, for the promises to sit in the middle
+         of them. The reason they gave then still holds — a reader choosing
+         between doors wants to see them — so the heading, the lead and the
+         band stay one section, and only the promises come inside it.
 
          A picture that carries words is unreadable to a screen reader and
          invisible to a search engine, so the six headings follow it in text
          that is there for both and drawn for neither. The rows are still the
          association's, which is what keeps that list true when they edit one.
-    --------------------------------------------------------------------- --}}
-    <section id="features" class="mt-10 scroll-mt-24">
-        <img src="{{ asset('images/home/features-six.webp') }}"
-             alt="{{ __('sanabel.public.principles_six') }}"
-             class="mx-auto w-full max-w-3xl rounded-2xl" loading="lazy">
-
-        @if ($advantages->isNotEmpty())
-            <ul class="sr-only">
-                @foreach ($advantages as $advantage)
-                    <li>{{ $advantage->title_ar }}@if ($advantage->body_ar) — {{ $advantage->body_ar }}@endif</li>
-                @endforeach
-            </ul>
-        @endif
-    </section>
-
-    {{-- ---------- the eight ways to give, in one band ---------------------
-         T-327 — they were four, then the promises, then four more. Their page
-         carries the eight together under one heading, and a reader choosing
-         between doors should see all of them at once.
     --------------------------------------------------------------------- --}}
     @if ($tiles->isNotEmpty())
         <section id="zakat" class="mt-10 scroll-mt-24">
@@ -414,7 +400,25 @@
                 {{ __('sanabel.public.giving_doors_lead') }}
             </p>
 
-            <x-home.tiles :tiles="$tiles" />
+            <x-home.tiles :tiles="$tiles->take(4)" />
+
+            <div id="features" class="mt-10 scroll-mt-24">
+                <img src="{{ asset('images/home/features-six.webp') }}"
+                     alt="{{ __('sanabel.public.principles_six') }}"
+                     class="mx-auto w-full max-w-3xl rounded-2xl" loading="lazy">
+
+                @if ($advantages->isNotEmpty())
+                    <ul class="sr-only">
+                        @foreach ($advantages as $advantage)
+                            <li>{{ $advantage->title_ar }}@if ($advantage->body_ar) — {{ $advantage->body_ar }}@endif</li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+
+            @if ($tiles->count() > 4)
+                <x-home.tiles :tiles="$tiles->skip(4)" class="mt-10" />
+            @endif
         </section>
     @endif
 

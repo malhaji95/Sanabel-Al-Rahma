@@ -24,7 +24,9 @@ beforeEach(function () {
 });
 
 it('draws the bands in the order their page draws them', function () {
-    $order = ['id="features"', 'id="zakat"', 'id="health"', 'id="kifaya"', 'id="about"', 'id="faq"', 'id="news"'];
+    // T-407 — the promises moved inside the doors on 12 December, so they
+    // are no longer a band before them but one in the middle of them.
+    $order = ['id="zakat"', 'id="features"', 'id="health"', 'id="kifaya"', 'id="about"', 'id="faq"', 'id="news"'];
 
     $at = array_map(fn ($needle) => strpos($this->html, $needle), $order);
 
@@ -35,22 +37,41 @@ it('draws the bands in the order their page draws them', function () {
     expect($at)->toBe(array_values(collect($at)->sort()->all()));
 });
 
-it('puts the eight doors of giving in one band and not two halves', function () {
+it('keeps the eight doors of giving in one band, four above the promises and four below', function () {
     /*
-     | They were four, then the promises, then four more. A reader choosing
-     | between doors was being shown half of them, something else, and then
-     | the rest.
+     | T-327 put the eight together, because a reader choosing between doors
+     | was being shown half of them, something else, and then the rest.
+     |
+     | T-407 — «يكون 4 في اعلى و4 الأسفل … وبينهم: ما الذي يجعل عطاءك مع
+     | سنابل الوفاء مختلفا», 12 December. They asked for the promises back in
+     | the middle, so the split returns; what does not return is the reader
+     | losing the doors, because all eight are still inside the one band with
+     | its one heading, and nothing of the page comes between them.
      */
     $zakat = strpos($this->html, 'id="zakat"');
     $health = strpos($this->html, 'id="health"');
 
     $band = substr($this->html, $zakat, $health - $zakat);
 
-    foreach (ContentCard::block('tile')->published()->pluck('title_ar') as $door) {
+    $doors = ContentCard::block('tile')->published()->pluck('title_ar');
+
+    expect($doors)->toHaveCount(8);
+
+    foreach ($doors as $door) {
         expect($band)->toContain($door);
     }
 
-    expect(ContentCard::block('tile')->published()->count())->toBe(8);
+    // The promises are inside that band, and they are in the middle of it:
+    // four doors are drawn before them and four after.
+    $promises = strpos($band, 'id="features"');
+
+    expect($promises)->not->toBeFalse('the six promises are not inside the giving band');
+
+    $above = substr($band, 0, $promises);
+    $below = substr($band, $promises);
+
+    expect(collect($doors)->filter(fn ($door) => str_contains($above, $door)))->toHaveCount(4)
+        ->and(collect($doors)->filter(fn ($door) => str_contains($below, $door)))->toHaveCount(4);
 });
 
 it('carries the bands their page has and this one never had', function () {
