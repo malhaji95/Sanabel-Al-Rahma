@@ -317,8 +317,9 @@ class GeneralDonation extends Component
     {
         $this->showHeading = $showHeading;
 
-        $this->campaignId = $this
-            ->carriedCampaign((int) request()->query('campaign'))?->getKey();
+        $campaign = $this->carriedCampaign((int) request()->query('campaign'));
+
+        $this->campaignId = $campaign?->getKey();
 
         $case = $this->carriedCase(null, (string) request()->query('case'));
 
@@ -345,6 +346,41 @@ class GeneralDonation extends Component
         if ($case) {
             $this->amount = $this->offerFor($case);
         }
+
+        /*
+         | T-411 — and the فزعة by the same reading. Its card says «المتبقي»
+         | and its page said the name and then asked for a figure, which is
+         | the hole T-405 closed for a family. The campaign comes second
+         | because the page's own heading reads the campaign first, so a
+         | donor who somehow carried both is answered about the one they are
+         | being told about.
+         */
+        if ($campaign) {
+            $this->amount = $this->offerForCampaign($campaign);
+        }
+    }
+
+    /**
+     * What the box offers for a carried فزعة: the goal less what has been
+     * collected, which is the figure its own card calls «المتبقي».
+     *
+     * Reservations are deliberately not subtracted: the card does not
+     * subtract them either, and a box that disagreed with the card a donor
+     * read one screen earlier is the defect this is closing. Overshoot is
+     * what the mandatory surplus policy is for.
+     *
+     * Null for a door that stands open with no goal (T-263) — there is no
+     * remainder to offer — and null once nothing is left.
+     */
+    private function offerForCampaign(Campaign $campaign): ?int
+    {
+        if ($campaign->isOpenEnded()) {
+            return null;
+        }
+
+        $outstanding = (int) $campaign->goal_amount - $campaign->collectedAmount();
+
+        return $outstanding > 0 ? $outstanding : null;
     }
 
     /**
@@ -424,9 +460,10 @@ class GeneralDonation extends Component
     public function render()
     {
         $case = $this->carriedCase($this->beneficiaryId);
+        $campaign = $this->campaignId ? Campaign::find($this->campaignId) : null;
 
         return view('livewire.general-donation', [
-            'campaign' => $this->campaignId ? Campaign::find($this->campaignId) : null,
+            'campaign' => $campaign,
             /*
              | Rule 2 — a family on a donor's screen is a masked family, from
              | the one resource that is allowed to put it there, even for the
@@ -442,6 +479,11 @@ class GeneralDonation extends Component
              | apart by a stage.
              */
             'offer' => $case ? $this->offerFor($case) : null,
+            /*
+             | T-411 — the فزعة's remainder, read from the method that filled
+             | the box rather than worked out again in the view.
+             */
+            'campaignOffer' => $campaign ? $this->offerForCampaign($campaign) : null,
             'transferWallet' => app(TransferRouting::class)->wallet(),
             'signedIn' => (bool) auth()->user()?->givesAsThemselves(),
             // T-386 — زرُّ الدفعِ الفوريّ, لمن فُتِحَ له وحدَه.

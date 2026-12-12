@@ -24,6 +24,21 @@
         <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
             {{ __('sanabel.donate_to.help') }}
         </p>
+
+        {{-- T-411 — the فزعة's remainder, for the same reason the family's is
+             drawn: its card says «المتبقي» and this page was asking for a
+             figure it had stopped showing. A door that stands open with no
+             goal has no remainder, and says nothing rather than a zero. --}}
+        @if ($campaignOffer)
+            <p class="tabular mt-2 text-sm">
+                <span style="color: var(--text-muted);">{{ __('sanabel.donate_to.campaign_remaining') }}:</span>
+                <span class="font-bold">{{ number_format($campaignOffer) }}</span>
+                <span style="color: var(--text-muted);">{{ \App\Services\Money::label($campaign->currency) }}</span>
+            </p>
+            <p class="mt-1 text-xs" style="color: var(--text-muted);">
+                {{ __('sanabel.donate_to.amount_prefilled') }}
+            </p>
+        @endif
     {{-- T-370 — and the family, by the same route and for the same reason:
          without it the page read as general giving and that family's bar
          stayed where it was while the association held the money. --}}
