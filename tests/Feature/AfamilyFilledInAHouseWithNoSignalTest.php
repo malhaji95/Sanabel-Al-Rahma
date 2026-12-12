@@ -234,3 +234,40 @@ it('opens to nobody who does not work in the field', function () {
         ->postJson('/api/field/families/sync', ['families' => [familyPayload()]])
         ->assertForbidden();
 });
+
+it('gives the family its file number, and never asks the delegate for one', function () {
+    /*
+     | T-403 — «رقم الملف لازم يتم توليده تلقائيا», ١١ ديسمبر.
+     |
+     | وكانَ صندوقاً إلزامياً يُكتَبُ في بيتٍ بلا شبكةٍ ولا طريقَ لسؤالِ ما
+     | الرقمُ التالي, ومن هنا جاءَ عطبُ T-375: قريتانِ تختارانِ الرقمَ نفسَه,
+     | والثانيةُ تُرَدُّ بعدَ أن أُنجِزَ العمل.
+     */
+    $payload = familyPayload();
+    unset($payload['values']['beneficiaries']['file_number']);
+
+    $response = push($payload)->assertCreated();
+
+    $family = Beneficiary::withoutGlobalScopes()->sole();
+
+    expect($family->file_number)->toStartWith('SWA-')
+        ->and($response->json('accepted.0.file_number'))->toBe($family->file_number);
+});
+
+it('gives two families filled in the same hour two different numbers', function () {
+    $first = familyPayload();
+    $second = familyPayload();
+    unset($first['values']['beneficiaries']['file_number'], $second['values']['beneficiaries']['file_number']);
+
+    push($first)->assertCreated();
+    push($second)->assertCreated();
+
+    expect(Beneficiary::withoutGlobalScopes()->pluck('file_number')->unique())->toHaveCount(2);
+});
+
+it('no longer puts a box for the number on the form at all', function () {
+    $fields = collect(test()->actingAs(test()->delegate, 'sanctum')->getJson('/api/field/form')->json('steps'))
+        ->pluck('groups')->flatten(1)->pluck('fields')->flatten(1)->pluck('name');
+
+    expect($fields)->not->toContain('file_number');
+});

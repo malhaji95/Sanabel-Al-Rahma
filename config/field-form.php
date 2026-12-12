@@ -23,7 +23,6 @@ return [
 
     'beneficiary.step_identity' => [
         ['table' => 'beneficiaries', 'repeats' => false, 'fields' => [
-            ['name' => 'file_number', 'type' => 'text', 'required' => true, 'label' => 'sanabel.beneficiary.file_number'],
             ['name' => 'legacy_file_no', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.legacy_file_no'],
             ['name' => 'national_id_encrypted', 'type' => 'text', 'required' => true, 'label' => 'sanabel.beneficiary.national_id'],
             ['name' => 'first_name', 'type' => 'text', 'required' => true, 'label' => 'sanabel.beneficiary.first_name'],

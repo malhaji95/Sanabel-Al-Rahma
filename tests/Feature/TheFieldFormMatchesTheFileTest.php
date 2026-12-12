@@ -61,8 +61,9 @@ it('describes the whole file and not a short version of it', function () {
     $steps = config('field-form');
     $repeats = collect($steps)->flatten(1)->where('repeats', true);
 
+    // T-403 — ١٨٥ بعدَ أن سقطَ صندوقُ رقمِ الملف: الخادمُ يُعطيه.
     expect($steps)->toHaveCount(10)
-        ->and(schemaFields())->toHaveCount(186)
+        ->and(schemaFields())->toHaveCount(185)
         ->and($repeats)->toHaveCount(8);
 });
 
@@ -105,7 +106,8 @@ it('sends those words to the device, already in Arabic', function () {
     $fields = collect($steps)->pluck('groups')->flatten(1)->pluck('fields')->flatten(1);
 
     // A telephone with no signal cannot ask what to call a box.
-    expect($fields)->toHaveCount(186);
+    // T-403 — ١٨٥ بعدَ أن سقطَ صندوقُ رقمِ الملف: الخادمُ يُعطيه.
+    expect($fields)->toHaveCount(185);
 
     foreach ($fields as $field) {
         expect($field['label'])->not->toStartWith('sanabel.');

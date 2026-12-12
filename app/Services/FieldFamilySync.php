@@ -144,9 +144,24 @@ class FieldFamilySync
             ]));
         }
 
-        return DB::transaction(function () use ($values, $payload, $delegate, $clientUuid, $schema) {
+        return DB::transaction(function () use ($values, $payload, $delegate, $clientUuid, $schema, $wanted) {
             $family = Beneficiary::create([
                 ...$this->clean($values),
+
+                /*
+                 | T-403 — والرقمُ من الخادم, لا من يدِ المندوب.
+                 |
+                 | «رقم الملف لازم يتم توليده تلقائيا», ١١ ديسمبر. وكانَ صندوقاً
+                 | إلزامياً يُكتَبُ في بيتٍ بلا شبكةٍ ولا طريقَ لسؤالِ ما الرقمُ
+                 | التالي, ومن هنا جاءَ عطبُ T-375: قريتانِ تختارانِ الرقمَ
+                 | نفسَه, والثانيةُ تُرَدُّ بعدَ أن أُنجِزَ العمل.
+                 |
+                 | فالرقمُ يُعطى هنا, داخلَ العملِ نفسِه الذي يكتبُ الصفَّ,
+                 | فلا تصادمَ ولا كتابةَ يدوية. والحارسُ أعلاه يبقى لملفٍّ
+                 | يحملُ رقماً قديماً جاءَ من دفترٍ ورقيّ.
+                 */
+                'file_number' => $wanted !== '' ? $wanted : Beneficiary::nextFileNumber(),
+
                 'client_uuid' => $clientUuid,
                 'national_id_hash' => Beneficiary::hashNationalId((string) ($values['national_id_encrypted'] ?? '')),
                 'source' => 'field',
