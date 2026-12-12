@@ -54,6 +54,24 @@
         </h3>
     @endif
 
+    {{--
+        T-406 — «نحتاج رقم الملف يظهر بالصفحة الرئيسي ورقم الملف ليس الحالات»,
+        12 December.
+
+        Every فزعة has minted its own number on creation since T-263, and the
+        money given to it is booked against that number. It was simply never
+        drawn anywhere a donor could read it back — so a donor who gave to one
+        and wanted to ask about it had the association's word for which one it
+        was and nothing else. Drawn on all three variants, the front page
+        included, because the front page is where they asked for it.
+    --}}
+    @if ($campaign->reference_no)
+        <p class="mt-1 text-xs" style="color: var(--text-muted);">
+            {{ __('sanabel.campaign.reference_no') }}:
+            <span class="tabular font-semibold" dir="ltr">{{ $campaign->reference_no }}</span>
+        </p>
+    @endif
+
     @if ($campaign->body_ar)
         <p @class([
             'mt-2 text-sm leading-relaxed',
