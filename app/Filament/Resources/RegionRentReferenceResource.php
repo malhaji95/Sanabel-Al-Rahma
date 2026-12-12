@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\RegionRentReferenceResource\Pages;
+use App\Models\Region;
 use App\Models\RegionRentReference;
 use App\Services\Money;
 use App\Services\ReferenceImporter;
@@ -38,7 +39,32 @@ class RegionRentReferenceResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\Select::make('region_id')->label(__('sanabel.beneficiary.region'))->relationship('region', 'name_ar')->searchable()->preload()->required(),
+            /*
+             | T-404 — «مجموعة نقدر نختار لها عدة قرى», ١١ ديسمبر.
+             |
+             | قيمةُ إيجارٍ واحدةٌ تصلحُ لعشرِ قرىً متجاورة, وإدخالُها عشرَ
+             | مرّاتٍ عشرُ فرصٍ لكتابةِ رقمٍ مختلفٍ في المرّةِ السابعة.
+             |
+             | والصفُّ يبقى صفّاً لقريةٍ واحدةٍ كما كان: الجدولُ لا يتغيّر,
+             | وإنّما الشاشةُ تكتبُ عدّةَ صفوفٍ بضغطةٍ واحدة. ولذلك يظهرُ
+             | الاختيارُ المتعدّدُ عندَ الإضافةِ وحدَها؛ وصفٌّ قائمٌ يُعدَّلُ
+             | بقريتِه هو.
+             */
+            Forms\Components\Select::make('region_ids')
+                ->label(__('sanabel.rent_reference.regions'))
+                ->helperText(__('sanabel.rent_reference.regions_help'))
+                ->multiple()
+                ->required()
+                ->searchable()
+                ->preload()
+                ->dehydrated(false)
+                ->options(fn () => Region::query()
+                    ->whereNotIn('type', ['governorate'])
+                    ->orderBy('name_ar')
+                    ->pluck('name_ar', 'id'))
+                ->visibleOn('create'),
+
+            Forms\Components\Select::make('region_id')->label(__('sanabel.beneficiary.region'))->relationship('region', 'name_ar')->searchable()->preload()->required()->visibleOn('edit'),
             Forms\Components\Select::make('family_size_band')->label(__('sanabel.rent_reference.band'))->options(['1-3' => '1-3', '4-6' => '4-6', '7+' => '7+'])->required(),
             Forms\Components\TextInput::make('reference_rent')
                 ->label(__('sanabel.rent_reference.amount'))
