@@ -303,8 +303,20 @@ class GeneralDonation extends Component
      * takes the donation, as general money, and says nothing about a
      * destination the money would not reach.
      */
-    public function mount(): void
+    /*
+     | T-409 — «موضوع التبرع السريع ممكن تضيفه على الصفحة الرئيسية»,
+     | 12 December.
+     |
+     | The screen is the same one; what changes is that it is no longer alone
+     | on its page. A page has one first heading, and the front page's is its
+     | own, so the band there draws the heading and this component does not.
+     */
+    public bool $showHeading = true;
+
+    public function mount(bool $showHeading = true): void
     {
+        $this->showHeading = $showHeading;
+
         $this->campaignId = $this
             ->carriedCampaign((int) request()->query('campaign'))?->getKey();
 
