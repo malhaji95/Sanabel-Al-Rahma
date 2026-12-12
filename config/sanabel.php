@@ -579,9 +579,45 @@ return [
          | identity belongs; this is the legal one, and the two sit in
          | different places on the card for that reason.
          */
+        /*
+         | T-408 — on 12 December they sent the footer text they want, and it
+         | spells both of these differently: «مؤسسة سنابل الوفاء» without
+         | «الخيرية», and «(3100/ت/ر/ق)» with the parts in the other order.
+         |
+         | These two stay as they are, and deliberately. They were not
+         | guessed: T-254 and T-255 read them off the ministry's own decision
+         | of 30 October, and they are printed on the gift card and on the
+         | receipt, where a licence number is a legal claim and not a caption.
+         | A message typed at midnight is weaker evidence than the decision
+         | itself, and the association is one line on the settings screen away
+         | from their own spelling if they want it — which is what a setting
+         | is for.
+         |
+         | The sentence that binds them in the footer is theirs, word for
+         | word; it is `sanabel.public.licence_line`.
+         */
         'association_legal_name' => 'مؤسسة سنابل الوفاء الخيرية',
         'association_licence_no' => 'ت ر/ق/3100',
         'association_website' => '',
+
+        /*
+         | T-408 — «نحتاج علامتهم وعند الضغط عليهم يذهب إلى هناك … كذالك أضافة
+         | باقي المنصات مشان بس نعمل حساب يتم أضافتهم يكونو جاهزين ضمن النظام
+         | من داخل مو خارجي», 12 December.
+         |
+         | One row per platform the identity has an icon for. Empty means the
+         | association has no account there yet, and an empty row draws
+         | nothing: a circle leading nowhere is worse than no circle, which is
+         | the reason the footer carried none until today. The two they gave
+         | are filled; the rest wait here for the day an account exists, and
+         | that day is a line typed on the settings screen, not a deployment.
+         */
+        'social_facebook' => 'https://www.facebook.com/share/1Q88T2Raix/',
+        'social_instagram' => 'https://www.instagram.com/sanabelalwafa82',
+        'social_x' => '',
+        'social_youtube' => '',
+        'social_whatsapp' => '',
+        'social_snapchat' => '',
 
         /*
          | T-258 — «يُضاف بعد الاعتماد الرسمي — لن نعرض رقمًا افتراضيًا»,

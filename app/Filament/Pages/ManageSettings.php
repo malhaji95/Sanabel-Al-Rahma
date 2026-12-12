@@ -179,6 +179,23 @@ class ManageSettings extends Page implements HasForms
                     ->helperText(__('sanabel.settings.help.association_channels')),
 
                 /*
+                 | T-408 — «كذالك أضافة باقي المنصات مشان بس نعمل حساب يتم
+                 | أضافتهم يكونو جاهزين ضمن النظام من داخل مو خارجي»,
+                 | 12 December.
+                 |
+                 | One box per platform the identity has an icon for, all of
+                 | them here whether an account exists or not: the day one
+                 | does, it is a line typed on this screen and the circle
+                 | appears in the footer. An empty box draws nothing.
+                 */
+                ...collect(\App\Services\SocialLinks::PLATFORMS)
+                    ->map(fn (string $platform) => Forms\Components\TextInput::make('social_'.$platform)
+                        ->label(__('sanabel.social.'.$platform))
+                        ->helperText(__('sanabel.settings.help.social_links'))
+                        ->url())
+                    ->all(),
+
+                /*
                  | T-95 — OPS-03. Who hears a security alert. Roles rather than
                  | addresses: an address in a settings row is a copy that goes
                  | stale the day someone leaves, and a role follows whoever
@@ -303,6 +320,8 @@ class ManageSettings extends Page implements HasForms
         foreach ([
             'association_legal_name', 'association_licence_no', 'association_website',
             'association_email', 'association_phone', 'association_social',
+            // T-408 — one row per platform, saved as typed and trimmed.
+            ...array_map(fn (string $platform) => 'social_'.$platform, \App\Services\SocialLinks::PLATFORMS),
         ] as $key) {
             Setting::put($key, trim((string) ($state[$key] ?? '')));
             unset($state[$key]);

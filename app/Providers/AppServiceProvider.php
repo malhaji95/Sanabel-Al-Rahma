@@ -123,6 +123,20 @@ class AppServiceProvider extends ServiceProvider
             $view->with([
                 'navLinks' => Features::drawable($links->get('nav_link', collect())),
                 'footerLinks' => Features::drawable($links->get('footer_link', collect())),
+                /*
+                 | T-408 — the association's own accounts and its own licence,
+                 | in the band that closes every page. Settings are loaded once
+                 | per request, so these cost no query of their own.
+                 */
+                'socialLinks' => \App\Services\SocialLinks::drawable(),
+                'legalName' => trim((string) \App\Models\Setting::value(
+                    'association_legal_name',
+                    config('sanabel.setting_defaults.association_legal_name')
+                )),
+                'licenceNo' => trim((string) \App\Models\Setting::value(
+                    'association_licence_no',
+                    config('sanabel.setting_defaults.association_licence_no')
+                )),
             ]);
         });
 

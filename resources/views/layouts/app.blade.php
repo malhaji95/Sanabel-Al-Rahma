@@ -230,9 +230,11 @@
          which is what that variant is for, and the links sit beside it instead
          of under it.
 
-         The social circles their file draws are not here: nothing in this
-         system holds the association's own accounts, and five icons leading
-         nowhere are worse than none. They go in the day the addresses do. --}}
+         T-408 — and the social circles their file draws are here now. They
+         were held back because nothing in this system held the association's
+         own accounts, and five icons leading nowhere are worse than none;
+         the addresses are rows on the settings screen as of today, and a row
+         they have not typed still draws nothing. --}}
     <footer id="footer" class="mt-16 scroll-mt-24" style="background-color: var(--brand-green-dark, #103a28); color: #eaf5ee;">
         <div class="mx-auto max-w-6xl px-4 py-10">
             <div class="flex flex-col items-start gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -263,9 +265,44 @@
                 </nav>
             </div>
 
+            {{-- T-408 — «نحتاج علامتهم وعند الضغط عليهم يذهب إلى هناك»,
+                 12 December. Each circle is named for a reader who cannot see
+                 it, opens in its own tab, and is drawn only for an account
+                 that exists. --}}
+            @if (! empty($socialLinks))
+                <ul class="mt-8 flex flex-wrap items-center gap-3"
+                    aria-label="{{ __('sanabel.social.heading') }}">
+                    @foreach ($socialLinks as $social)
+                        <li>
+                            <a href="{{ $social['url'] }}" target="_blank" rel="noopener noreferrer"
+                               class="flex h-10 w-10 items-center justify-center rounded-full no-underline transition"
+                               style="background-color: rgba(255,255,255,0.1); color: #eaf5ee;"
+                               title="{{ __('sanabel.social.'.$social['platform']) }}">
+                                <x-brand.icon :name="$social['platform']" class="h-5 w-5" />
+                                <span class="sr-only">{{ __('sanabel.social.'.$social['platform']) }}</span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+
             <div class="rule-gold my-6"></div>
 
-            <p class="text-xs" style="color: #b7d4c3;">
+            {{-- T-408 — «حبيبنا نحتاج أضافة أسفل الصفحة: ترخيص سنابل الوفاء»,
+                 12 December, with the wording they sent. The name and the
+                 number are rows the association edits; the sentence that
+                 binds them is theirs too, and it is one string. --}}
+            @if ($legalName !== '')
+                <p class="text-sm font-semibold" style="color: #eaf5ee;">{{ $legalName }}</p>
+            @endif
+
+            @if ($licenceNo !== '')
+                <p class="mt-1 text-xs leading-relaxed" style="color: #cfe6d8;">
+                    {{ __('sanabel.public.licence_line', ['licence' => $licenceNo]) }}
+                </p>
+            @endif
+
+            <p class="mt-3 text-xs" style="color: #b7d4c3;">
                 {{ __('sanabel.app_name') }} — {{ __('sanabel.public.footer') }}
             </p>
         </div>
