@@ -707,19 +707,25 @@ class BeneficiaryResource extends Resource
                              | filled, and a head who is renamed does not leave
                              | her children carrying the old name.
                              */
+                            /*
+                             | T-402 — والكنيةُ وحدَها تسألُ عن جنسِ ربِّ
+                             | الأسرة: تُورَثُ إن كانَ رجلاً, وتُسألُ إن كانتْ
+                             | امرأةً لأنّ أولادَها يحملونَ كنيةَ أبيهم لا
+                             | كنيةَ أهلِها.
+                             */
                             Forms\Components\TextInput::make('family_name_ar')
                                 ->label(__('sanabel.household_member.family_name'))
-                                ->helperText(fn (Forms\Get $get) => FamilyNames::inheritsFromHead($get('relation'))
+                                ->helperText(fn (Forms\Get $get) => FamilyNames::surnameIsInherited($get('relation'), $get('../../gender'))
                                     ? __('sanabel.household_member.taken_from_the_file')
                                     : __('sanabel.household_member.family_name_help'))
-                                ->disabled(fn (Forms\Get $get) => FamilyNames::inheritsFromHead($get('relation')))
+                                ->disabled(fn (Forms\Get $get) => FamilyNames::surnameIsInherited($get('relation'), $get('../../gender')))
                                 ->dehydrated()
                                 ->afterStateHydrated(fn (Forms\Components\TextInput $component, Forms\Get $get) => self::fillInheritedName(
                                     $component,
-                                    FamilyNames::surnameFor($get('relation'), $get('../../family_name')),
+                                    FamilyNames::surnameFor($get('relation'), $get('../../family_name'), $get('../../gender')),
                                 ))
-                                ->dehydrateStateUsing(fn (?string $state, Forms\Get $get) => FamilyNames::inheritsFromHead($get('relation'))
-                                    ? FamilyNames::surnameFor($get('relation'), $get('../../family_name'))
+                                ->dehydrateStateUsing(fn (?string $state, Forms\Get $get) => FamilyNames::surnameIsInherited($get('relation'), $get('../../gender'))
+                                    ? FamilyNames::surnameFor($get('relation'), $get('../../family_name'), $get('../../gender'))
                                     : $state),
 
                             Forms\Components\TextInput::make('father_name_ar')
@@ -797,7 +803,9 @@ class BeneficiaryResource extends Resource
                                     // researcher sees what the file already
                                     // knows instead of typing it again.
                                     if (FamilyNames::inheritsFromHead($state)) {
-                                        $set('family_name_ar', FamilyNames::surnameFor($state, $get('../../family_name')));
+                                        // T-402 — وتبقى فارغةً لتُكتَبَ حيثُ
+                                        // لا تُورَث.
+                                        $set('family_name_ar', FamilyNames::surnameFor($state, $get('../../family_name'), $get('../../gender')));
                                         $set('father_name_ar', self::parentName($get, 'father', $state));
                                         $set('mother_name_ar', self::parentName($get, 'mother', $state));
                                     }
@@ -3180,7 +3188,10 @@ class BeneficiaryResource extends Resource
                 continue;
             }
 
-            $members[$key]['family_name_ar'] = FamilyNames::surnameFor($relation, $family);
+            // T-402 — الكنيةُ من ربِّ الأسرةِ حينَ يكونُ الأب؛ وإلّا فما كُتِب.
+            $members[$key]['family_name_ar'] = FamilyNames::surnameIsInherited($relation, $gender)
+                ? FamilyNames::surnameFor($relation, $family, $gender)
+                : ($member['family_name_ar'] ?? null);
             $members[$key]['father_name_ar'] = FamilyNames::fatherFor($relation, $gender, $first, $spouse);
             $members[$key]['mother_name_ar'] = FamilyNames::motherFor($relation, $gender, $first, $spouse);
         }

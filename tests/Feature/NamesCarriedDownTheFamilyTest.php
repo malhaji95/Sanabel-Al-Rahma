@@ -38,7 +38,7 @@ it('asks rather than guesses for everybody else', function () {
     // mother, a wife and «أخرى» are nobody's child on this file.
     foreach (['brother', 'sister', 'mother', 'father', 'spouse', 'other', 'head'] as $relation) {
         expect(FamilyNames::inheritsFromHead($relation))->toBeFalse()
-            ->and(FamilyNames::surnameFor($relation, 'الحلبي'))->toBeNull()
+            ->and(FamilyNames::surnameFor($relation, 'الحلبي', 'male'))->toBeNull()
             ->and(FamilyNames::fatherFor($relation, 'male', 'أحمد', 'سعاد'))->toBeNull();
     }
 });
@@ -48,7 +48,7 @@ it('guesses nothing from a head who has not said which parent they are', functio
         ->and(FamilyNames::motherFor('son', null, 'أحمد', 'سعاد'))->toBeNull()
         // A spouse nobody has named yet is not an empty name on the row.
         ->and(FamilyNames::motherFor('son', 'male', 'أحمد', null))->toBeNull()
-        ->and(FamilyNames::surnameFor('son', null))->toBeNull();
+        ->and(FamilyNames::surnameFor('son', null, 'male'))->toBeNull();
 });
 
 it('saves a son with the file’s surname and both his parents, unasked', function () {
@@ -169,4 +169,64 @@ it('never publishes a dependant’s name, however many boxes now hold one', func
         ->not->toContain('الحلبي')
         ->not->toContain('أحمد')
         ->not->toContain('سعاد');
+});
+
+it('gives a child the surname of their father, not of the woman who heads the file', function () {
+    /*
+     | T-402 — «الاولاد ياخذو كنيه صاحب الطلب حتى ولو كانت الام من كنية اخرى
+     | يصير الاسم مختلف وهذا يعتبر خطا», ١١ ديسمبر.
+     |
+     | T-175 كتبَ «الابنُ يأخذُ كنيةَ الأب», وكتبتُها أنا على أنّ ربَّ الأسرةِ
+     | هو الأب. وأكثرُ ملفاتِ هذه الجمعيةِ أرامل: الأمُّ تحملُ كنيةَ أهلِها
+     | وأولادُها كنيةَ أبيهم. فكانتِ الطفلةُ تُعطى كنيةَ خالِها, والحقلُ
+     | مُقفَلٌ في وجهِ من يُصحّحُه.
+     */
+    expect(FamilyNames::surnameFor('son', 'الحلبي', 'male'))->toBe('الحلبي')
+        ->and(FamilyNames::surnameFor('daughter', 'الحلبي', 'female'))->toBeNull()
+        // ولا تُخمَّنُ حيثُ لم يُجَبْ عن جنسِ ربِّ الأسرة.
+        ->and(FamilyNames::surnameFor('son', 'الحلبي', null))->toBeNull();
+});
+
+it('leaves the surname to be written where it is not inherited', function () {
+    expect(FamilyNames::surnameIsInherited('son', 'male'))->toBeTrue()
+        ->and(FamilyNames::surnameIsInherited('son', 'female'))->toBeFalse()
+        ->and(FamilyNames::surnameIsInherited('brother', 'male'))->toBeFalse();
+});
+
+it('keeps the father’s surname on a daughter in a file a widow heads', function () {
+    /*
+     | T-402 — الحالةُ التي أرسلتْها الجمعيةُ بصورتِها: «اسم الأب: محمد احمد
+     | الفالوجي» و«الكنية: الحريري». الطفلةُ أُعطِيَتْ كنيةَ غيرِ أبيها, لأنّ
+     | ربَّ الأسرةِ أمُّها.
+     */
+    $case = familyOf($this->region, adults: 1, children: 0, attributes: [
+        'first_name' => 'سعاد',
+        'family_name' => 'الحريري',
+        'gender' => 'female',
+        'marital_status' => 'widowed',
+        'spouse_name_ar' => 'محمد',
+        'birth_date' => '1985-01-01',
+    ]);
+
+    Livewire\Livewire::test(EditBeneficiary::class, ['record' => $case->getRouteKey()])
+        ->fillForm([
+            'members' => [memberRow([
+                'name_ar' => 'سارة',
+                'relation' => 'daughter',
+                'gender' => 'female',
+                'birth_year' => 2019,
+                'person_class' => 'child',
+                'family_name_ar' => 'الفالوجي',
+            ])],
+            ...gatesAnsweredNo(),
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $daughter = Beneficiary::withoutGlobalScopes()->find($case->getKey())->members()->first();
+
+    expect($daughter->family_name_ar)->toBe('الفالوجي')
+        // واسمُ الأبِّ ما يزالُ يُقرأُ من الملفِّ كما كان: الزوجُ الذي سُمّي.
+        ->and($daughter->father_name_ar)->toBe('محمد')
+        ->and($daughter->mother_name_ar)->toBe('سعاد');
 });

@@ -32,10 +32,40 @@ class FamilyNames
         return in_array($relation, self::CARRIES_THE_HEADS_NAMES, true);
     }
 
-    /** The surname a child carries: the head's own, and nobody else's. */
-    public static function surnameFor(?string $relation, ?string $headFamilyName): ?string
+    /**
+     * T-402 — وهل الكنيةُ بالذات مُورَثةٌ في هذا الملف؟
+     *
+     * اسمُ الأبِ واسمُ الأمِّ يُقرآنِ من الملفِّ لكلِّ ابنٍ وابنة, لأنّ الملفَّ
+     * يحملُهما: ربُّ الأسرةِ أحدُهما والزوجُ الذي سُمّيَ هو الآخر. أمّا الكنيةُ
+     * فتُقرأُ من ربِّ الأسرةِ وحدَه, فلا تصحُّ إلّا إن كانَ هو الأب.
+     */
+    public static function surnameIsInherited(?string $relation, ?string $headGender): bool
     {
-        return self::inheritsFromHead($relation) ? ($headFamilyName ?: null) : null;
+        return self::inheritsFromHead($relation) && $headGender === 'male';
+    }
+
+    /**
+     * The surname a child carries: their father's.
+     *
+     * T-402 — «الاولاد ياخذو كنيه صاحب الطلب حتى ولو كانت الام من كنية اخرى
+     * يصير الاسم مختلف وهذا يعتبر خطا», 11 ديسمبر. وهم محقّون.
+     *
+     * T-175 كتبَ القاعدةَ «الابن يأخذُ كنيةَ الأب», وكتبتُها أنا على أنّ ربَّ
+     * الأسرةِ هو الأب. وأكثرُ ملفاتِ هذه الجمعيةِ أرامل: ربُّ الأسرةِ امرأةٌ
+     * تحملُ كنيةَ أهلِها, وأولادُها يحملونَ كنيةَ أبيهم المتوفّى. فكانَ النظامُ
+     * يُعطي الطفلةَ كنيةَ خالِها ويُقفِلُ الحقلَ في وجهِ من يُصحّحُه.
+     *
+     * فالكنيةُ تُورَثُ حينَ يكونُ ربُّ الأسرةِ رجلاً, أي حينَ يكونُ هو الأبَ.
+     * وما عدا ذلك تُسأل, وهو ما يعنيه الفراغُ هنا — ومنه ربُّ أسرةٍ لم
+     * يُجَبْ عن جنسِه, فلا يُخمَّن.
+     */
+    public static function surnameFor(?string $relation, ?string $headFamilyName, ?string $headGender = null): ?string
+    {
+        if (! self::inheritsFromHead($relation) || $headGender !== 'male') {
+            return null;
+        }
+
+        return $headFamilyName ?: null;
     }
 
     /**
