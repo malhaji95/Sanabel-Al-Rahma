@@ -28,6 +28,20 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    /*
+     | T-438 — MTN Syria's HTTP gateway for short messages. The three values
+     | come from the server's environment and nowhere else: the gateway takes
+     | the password in its query string, so the full address is a secret too
+     | and is never logged, stored or shown (see App\Services\MtnSms).
+     */
+    'mtn_sms' => [
+        'url' => 'https://services.mtnsyr.com:7443/general/MTNSERVICES/ConcatenatedSender.aspx',
+        'user' => env('MTN_SMS_USER'),
+        'pass' => env('MTN_SMS_PASS'),
+        // An empty line in .env reads as '', which is not «unset».
+        'from' => env('MTN_SMS_FROM') ?: 'Sanabel',
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

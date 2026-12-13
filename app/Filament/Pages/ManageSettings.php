@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\AuditLog;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\Setting;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\AnonymiseService;
 use App\Services\Features;
+use App\Services\MtnSms;
 use App\Services\SocialLinks;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -129,7 +131,8 @@ class ManageSettings extends Page implements HasForms
          | a door the administrator can open for himself is not a door.
          */
         $switches = collect(config('sanabel.setting_defaults'))
-            ->filter(fn ($default) => is_bool($default))
+            // T-438 — the SMS switch is drawn in its own section below.
+            ->filter(fn ($default, $key) => is_bool($default) && $key !== 'sms_enabled')
             ->map(fn ($default, $key) => Forms\Components\Toggle::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
                 ->helperText(__('sanabel.settings.help.'.$key))
@@ -179,7 +182,7 @@ class ManageSettings extends Page implements HasForms
         ];
 
         return $form
-            ->schema(array_merge($numeric, $switches, $doors, [
+            ->schema(array_merge($numeric, $switches, $doors, [$this->smsSection()], [
                 Forms\Components\TextInput::make('platform_wallet_number')
                     ->label(__('sanabel.settings.keys.platform_wallet_number')),
 
@@ -380,6 +383,13 @@ class ManageSettings extends Page implements HasForms
             unset($state[$key]);
         }
 
+        // T-438 — held to the templates that exist; anything else is dropped.
+        Setting::put('sms_types', array_values(array_intersect(
+            array_keys(self::smsTemplates()),
+            (array) ($state['sms_types'] ?? []),
+        )));
+        unset($state['sms_types']);
+
         // T-240 — the two audiences and the association's own week. Stored
         // as they came, and held to the keys the screen offered.
         foreach (['data_task_alert_roles', 'data_task_escalation_roles', 'weekend_days', 'break_glass_roles'] as $key) {
@@ -439,5 +449,110 @@ class ManageSettings extends Page implements HasForms
         }
 
         Notification::make()->title(__('sanabel.settings.saved'))->success()->send();
+    }
+
+    /**
+     * T-438 — SMS through MTN Syria: the switch, the notices that may go by
+     * SMS, and a test send that shows the operator exactly what the gateway
+     * answered, because nobody has seen its replies yet.
+     */
+    private function smsSection(): Forms\Components\Section
+    {
+        return Forms\Components\Section::make(__('sanabel.sms.title'))
+            ->description(fn () => MtnSms::configured()
+                ? __('sanabel.sms.help')
+                : __('sanabel.sms.not_configured'))
+            ->schema([
+                Forms\Components\Toggle::make('sms_enabled')
+                    ->label(__('sanabel.settings.keys.sms_enabled'))
+                    ->helperText(__('sanabel.settings.help.sms_enabled')),
+
+                Forms\Components\Select::make('sms_types')
+                    ->label(__('sanabel.settings.keys.sms_types'))
+                    ->helperText(__('sanabel.settings.help.sms_types'))
+                    ->multiple()
+                    ->options(fn () => self::smsTemplates()),
+
+                Forms\Components\Actions::make([
+                    Forms\Components\Actions\Action::make('smsTest')
+                        ->label(__('sanabel.sms.test'))
+                        ->icon('heroicon-o-paper-airplane')
+                        ->visible(fn () => auth()->user()?->can_('edit_config') ?? false)
+                        ->form([
+                            Forms\Components\TextInput::make('number')
+                                ->label(__('sanabel.sms.test_number'))
+                                ->helperText(__('sanabel.sms.test_number_help'))
+                                ->tel()
+                                ->required(),
+                        ])
+                        ->action(fn (array $data) => $this->sendSmsTest((string) $data['number'])),
+                ]),
+            ])
+            ->columns(1)
+            ->columnSpanFull();
+    }
+
+    /** @return array<string,string> template key => its subject line */
+    private static function smsTemplates(): array
+    {
+        return collect(__('notifications'))
+            ->filter(fn ($template) => is_array($template) && isset($template['subject']))
+            ->map(fn (array $template) => (string) $template['subject'])
+            ->all();
+    }
+
+    /**
+     * One short Arabic text to the number typed, and the gateway's answer on
+     * screen. The audit line says a test was sent, by whom and what came
+     * back — never to which number (rule 10), and never the reply's text.
+     */
+    protected function sendSmsTest(string $typed): void
+    {
+        abort_unless(auth()->user()?->can_('edit_config'), 403);
+
+        if (! MtnSms::configured()) {
+            Notification::make()->title(__('sanabel.sms.not_configured'))->danger()->send();
+
+            return;
+        }
+
+        $number = MtnSms::number($typed);
+
+        if ($number === null) {
+            Notification::make()->title(__('sanabel.sms.bad_number'))->danger()->send();
+
+            return;
+        }
+
+        $result = app(MtnSms::class)->send($number, __('sanabel.sms.test_text'));
+
+        $actor = auth()->user();
+
+        AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'actor_role' => $actor->role?->key,
+            'action' => 'sms_test_sent',
+            'entity_type' => Setting::class,
+            'entity_id' => null,
+            'before_json' => null,
+            'after_json' => [
+                'sent' => $result['sent'],
+                'http_status' => $result['status'],
+                'error' => $result['error'],
+            ],
+        ]);
+
+        // Escaped here: the body is drawn as HTML, and the operator needs to
+        // read the reply as it came, tags and all.
+        Notification::make()
+            ->title($result['sent'] ? __('sanabel.sms.test_sent') : __('sanabel.sms.test_failed'))
+            ->body(e(__('sanabel.sms.test_result', [
+                'status' => $result['status'] ?? '—',
+                'error' => $result['error'] ?? '—',
+                'reply' => $result['reply'] === '' ? '—' : $result['reply'],
+            ])))
+            ->status($result['sent'] ? 'success' : 'danger')
+            ->persistent()
+            ->send();
     }
 }

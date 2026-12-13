@@ -3,14 +3,18 @@
 namespace App\Services;
 
 use App\Models\AppNotification;
+use App\Models\Beneficiary;
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * In-app and email only (docs/07-decisions.md). Payloads carry a file number,
- * a reference and a link — never a name, ID, phone or wallet (rule 10).
+ * In-app and email (docs/07-decisions.md), and since T-438 SMS for the
+ * notices the settings list. Payloads carry a file number, a reference and a
+ * link — never a name, ID, phone or wallet (rule 10). An SMS row holds no
+ * number either: it is looked up from the recipient when the row is sent.
  */
 class NotificationService
 {
@@ -46,6 +50,19 @@ class NotificationService
         }
 
         $safe = array_intersect_key($payload, array_flip(self::SAFE_KEYS));
+
+        /*
+         | T-438 — a notice the settings list for SMS also goes by SMS, to a
+         | recipient with a Syrian mobile number, while the channel is on.
+         | The list decides, whatever channels the caller named.
+         */
+        if (! in_array('sms', $channels, true) && MtnSms::wants($templateKey)) {
+            $recipient = User::query()->find($recipientId);
+
+            if ($recipient && $this->smsNumberFor($recipient) !== null) {
+                $channels[] = 'sms';
+            }
+        }
 
         foreach ($channels as $channel) {
             AppNotification::create([
@@ -107,6 +124,10 @@ class NotificationService
         $notification = AppNotification::query()->with('recipient')->findOrFail($notification->getKey());
         $attempts = $notification->attempts;
 
+        if ($notification->channel === 'sms') {
+            return $this->deliverSms($notification, $attempts);
+        }
+
         try {
             $rendered = $this->render($notification);
 
@@ -120,27 +141,114 @@ class NotificationService
                 );
             }
         } catch (Throwable $e) {
-            $max = (int) Setting::value('notification_retry_max_attempts', config('sanabel.setting_defaults.notification_retry_max_attempts'));
-            $backoff = (int) Setting::value('notification_retry_backoff_minutes', config('sanabel.setting_defaults.notification_retry_backoff_minutes'));
-            $spent = $attempts >= $max;
-
-            $notification->forceFill([
-                'status' => $spent ? 'failed' : 'retrying',
-                'attempts' => $attempts,
-                'last_error' => substr(class_basename($e), 0, 120),
-                'next_attempt_at' => $spent ? null : now()->addMinutes($backoff * $attempts),
-                'sending_until' => null,
-            ])->save();
-
-            return false;
+            return $this->refused($notification, $attempts, class_basename($e));
         }
 
+        return $this->delivered($notification, $attempts);
+    }
+
+    /**
+     * T-438 — one SMS row, through MTN's gateway.
+     *
+     * A channel switched off since the row was queued, a recipient who no
+     * longer has a Syrian mobile, and a text over the gateway's limit are
+     * refused for good: trying again changes none of them, and none of them
+     * makes a request. Any other refusal is the gateway's or the network's,
+     * and takes the same retry policy as a refused mail.
+     */
+    private function deliverSms(AppNotification $notification, int $attempts): bool
+    {
+        if (! MtnSms::enabled()) {
+            return $this->refused($notification, $attempts, 'sms_off', final: true);
+        }
+
+        $number = $notification->recipient ? $this->smsNumberFor($notification->recipient) : null;
+
+        if ($number === null) {
+            return $this->refused($notification, $attempts, 'no_phone', final: true);
+        }
+
+        try {
+            $text = $this->render($notification)['body'];
+        } catch (Throwable $e) {
+            return $this->refused($notification, $attempts, class_basename($e));
+        }
+
+        $result = app(MtnSms::class)->send($number, $text);
+        $reply = $result['reply'] === '' ? null : mb_substr($result['reply'], 0, MtnSms::STORED_REPLY);
+
+        if ($result['sent']) {
+            return $this->delivered($notification, $attempts, $reply);
+        }
+
+        return $this->refused(
+            $notification,
+            $attempts,
+            (string) $result['error'],
+            final: in_array($result['error'], ['too_long', 'bad_number', 'not_configured'], true),
+            reply: $reply,
+        );
+    }
+
+    /**
+     * The mobile number an SMS to this account goes to, or null.
+     *
+     * The account's own number, and for a household's account, which is
+     * usually opened without one, the number on the household's file. Read
+     * at the moment of sending and never written onto the row (rule 10).
+     */
+    public function smsNumberFor(User $user): ?string
+    {
+        try {
+            $phone = $user->phone_encrypted;
+
+            if (blank($phone) && $user->isFamily()) {
+                $phone = Beneficiary::query()
+                    ->where('user_id', $user->getKey())
+                    ->latest('id')
+                    ->first()
+                    ?->phone_encrypted;
+            }
+        } catch (Throwable) {
+            // A value that no longer decrypts is no number to send to.
+            return null;
+        }
+
+        return MtnSms::number($phone);
+    }
+
+    /**
+     * T-425 — a refused send counted on the row with the kind of error only,
+     * and a time to try again until the policy's tries are spent. `final`
+     * spends them at once, for a refusal no retry can change.
+     */
+    private function refused(AppNotification $notification, int $attempts, string $error, bool $final = false, ?string $reply = null): bool
+    {
+        $max = (int) Setting::value('notification_retry_max_attempts', config('sanabel.setting_defaults.notification_retry_max_attempts'));
+        $backoff = (int) Setting::value('notification_retry_backoff_minutes', config('sanabel.setting_defaults.notification_retry_backoff_minutes'));
+        $spent = $final || $attempts >= $max;
+
+        $notification->forceFill([
+            'status' => $spent ? 'failed' : 'retrying',
+            'attempts' => $attempts,
+            'last_error' => substr($error, 0, 120),
+            'next_attempt_at' => $spent ? null : now()->addMinutes($backoff * $attempts),
+            'sending_until' => null,
+            'provider_reply' => $reply,
+        ])->save();
+
+        return false;
+    }
+
+    private function delivered(AppNotification $notification, int $attempts, ?string $reply = null): bool
+    {
         $notification->forceFill([
             'status' => 'sent',
             'sent_at' => now(),
             'attempts' => $attempts,
             'next_attempt_at' => null,
             'sending_until' => null,
+            'provider_reply' => $reply,
         ])->save();
 
         return true;
