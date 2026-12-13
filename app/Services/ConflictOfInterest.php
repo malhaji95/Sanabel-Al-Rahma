@@ -260,6 +260,15 @@ class ConflictOfInterest
                 'reason_ar' => $reason,
                 'granted_at' => now(),
                 'expires_on' => $expiresOn?->toDateString(),
+                /*
+                 | T-423 — granting again rewrites the same row, so the new
+                 | term starts unread. The earlier review stays in the audit
+                 | log, in the before half of this write.
+                 */
+                'reviewed_at' => null,
+                'reviewed_by' => null,
+                'review_note_ar' => null,
+                'review_alerted_at' => null,
             ],
         ));
     }

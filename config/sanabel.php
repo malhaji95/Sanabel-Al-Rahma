@@ -551,6 +551,12 @@ return [
 
         'break_glass_roles' => [],
         'break_glass_max_hours' => 4,
+        /*
+         | T-423 — days an ended exception may wait for its review before the
+         | security desk is told. Seven is a starting value; the association
+         | changes it on the settings screen.
+         */
+        'exception_review_days' => 7,
 
         /*
          | T-239 — «نحتاج قائمة أسباب منظمة» for reopening a file, 3 November.

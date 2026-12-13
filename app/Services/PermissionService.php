@@ -30,6 +30,13 @@ class PermissionService
          | separate key is what that means in a matrix.
          */
         'waive_conflict',
+        /*
+         | T-423 — reading an exception again after it ended. A write, so the
+         | oversight committee, read-only by hard rule 1, reads the report and
+         | signs nothing in it; the chairman and his deputy hold it through
+         | 'all', and any other holder is the association's to name.
+         */
+        'review_exception',
         // T-250 — the area supervisor's step in the graduation policy.
         'recommend_graduation',
         // T-257 — acting on a confidential report. Reading one is

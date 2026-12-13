@@ -24,7 +24,13 @@ class ConflictWaiver extends Model
 
     protected function casts(): array
     {
-        return ['granted_at' => 'datetime', 'expires_on' => 'date'];
+        return [
+            'granted_at' => 'datetime',
+            'expires_on' => 'date',
+            // T-423
+            'reviewed_at' => 'datetime',
+            'review_alerted_at' => 'datetime',
+        ];
     }
 
     /*

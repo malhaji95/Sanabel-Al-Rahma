@@ -92,9 +92,12 @@ class SecurityAlerts
      * The accounts that hear it: whoever holds one of the roles the
      * association named on the settings screen.
      *
+     * T-423 — public, so an exception left unreviewed reaches the same desk
+     * rather than a second list nobody was asked to fill in.
+     *
      * @return array<int, int>
      */
-    private function recipients(): array
+    public function recipients(): array
     {
         $roles = (array) Setting::value(
             'security_alert_roles',

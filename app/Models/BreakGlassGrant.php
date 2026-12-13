@@ -41,6 +41,8 @@ class BreakGlassGrant extends Model
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
             'last_used_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+            'review_alerted_at' => 'datetime',
         ];
     }
 
@@ -58,6 +60,16 @@ class BreakGlassGrant extends Model
         static::deleted($forget);
 
         static::saving(function (self $grant) {
+            /*
+             | T-423 — the rules below are about what was opened. A row that
+             | is closed early, or read again after it ended, opens nothing,
+             | and holding it to today's ceiling would refuse the review of a
+             | grant written under a longer one.
+             */
+            if ($grant->exists && ! $grant->isDirty(['user_id', 'permission_key', 'reason_ar', 'granted_by', 'starts_at', 'expires_at'])) {
+                return;
+            }
+
             if (! in_array($grant->permission_key, PermissionService::permissionKeys(), true)) {
                 throw new \RuntimeException(__('sanabel.break_glass.unknown_permission'));
             }

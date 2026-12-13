@@ -27,6 +27,9 @@ Schedule::command('sanabel:chase-tasks')->dailyAt('07:00');
 // desk's so the two mornings do not land on the queue at once.
 Schedule::command('sanabel:chase-complaints')->dailyAt('07:15');
 
+// T-423 — exceptional access that ended and nobody has reviewed.
+Schedule::command('sanabel:chase-exception-reviews')->dailyAt('07:30');
+
 // T-241 — gift cards whose scheduled hour has come.
 Schedule::command('sanabel:issue-gifts')->everyFifteenMinutes()->withoutOverlapping();
 
