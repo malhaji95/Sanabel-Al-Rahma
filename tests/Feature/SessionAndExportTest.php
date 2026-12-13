@@ -153,9 +153,12 @@ it('has no export anywhere, which is the only reason none is audited', function 
             }
         }
 
-        // A streamed download is allowed only where it carries no record: the
-        // import templates are headings alone.
-        if (str_contains($source, 'streamDownload') && ! str_contains($source, 'Template()')) {
+        // A streamed download is allowed only where it carries no record (the
+        // import templates are headings alone) or where it writes the audit
+        // entry AUTH-04 asks for (T-426: the log's extract of ONE file or ONE
+        // operation, refused without that filter, so it is capped too).
+        if (str_contains($source, 'streamDownload') && ! str_contains($source, 'Template()')
+            && ! str_contains($source, 'AuditTrail::exported(')) {
             $offenders[] = $file->getFilename().' → streamDownload';
         }
     }

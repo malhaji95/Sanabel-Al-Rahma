@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\Features;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,17 @@ class Region extends Model
     protected $fillable = ['parent_id', 'name_ar', 'type', 'is_active', 'funding_target_percent', 'created_by'];
 
     protected $casts = ['is_active' => 'boolean'];
+
+    /*
+     | T-429 — a piloted door's reach is the regions beneath its pilots, held
+     | for the request. A region added, moved or removed changes that reach,
+     | so the held copy is dropped with it.
+     */
+    protected static function booted(): void
+    {
+        static::saved(fn () => Features::forget());
+        static::deleted(fn () => Features::forget());
+    }
 
     public function parent(): BelongsTo
     {

@@ -10,6 +10,7 @@
 use App\Filament\Resources\AppNotificationResource;
 use App\Filament\Resources\AppNotificationResource\Pages\ListAppNotifications;
 use App\Models\AppNotification;
+use App\Models\Region;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\NotificationService;
@@ -153,4 +154,133 @@ it('retries now from the list, and a read-only overseer cannot', function () {
     $failed->refresh();
     expect($failed->status)->toBe('sent')
         ->and($failed->attempts)->toBe(4);
+});
+
+it('sends a row once when the scheduler and retry now both hold the same copy', function () {
+    $sends = 0;
+    Mail::shouldReceive('raw')->andReturnUsing(function () use (&$sends) {
+        $sends++;
+    });
+    $row = aRowThat($this->recipient, 'retrying', 1);
+
+    $scheduler = AppNotification::findOrFail($row->id);
+    $button = AppNotification::findOrFail($row->id);
+
+    $service = app(NotificationService::class);
+    $first = $service->deliver($scheduler);
+    $second = $service->deliver($button);
+
+    $row->refresh();
+    expect($sends)->toBe(1)
+        ->and($first)->toBeTrue()
+        ->and($second)->toBeFalse()
+        ->and($row->status)->toBe('sent')
+        ->and($row->attempts)->toBe(2);
+});
+
+it('shows a region-limited account only the sends to people in its own subtree', function () {
+    $home = Region::factory()->governorate()->create();
+    $away = Region::factory()->governorate()->create();
+
+    $supervisor = userWithRole('area_supervisor', ['region_id' => $home->id]);
+    grantPermission($supervisor, 'edit_config');
+
+    $inside = aRowThat(userWithRole('delegate', ['region_id' => $home->id, 'email' => 'in@example.test']), 'failed', 3);
+    $outside = aRowThat(userWithRole('delegate', ['region_id' => $away->id, 'email' => 'out@example.test']), 'failed', 3);
+    $donor = aRowThat($this->recipient, 'failed', 3);
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    $this->actingAs($supervisor);
+
+    Livewire::test(ListAppNotifications::class)
+        ->assertCanSeeTableRecords([$inside])
+        ->assertCanNotSeeTableRecords([$outside, $donor]);
+});
+
+it('does not send again when retry now loads the row while the first send is still going', function () {
+    $sends = 0;
+    $inner = null;
+    $row = aRowThat($this->recipient, 'retrying', 1);
+
+    // The mail server is slow: while it answers, somebody presses «retry now»
+    // on a copy loaded after the row was taken.
+    Mail::shouldReceive('raw')->andReturnUsing(function () use (&$sends, &$inner, $row) {
+        $sends++;
+
+        if ($sends === 1) {
+            $inner = app(NotificationService::class)->deliver(AppNotification::findOrFail($row->id));
+        }
+    });
+
+    $first = app(NotificationService::class)->deliver(AppNotification::findOrFail($row->id));
+
+    $row->refresh();
+    expect($sends)->toBe(1)
+        ->and($first)->toBeTrue()
+        ->and($inner)->toBeFalse()
+        ->and($row->status)->toBe('sent')
+        ->and($row->attempts)->toBe(2)
+        ->and($row->sending_until)->toBeNull();
+});
+
+it('leaves a row under a live lease to its sender, and frees it once the lease runs out', function () {
+    $sends = 0;
+    Mail::shouldReceive('raw')->andReturnUsing(function () use (&$sends) {
+        $sends++;
+    });
+    $row = aRowThat($this->recipient, 'retrying', 1);
+
+    // A sender took it ten minutes' lease ago and has not answered yet.
+    $row->forceFill([
+        'attempts' => 2,
+        'next_attempt_at' => now()->subMinute(),
+        'sending_until' => now()->addMinutes(10),
+    ])->save();
+
+    expect(app(NotificationService::class)->deliver(AppNotification::findOrFail($row->id)))->toBeFalse();
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    expect($sends)->toBe(0)
+        ->and($row->refresh()->attempts)->toBe(2);
+
+    // That sender died mid-send; once the lease is over the row is free again.
+    Carbon\Carbon::setTestNow(now()->addMinutes(11));
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+
+    $row->refresh();
+    expect($sends)->toBe(1)
+        ->and($row->status)->toBe('sent')
+        ->and($row->attempts)->toBe(3)
+        ->and($row->sending_until)->toBeNull();
+});
+
+it('tells the administrator the row is being sent, not failing, when retry now finds it held', function () {
+    Mail::shouldReceive('raw')->never();
+    $row = aRowThat($this->recipient, 'failed', 3);
+    $row->forceFill(['sending_until' => now()->addMinutes(10)])->save();
+
+    passTwoFactor();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    $this->actingAs(userWithRole('admin'));
+
+    Livewire::test(ListAppNotifications::class)
+        ->callTableAction('retry_now', $row)
+        ->assertNotified(__('sanabel.notification_delivery.sending_now'));
+
+    expect($row->refresh()->attempts)->toBe(3);
+});
+
+it('still holds a row for a while when the lease setting is zero', function () {
+    Setting::put('notification_send_lease_minutes', 0);
+    Setting::forgetLoaded();
+
+    $row = aRowThat($this->recipient, 'retrying', 1);
+    $held = null;
+
+    Mail::shouldReceive('raw')->andReturnUsing(function () use (&$held, $row) {
+        $held = AppNotification::findOrFail($row->id)->sending_until;
+    });
+
+    expect(app(NotificationService::class)->deliver(AppNotification::findOrFail($row->id)))->toBeTrue()
+        ->and($held)->not->toBeNull()
+        ->and($held->isAfter(now()))->toBeTrue();
 });

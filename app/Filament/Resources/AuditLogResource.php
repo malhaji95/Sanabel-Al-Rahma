@@ -6,6 +6,7 @@ use App\Filament\Resources\AuditLogResource\Pages;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Complaint;
+use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
 use Filament\Forms\Components\DatePicker;
@@ -82,6 +83,100 @@ class AuditLogResource extends Resource
             ->orWhereNotIn('entity_id', $closed));
     }
 
+    /*
+     | T-429 — «حماية هوية المبلغ». T-427 took the reporter's name and address
+     | out of a complaint's audit rows, but a signed-in reporter is still named
+     | by the row itself: its actor on the filing and on the appeal, and
+     | submitted_by / created_by in its payload. A reader who may not act on
+     | the ticket (ComplaintPolicy::update) — the council, the oversight desk —
+     | sees neither. Display only: the stored row is never rewritten.
+     */
+    public static function hidesReporter(AuditLog $row): bool
+    {
+        if (! in_array($row->entity_type, [Complaint::class, Media::class], true)) {
+            return false;
+        }
+
+        $type = $row->entity_type;
+        $id = $row->entity_id;
+        $userId = auth()->id();
+
+        // T-429 — asked once per record and reader on a page: a page of one
+        // ticket's rows would otherwise load the ticket for every row and cell.
+        return once(function () use ($type, $id, $userId) {
+            $user = $userId === null ? null : auth()->user();
+
+            /*
+             | T-429 — the reporter's attachment is written by the same hand
+             | that filed the ticket, so its own «created» row names them as
+             | plainly as the ticket's does.
+             */
+            if ($type === Media::class) {
+                $media = Media::withTrashed()->find($id);
+
+                if (! $media || $media->owner_type !== Complaint::class) {
+                    return false;
+                }
+
+                $id = $media->owner_id;
+            }
+
+            $complaint = Complaint::withTrashed()->find($id);
+
+            return ! ($user && $complaint && $user->can('update', $complaint));
+        });
+    }
+
+    /*
+     | T-429 — a row masked on the screen still answered «who did this?» to a
+     | reader who filtered or searched the log by a person: the donor picked in
+     | the actor filter brought back their own ticket's rows, naming them as
+     | its reporter by the filter alone. A reader who does not handle
+     | complaints at all gets no complaint row, nor its attachment's, from a
+     | question about a person. The log read without one is unchanged.
+     */
+    public static function withoutComplaintsForPersonQuery(Builder $query): Builder
+    {
+        $user = auth()->user();
+
+        if ($user?->can_('handle_complaint') && $user->can_('handle_confidential_complaint')) {
+            return $query;
+        }
+
+        // A desk that handles complaints but not confidential ones is still
+        // shown the reporter of a confidential ticket masked, so the same
+        // question about a person must not name them either.
+        $closed = $user?->can_('handle_complaint')
+            ? Complaint::withTrashed()->withoutGlobalScopes()->where('is_confidential', true)->select('id')
+            : Complaint::withTrashed()->withoutGlobalScopes()->select('id');
+
+        $attachments = Media::withTrashed()->where('owner_type', Complaint::class)->whereIn('owner_id', $closed)->select('id');
+
+        return $query
+            ->where(fn (Builder $q) => $q->whereNull('entity_type')->orWhere('entity_type', '<>', Complaint::class)->orWhereNotIn('entity_id', $closed))
+            ->whereNot(fn (Builder $q) => $q->where('entity_type', Media::class)->whereIn('entity_id', $attachments));
+    }
+
+    public static function shownActor(AuditLog $row): ?string
+    {
+        return static::hidesReporter($row) ? __('sanabel.audit.reporter_hidden') : $row->actor?->name;
+    }
+
+    public static function shownPayload(AuditLog $row, ?array $payload): ?array
+    {
+        if ($payload === null || ! static::hidesReporter($row)) {
+            return $payload;
+        }
+
+        foreach (['submitted_by', 'created_by', 'uploaded_by'] as $key) {
+            if (array_key_exists($key, $payload)) {
+                $payload[$key] = __('sanabel.audit.reporter_hidden');
+            }
+        }
+
+        return $payload;
+    }
+
     /** T-426 — the file a number names, archived or not. */
     public static function fileNumbered(string $number): ?Beneficiary
     {
@@ -112,6 +207,7 @@ class AuditLogResource extends Resource
                     ->label(__('sanabel.audit.when'))->dateTime('Y-m-d H:i')->sortable(),
                 Tables\Columns\TextColumn::make('actor.name')
                     ->label(__('sanabel.audit.actor'))
+                    ->state(fn (AuditLog $record) => static::shownActor($record))
                     ->placeholder(__('sanabel.audit.system'))
                     ->searchable(),
                 Tables\Columns\TextColumn::make('actor_role')
@@ -222,6 +318,7 @@ class AuditLogResource extends Resource
                 ->schema([
                     Infolists\Components\KeyValueEntry::make('before_json')
                         ->label('')
+                        ->state(fn (AuditLog $record) => static::shownPayload($record, $record->before_json))
                         ->keyLabel(__('sanabel.audit.field'))
                         ->valueLabel(__('sanabel.audit.value')),
                 ])
@@ -231,6 +328,7 @@ class AuditLogResource extends Resource
                 ->schema([
                     Infolists\Components\KeyValueEntry::make('after_json')
                         ->label('')
+                        ->state(fn (AuditLog $record) => static::shownPayload($record, $record->after_json))
                         ->keyLabel(__('sanabel.audit.field'))
                         ->valueLabel(__('sanabel.audit.value')),
                 ])

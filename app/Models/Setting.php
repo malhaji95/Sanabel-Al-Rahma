@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Services\Features;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -49,6 +50,9 @@ class Setting extends Model
     public static function forgetLoaded(): void
     {
         self::$loaded = null;
+
+        // T-429 — a piloted door's reach is read from these rows.
+        Features::forget();
     }
 
     /** Grace days, hold hours, thresholds, reassessment days, feature flags — all live here. */

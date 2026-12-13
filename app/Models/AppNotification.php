@@ -23,6 +23,8 @@ class AppNotification extends Model
         // T-425 — a refused send is counted and tried again later.
         'attempts' => 'integer',
         'next_attempt_at' => 'datetime',
+        // T-429 — held by the sender that took it until then.
+        'sending_until' => 'datetime',
     ];
 
     public function recipient(): BelongsTo

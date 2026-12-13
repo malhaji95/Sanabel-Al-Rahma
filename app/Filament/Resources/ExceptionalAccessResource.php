@@ -66,6 +66,8 @@ class ExceptionalAccessResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // T-429 — the subject and review columns read these per row.
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['beneficiary', 'reviewedBy']))
             ->defaultSort('starts_at', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('kind')

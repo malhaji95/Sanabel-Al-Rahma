@@ -421,8 +421,12 @@ class GeneralDonation extends Component
      *
      * Published only, and only while it has an open month that is still short:
      * a page that promised a bar would move has to be able to move it.
+     *
+     * T-429 — public and static so the door in front of this page asks the
+     * same question: a family's region opens a piloted door only when this
+     * page would actually carry that family.
      */
-    private function carriedCase(?int $id, string $fileNumber = ''): ?Beneficiary
+    public static function carriedCase(?int $id, string $fileNumber = ''): ?Beneficiary
     {
         $fileNumber = trim($fileNumber);
 

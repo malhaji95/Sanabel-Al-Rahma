@@ -60,8 +60,8 @@ class ExceptionReview
     }
 
     /**
-     * An exception that ended and stayed unread past the association's
-     * number of days tells the security desk, once.
+     * Exceptions that ended and stayed unread past the association's
+     * number of days tell the security desk, once each, in one notice.
      *
      * While nobody is named on that desk nothing is sent and nothing is
      * stamped, so naming somebody later still reaches every row waiting.
@@ -85,15 +85,54 @@ class ExceptionReview
             ->where('ended_at', '<=', now()->subDays($days))
             ->get();
 
-        foreach ($overdue as $access) {
-            foreach ($recipients as $recipient) {
-                // Rule 10 — the reference alone.
-                $this->notifications->send($recipient, 'exception_review_overdue', ['ref' => $access->ref]);
-            }
-
-            $access->sourceQuery()->firstOrFail()->forceFill(['review_alerted_at' => now()])->save();
+        if ($overdue->isEmpty()) {
+            return 0;
         }
 
-        return $overdue->count();
+        /*
+         | T-429 — one notice per person per run, carrying the count alone
+         | (rule 10): the first run over a long history used to send one per
+         | exception. The rows are stamped first, in one transaction, and the
+         | notice says how many were stamped: a row withdrawn since it was
+         | counted, or taken by another run, is skipped rather than failing
+         | the run after the notice has already gone out.
+         */
+        $stamped = DB::transaction(function () use ($overdue, $days) {
+            $stamped = 0;
+
+            foreach ($overdue as $access) {
+                $source = $access->sourceQuery()->lockForUpdate()->first();
+
+                /*
+                 | T-429, third round — and a row read again, or granted again
+                 | with a later end, since it was counted is no longer overdue.
+                 | Asked of the view as it stands now, under the lock, so the
+                 | end is worked out in the one place that defines it.
+                 */
+                $stillOverdue = $source === null ? null : ExceptionalAccess::query()
+                    ->awaitingReview()
+                    ->where('ended_at', '<=', now()->subDays($days))
+                    ->find($access->getKey());
+
+                if ($stillOverdue === null || $source->review_alerted_at !== null) {
+                    continue;
+                }
+
+                $source->forceFill(['review_alerted_at' => now()])->save();
+                $stamped++;
+            }
+
+            return $stamped;
+        });
+
+        if ($stamped === 0) {
+            return 0;
+        }
+
+        foreach ($recipients as $recipient) {
+            $this->notifications->send($recipient, 'exception_review_overdue', ['count' => $stamped]);
+        }
+
+        return $stamped;
     }
 }

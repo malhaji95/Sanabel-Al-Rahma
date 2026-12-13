@@ -123,3 +123,90 @@ it('refuses a corrective action with no owner or due date', function () {
         'owner_id' => $this->doer->id,
     ]))->toThrow(QueryException::class);
 });
+
+/*
+ | T-429 — the owner was picked from every account there is, donors and
+ | families included, with the whole user table sent to the browser.
+ */
+it('offers only staff as the owner of a corrective action, looked up as typed', function () {
+    $ticket = actionableTicket();
+    $staff = userWithRole('case_officer', ['name' => 'سامر الموظف']);
+    $donor = userWithRole('donor', ['name' => 'سامر المتبرع']);
+    $family = userWithRole('beneficiary', ['name' => 'سامر الأسرة']);
+
+    $this->actingAs($this->desk);
+
+    $component = Livewire::test(CorrectiveActionsRelationManager::class, [
+        'ownerRecord' => $ticket,
+        'pageClass' => EditComplaint::class,
+    ])->mountTableAction(CreateAction::class);
+
+    $found = $component->instance()->getFormSelectSearchResults('mountedTableActionsData.0.owner_id', 'سامر');
+
+    expect(collect($found)->pluck('value')->map(fn ($id) => (int) $id)->all())->toBe([$staff->id]);
+
+    $component->setTableActionData([
+        'description_ar' => 'متابعة',
+        'owner_id' => $donor->id,
+        'due_on' => now()->addWeek()->toDateString(),
+    ])
+        ->callMountedTableAction()
+        ->assertHasTableActionErrors(['owner_id']);
+
+    expect($ticket->correctiveActions()->count())->toBe(0);
+});
+
+/*
+ | T-429, second round — a provider, a partner association and a closed
+ | account were still offered; «%» or «_» typed matched everybody; and a
+ | reader held to a region picked from the whole governorate.
+ */
+it('offers no provider, association or closed account, and reads a typed % as itself', function () {
+    $ticket = actionableTicket();
+    $staff = userWithRole('case_officer', ['name' => 'سامر الموظف']);
+    userWithRole('service_provider', ['name' => 'سامر المزوّد']);
+    userWithRole('association', ['name' => 'سامر الجمعية']);
+    userWithRole('case_officer', ['name' => 'سامر المغلق', 'is_active' => false]);
+
+    $this->actingAs($this->desk);
+
+    $component = Livewire::test(CorrectiveActionsRelationManager::class, [
+        'ownerRecord' => $ticket,
+        'pageClass' => EditComplaint::class,
+    ])->mountTableAction(CreateAction::class);
+
+    $found = fn (string $search) => collect($component->instance()
+        ->getFormSelectSearchResults('mountedTableActionsData.0.owner_id', $search))
+        ->pluck('value')->map(fn ($id) => (int) $id)->all();
+
+    expect($found('سامر'))->toBe([$staff->id])
+        ->and($found('%'))->toBe([])
+        ->and($found('_'))->toBe([]);
+});
+
+it('offers a reader held to a region only the people of that region', function () {
+    $home = regionWithRates();
+    $away = regionWithRates();
+
+    $supervisor = userWithRole('area_supervisor', ['region_id' => $home->id]);
+    grantPermission($supervisor, 'handle_complaint');
+
+    $near = userWithRole('case_officer', ['name' => 'سامر القريب']);
+    $near->forceFill(['region_id' => $supervisor->region_id])->save();
+    $far = userWithRole('case_officer', ['name' => 'سامر البعيد']);
+    $far->forceFill(['region_id' => $away->id])->save();
+
+    $ticket = actionableTicket();
+
+    $this->actingAs($supervisor->fresh());
+
+    $component = Livewire::test(CorrectiveActionsRelationManager::class, [
+        'ownerRecord' => $ticket,
+        'pageClass' => EditComplaint::class,
+    ])->mountTableAction(CreateAction::class);
+
+    $found = collect($component->instance()->getFormSelectSearchResults('mountedTableActionsData.0.owner_id', 'سامر'))
+        ->pluck('value')->map(fn ($id) => (int) $id)->all();
+
+    expect($found)->toBe([$near->id]);
+});

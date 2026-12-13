@@ -296,6 +296,41 @@ class Complaint extends Model
             && in_array($this->status, self::DECIDED_STATUSES, true);
     }
 
+    /*
+     | T-429 — a ticket settled with nobody named as its owner («new →
+     | resolved» needs none) left appealed_from_owner_id empty, so the desk
+     | that decided it could take the appeal and decide it again. The desk is
+     | the one whose save moved the ticket from an open status into a
+     | decision, as the append-only log recorded it: «resolved → closed» by
+     | somebody else is a filing, not the decision, and does not replace it.
+     |
+     | Once appealed, it is the decision that was appealed against: only the
+     | rows written before the appeal's own row are read.
+     */
+    public function decidedBy(): ?int
+    {
+        $rows = $this->auditEntries()->whereIn('action', ['created', 'updated']);
+
+        if ($this->appealed_at !== null) {
+            $appealRow = $this->auditEntries()->whereNotNull('after_json->appealed_at')->min('id');
+
+            if ($appealRow !== null) {
+                $rows->where('id', '<', $appealRow);
+            }
+        }
+
+        $actor = $rows
+            ->whereIn('after_json->status', self::DECIDED_STATUSES)
+            ->where(fn ($q) => $q
+                ->whereNull('before_json->status')
+                ->orWhereNotIn('before_json->status', self::DECIDED_STATUSES))
+            ->whereNotNull('actor_id')
+            ->orderByDesc('id')
+            ->value('actor_id');
+
+        return $actor === null ? null : (int) $actor;
+    }
+
     protected static function booted(): void
     {
         static::saving(function (self $m) {
@@ -354,6 +389,47 @@ class Complaint extends Model
                 throw new \RuntimeException(__('sanabel.complaints.needs_owner', [
                     'status' => __('sanabel.complaint_status.'.$m->status),
                 ]));
+            }
+
+            /*
+             | T-429 — an appeal clears the owner and remembers whose answer
+             | it was, but «new → resolved» needs no owner, so the desk whose
+             | answer was appealed could settle it again without naming
+             | anybody and the independent-investigator check never ran. An
+             | appealed ticket is decided only by a named owner, and that
+             | owner is then held against appealed_from_owner_id above.
+             */
+            if ($m->isDirty('status') && in_array($m->status, self::DECIDED_STATUSES, true)
+                && $m->appealed_at !== null && ! $m->owner_id) {
+                throw new \RuntimeException(__('sanabel.complaints.needs_owner', [
+                    'status' => __('sanabel.complaint_status.'.$m->status),
+                ]));
+            }
+
+            /*
+             | T-429 — and the owner is not the only hand on it. The desk whose
+             | answer was appealed could name a colleague as owner and press
+             | «resolved» itself; the decision is then still its own. Asked of
+             | whoever saves, so a save with nobody signed in (the morning's
+             | sweep) is not refused.
+             |
+             | T-429, third round — and the hand that decided may not be the
+             | owner of the time: a ticket owned by Y and resolved by X was
+             | appealed «from» Y, and X could then name himself and decide it
+             | again. Both are held off: the owner it was appealed from, and
+             | whoever saved the decision that was appealed.
+             */
+            if ($m->isDirty('status') && in_array($m->status, self::DECIDED_STATUSES, true)
+                && $m->appealed_at !== null) {
+                $barred = array_values(array_filter([(int) $m->appealed_from_owner_id, (int) $m->decidedBy()]));
+
+                if ($m->owner_id && in_array((int) $m->owner_id, $barred, true)) {
+                    throw new \RuntimeException(__('sanabel.complaints.appeal_same_owner'));
+                }
+
+                if (auth()->id() !== null && in_array((int) auth()->id(), $barred, true)) {
+                    throw new \RuntimeException(__('sanabel.complaints.appeal_same_decider'));
+                }
             }
 
             if ($m->isDirty('status') && in_array($m->status, self::DECIDED_STATUSES, true) && blank($m->resolution_ar)) {

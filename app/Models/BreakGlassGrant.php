@@ -29,6 +29,14 @@ class BreakGlassGrant extends Model
     use Auditable;
     use SoftDeletes;
 
+    /*
+     | T-429 — keys the glass never opens. Whoever could open review_exception
+     | for somebody could name the reviewer of their own grants, and
+     | waive_conflict is the independent key T-305 asked for: neither is
+     | independent if it can be handed out for four hours.
+     */
+    public const UNGRANTABLE_KEYS = ['review_exception', 'waive_conflict'];
+
     protected $fillable = [
         'user_id', 'permission_key', 'reason_ar', 'granted_by',
         'starts_at', 'expires_at', 'revoked_at', 'revoked_by',
@@ -102,6 +110,10 @@ class BreakGlassGrant extends Model
             // must still be closable early, and closing it saves the row.
             if (! $grant->exists && $grant->granted_by !== null && (int) $grant->granted_by === (int) $grant->user_id) {
                 throw new \RuntimeException(__('sanabel.break_glass.self_grant'));
+            }
+
+            if (! $grant->exists && in_array($grant->permission_key, self::UNGRANTABLE_KEYS, true)) {
+                throw new \RuntimeException(__('sanabel.break_glass.ungrantable'));
             }
         });
     }

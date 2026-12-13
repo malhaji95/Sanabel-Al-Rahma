@@ -26,6 +26,8 @@ class SendQueuedNotifications extends Command
             ->where(fn ($q) => $q
                 ->where('status', 'queued')
                 ->orWhere(fn ($q) => $q->where('status', 'retrying')->where('next_attempt_at', '<=', now())))
+            // T-429 — a row another sender holds is left to it.
+            ->where(fn ($q) => $q->whereNull('sending_until')->orWhere('sending_until', '<', now()))
             ->with('recipient')
             ->orderBy('id')
             ->limit((int) $this->option('limit'))

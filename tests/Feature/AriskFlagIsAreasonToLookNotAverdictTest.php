@@ -4,6 +4,7 @@ use App\Filament\Resources\BeneficiaryResource\Pages\ViewBeneficiary;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Setting;
+use App\Services\CaseService;
 use App\Services\DuplicateService;
 use App\Services\MediaService;
 use Filament\Facades\Filament;
@@ -235,4 +236,147 @@ it('puts every new switch and threshold on the settings screen', function () {
     foreach (['same_address', 'same_document', 'edit_density'] as $reason) {
         expect(__('sanabel.risk_reason.'.$reason))->not->toBe('sanabel.risk_reason.'.$reason);
     }
+});
+
+/*
+ | T-429 — what the review of T-424 found.
+ */
+
+it('does not count the edits a file had while it was a draft once it is sent to the field', function () {
+    Setting::updateOrCreate(['key' => 'risk_edit_density_count'], ['value_json' => 3]);
+    Setting::updateOrCreate(['key' => 'risk_edit_density_hours'], ['value_json' => 24]);
+
+    $draft = familyOf($this->region, attributes: ['status' => 'draft']);
+
+    $user = userWithRole('data_manager');
+    $this->actingAs($user);
+
+    // The wizard saving on every step of an afternoon.
+    foreach (['أ', 'ب', 'ج', 'د', 'ه'] as $town) {
+        $draft->update(['town_ar' => $town]);
+    }
+
+    app(CaseService::class)->sendToField($draft, $user);
+
+    expect($draft->refresh()->status)->toBe('pending_visit')
+        ->and($draft->duplicate_review_flag)->toBeFalse();
+
+    foreach (['و', 'ز', 'ح'] as $town) {
+        $draft->update(['town_ar' => $town]);
+    }
+
+    expect($draft->refresh()->duplicate_review_flag)->toBeTrue()
+        ->and($draft->risk_reasons_json)->toBe(['edit_density']);
+});
+
+it('compares only the paper just uploaded, so a closed flag stays closed and the older family is not held', function () {
+    $reviewer = userWithRole('data_manager');
+    $this->actingAs($reviewer);
+
+    $first = familyOf($this->region);
+    $second = familyOf($this->region);
+
+    paperFor($first, 'same');
+    paperFor($second, 'same');
+
+    expect($second->refresh()->risk_reasons_json)->toBe(['same_document']);
+
+    $this->duplicates->closeFlag($second, $reviewer, 'صورة البطاقة نفسها رُفعت خطأً على الملفّين');
+
+    // A paper nobody else holds, on either file.
+    paperFor($second, 'only the second');
+    paperFor($first, 'only the first');
+
+    expect($second->refresh()->duplicate_review_flag)->toBeFalse()
+        ->and($first->refresh()->duplicate_review_flag)->toBeFalse();
+});
+
+it('does not hold a file for a paper its own merged twin holds, even when the twin lives in a village the uploader cannot see', function () {
+    $twin = familyOf(regionWithRates());
+    $primary = familyOf($this->region);
+
+    paperFor($twin, 'the family paper');
+
+    $this->duplicates->merge($primary, $twin, userWithRole('admin'));
+
+    // A delegate placed in the primary's village only.
+    $this->actingAs(userWithRole('delegate', ['region_id' => $primary->region_id]));
+
+    paperFor($primary, 'the family paper');
+
+    expect($primary->refresh()->duplicate_review_flag)->toBeFalse();
+});
+
+it('still holds a third family for a paper only a merged file holds', function () {
+    $primary = familyOf($this->region);
+    $duplicate = familyOf($this->region);
+    $other = familyOf($this->region);
+
+    paperFor($duplicate, 'merged paper');
+
+    $this->duplicates->merge($primary, $duplicate, userWithRole('admin'));
+
+    paperFor($other, 'merged paper');
+
+    expect($other->refresh()->duplicate_review_flag)->toBeTrue()
+        ->and($other->risk_reasons_json)->toBe(['same_document'])
+        ->and($primary->refresh()->duplicate_review_flag)->toBeFalse();
+});
+
+it('does not raise the edit flag on the file a merge just closed', function () {
+    Setting::updateOrCreate(['key' => 'risk_edit_density_count'], ['value_json' => 3]);
+
+    $primary = publishedCase($this->region);
+    $duplicate = publishedCase($this->region);
+
+    $this->actingAs(userWithRole('data_manager'));
+
+    // Two edits, one short of the threshold; the merge's own save is the third.
+    foreach (['أ', 'ب'] as $town) {
+        $duplicate->update(['town_ar' => $town]);
+    }
+
+    expect($duplicate->refresh()->duplicate_review_flag)->toBeFalse();
+
+    $this->duplicates->merge($primary, $duplicate, userWithRole('admin'));
+
+    expect($duplicate->refresh()->status)->toBe('merged')
+        ->and($duplicate->duplicate_review_flag)->toBeFalse()
+        ->and(AuditLog::where('entity_type', Beneficiary::class)
+            ->where('entity_id', $duplicate->id)
+            ->where('action', 'risk_flag_raised')
+            ->exists())->toBeFalse();
+});
+
+it('does not let the person whose edits raised the flag close it', function () {
+    Setting::updateOrCreate(['key' => 'risk_edit_density_count'], ['value_json' => 3]);
+    Setting::updateOrCreate(['key' => 'risk_edit_density_hours'], ['value_json' => 24]);
+
+    $case = publishedCase($this->region);
+
+    $editor = userWithRole('data_manager');
+    $reviewer = userWithRole('data_manager');
+
+    $this->actingAs($editor);
+
+    $case->update(['town_ar' => 'أ']);
+
+    $this->actingAs(userWithRole('data_manager'));
+
+    $case->update(['town_ar' => 'ب']);
+    $case->update(['town_ar' => 'ج']);
+
+    expect($case->refresh()->risk_reasons_json)->toBe(['edit_density']);
+
+    // A day later the edits have left the window; the editor still has not.
+    $this->travel(25)->hours();
+
+    expect(fn () => $this->duplicates->closeFlag($case, $editor, 'لا شيء'))
+        ->toThrow(RuntimeException::class, __('sanabel.risk_review.editor_not_independent'));
+
+    expect($case->refresh()->duplicate_review_flag)->toBeTrue();
+
+    $this->duplicates->closeFlag($case, $reviewer, 'تصحيح عنوان على ثلاث مراحل');
+
+    expect($case->refresh()->duplicate_review_flag)->toBeFalse();
 });

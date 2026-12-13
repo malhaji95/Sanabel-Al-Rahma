@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AppNotification;
 use App\Models\Setting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -34,6 +35,8 @@ class NotificationService
     private const SAFE_KEYS = [
         'ref', 'reason', 'file_number', 'period', 'due_date', 'expires_at', 'reference_no', 'id',
         'amount',
+        // T-429 — a number of rows, nothing about any of them.
+        'count',
     ];
 
     public function send(?int $recipientId, string $templateKey, array $payload = [], array $channels = ['in_app', 'email']): void
@@ -70,7 +73,39 @@ class NotificationService
      */
     public function deliver(AppNotification $notification): bool
     {
-        $attempts = $notification->attempts + 1;
+        /*
+         | T-429 — the row is taken before it is sent. The scheduler and the
+         | «retry now» button could both hold the same row and both send it:
+         | two messages about one sum of money. The try is counted first, in
+         | one UPDATE that matches only the count this caller loaded, so of
+         | two callers holding the same copy exactly one moves it and sends;
+         | the other moves nothing and leaves the row alone.
+         |
+         | The same UPDATE takes a lease. A caller that loads the row after it
+         | was taken, while the mail server is still answering, sees the new
+         | count and would match it; the lease is what stops it. The outcome
+         | write gives the lease back, and a sender that died mid-send leaves
+         | it to run out.
+         */
+        // T-429, third round — a lease of none, or less, is no lease at all.
+        $lease = max(1, (int) Setting::value('notification_send_lease_minutes', config('sanabel.setting_defaults.notification_send_lease_minutes')));
+
+        $claimed = AppNotification::query()
+            ->whereKey($notification->getKey())
+            ->where('attempts', (int) $notification->attempts)
+            ->whereIn('status', ['queued', 'retrying', 'failed'])
+            ->where(fn ($q) => $q->whereNull('sending_until')->orWhere('sending_until', '<', now()))
+            ->update([
+                'attempts' => DB::raw('attempts + 1'),
+                'sending_until' => now()->addMinutes($lease),
+            ]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $notification = AppNotification::query()->with('recipient')->findOrFail($notification->getKey());
+        $attempts = $notification->attempts;
 
         try {
             $rendered = $this->render($notification);
@@ -94,6 +129,7 @@ class NotificationService
                 'attempts' => $attempts,
                 'last_error' => substr(class_basename($e), 0, 120),
                 'next_attempt_at' => $spent ? null : now()->addMinutes($backoff * $attempts),
+                'sending_until' => null,
             ])->save();
 
             return false;
@@ -104,6 +140,7 @@ class NotificationService
             'sent_at' => now(),
             'attempts' => $attempts,
             'next_attempt_at' => null,
+            'sending_until' => null,
         ])->save();
 
         return true;

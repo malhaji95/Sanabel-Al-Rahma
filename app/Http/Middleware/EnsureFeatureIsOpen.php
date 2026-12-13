@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Beneficiary;
+use App\Livewire\GeneralDonation;
 use App\Services\Features;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,7 +24,16 @@ class EnsureFeatureIsOpen
 {
     public function handle(Request $request, Closure $next, string $feature): Response
     {
-        if (Features::enabled($feature, $this->caseRegion($request))) {
+        /*
+         | T-429 — the family is looked up only for a door that is piloted.
+         | A door open or shut for everybody does not depend on the place,
+         | and the page behind it looks the family up again anyway.
+         */
+        $region = Features::mode($feature) === Features::REGIONS
+            ? $this->caseRegion($request, $feature)
+            : null;
+
+        if (Features::enabled($feature, $region)) {
             return $next($request);
         }
 
@@ -45,15 +54,20 @@ class EnsureFeatureIsOpen
      * `/donate?case=` is the one gated door that arrives with a family in
      * hand. A door piloted in one area opens there for whoever comes, signed
      * in or not, because the place is the family's and not the reader's.
+     *
+     * T-429 — and only there. `?case=` added to /campaigns, /gift, /register
+     * or /sponsorships carries no family into those pages, so it must not
+     * carry a pilot region into their doors either. And the donation page
+     * reads the family's region only for a file it will actually carry: a
+     * file whose month is answered is dropped by the page, so it opens
+     * nothing.
      */
-    private function caseRegion(Request $request): ?int
+    private function caseRegion(Request $request, string $feature): ?int
     {
-        $fileNumber = trim((string) $request->query('case'));
-
-        if ($fileNumber === '') {
+        if ($feature !== 'general_donation') {
             return null;
         }
 
-        return Beneficiary::published()->where('file_number', $fileNumber)->value('region_id');
+        return GeneralDonation::carriedCase(null, (string) $request->query('case'))?->region_id;
     }
 }

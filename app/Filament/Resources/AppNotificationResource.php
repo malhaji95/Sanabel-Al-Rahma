@@ -4,6 +4,8 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AppNotificationResource\Pages;
 use App\Models\AppNotification;
+use App\Models\Region;
+use App\Models\Scopes\RegionScope;
 use App\Services\NotificationService;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -19,8 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
  * this is a screen of things to act on.
  *
  * The row shows the kind of error and never its message, which would name the
- * recipient's address (rule 10). Like the audit log, a notification carries no
- * region, so this is a system screen and is not scoped by one.
+ * recipient's address (rule 10).
  */
 class AppNotificationResource extends Resource
 {
@@ -48,11 +49,30 @@ class AppNotificationResource extends Resource
         return false;
     }
 
+    /**
+     * T-429 — a region-limited account given this screen sees only the sends
+     * addressed to people placed in its own subtree, asked through the
+     * recipient's region. A recipient with no region (a donor) is outside
+     * every subtree, and a limited account with no region sees nothing.
+     */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()
+        $query = parent::getEloquentQuery()
             ->whereIn('status', ['retrying', 'failed'])
             ->with('recipient');
+
+        $user = auth()->user();
+
+        if (! RegionScope::limits($user)) {
+            return $query;
+        }
+
+        if (! $user->region_id) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('recipient', fn (Builder $q) => $q
+            ->whereIn('region_id', Region::descendantIds($user->region_id)));
     }
 
     public static function table(Table $table): Table
@@ -102,6 +122,18 @@ class AppNotificationResource extends Resource
                     ->visible(fn (AppNotification $record) => auth()->user()?->can('retry', $record) ?? false)
                     ->action(function (AppNotification $record) {
                         $sent = app(NotificationService::class)->deliver($record);
+
+                        // T-429 — a refusal gives the lease back, so a live
+                        // lease after a false answer means another sender
+                        // holds the row: it is being sent, not failing.
+                        if (! $sent && $record->fresh()?->sending_until?->isFuture()) {
+                            Notification::make()
+                                ->title(__('sanabel.notification_delivery.sending_now'))
+                                ->info()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title(__($sent ? 'sanabel.notification_delivery.retried' : 'sanabel.notification_delivery.still_failing'))

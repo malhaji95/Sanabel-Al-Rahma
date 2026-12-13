@@ -37,6 +37,20 @@ class Features
 
     public const REGIONS = 'regions';
 
+    /**
+     * T-429 — each piloted door's reach (its pilot regions and everything
+     * beneath them), walked once per request rather than on every check.
+     * Emptied with the settings it was read from (`Setting::forgetLoaded`).
+     *
+     * @var array<string,array<int,int>>
+     */
+    private static array $reach = [];
+
+    public static function forget(): void
+    {
+        self::$reach = [];
+    }
+
     /** The settings key a flag is stored under. */
     public static function key(string $feature): string
     {
@@ -106,13 +120,16 @@ class Features
             return false;
         }
 
-        foreach (self::regions($feature) as $pilot) {
-            if (in_array((int) $subject, Region::descendantIds($pilot), true)) {
-                return true;
-            }
-        }
+        return in_array((int) $subject, self::reach($feature), true);
+    }
 
-        return false;
+    /** Every region a piloted door is open in, walked once per request. */
+    private static function reach(string $feature): array
+    {
+        return self::$reach[$feature] ??= array_values(array_unique(array_merge(
+            [],
+            ...array_map(fn (int $pilot) => Region::descendantIds($pilot), self::regions($feature)),
+        )));
     }
 
     private static function stored(string $feature): mixed

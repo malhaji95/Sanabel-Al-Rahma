@@ -253,23 +253,40 @@ class ConflictOfInterest
             throw new RuntimeException(__('sanabel.conflict.waiver_expiry_past'));
         }
 
-        return DB::transaction(fn () => ConflictWaiver::updateOrCreate(
-            ['beneficiary_id' => $case->getKey(), 'user_id' => $forUser->getKey()],
-            [
-                'granted_by' => $grantedBy->getKey(),
-                'reason_ar' => $reason,
-                'granted_at' => now(),
-                'expires_on' => $expiresOn?->toDateString(),
-                /*
-                 | T-423 — granting again rewrites the same row, so the new
-                 | term starts unread. The earlier review stays in the audit
-                 | log, in the before half of this write.
-                 */
-                'reviewed_at' => null,
-                'reviewed_by' => null,
-                'review_note_ar' => null,
-                'review_alerted_at' => null,
-            ],
-        ));
+        return DB::transaction(function () use ($case, $forUser, $grantedBy, $reason, $expiresOn) {
+            /*
+             | T-429 — granting again rewrites the same row, and that wipes the
+             | review it is waiting for. A term that has ended unread is read
+             | first; then the new one may be granted.
+             */
+            $previous = ConflictWaiver::query()
+                ->where('beneficiary_id', $case->getKey())
+                ->where('user_id', $forUser->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($previous && $previous->hasRunOut() && $previous->reviewed_at === null) {
+                throw new RuntimeException(__('sanabel.conflict.waiver_previous_unreviewed'));
+            }
+
+            return ConflictWaiver::updateOrCreate(
+                ['beneficiary_id' => $case->getKey(), 'user_id' => $forUser->getKey()],
+                [
+                    'granted_by' => $grantedBy->getKey(),
+                    'reason_ar' => $reason,
+                    'granted_at' => now(),
+                    'expires_on' => $expiresOn?->toDateString(),
+                    /*
+                     | T-423 — granting again rewrites the same row, so the new
+                     | term starts unread. The earlier review stays in the audit
+                     | log, in the before half of this write.
+                     */
+                    'reviewed_at' => null,
+                    'reviewed_by' => null,
+                    'review_note_ar' => null,
+                    'review_alerted_at' => null,
+                ],
+            );
+        });
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Campaign;
 use App\Models\Caregiver;
 use App\Models\ChangeRequest;
 use App\Models\Complaint;
+use App\Models\CorrectiveAction;
 use App\Models\Debt;
 use App\Models\Delivery;
 use App\Models\Disbursement;
@@ -139,7 +140,12 @@ class AnonymiseService
         Disbursement::class => ['dispute_reason_ar', 'failure_reason_ar', 'reject_reason_ar'],
         DistributionItem::class => ['failure_reason_ar'],
         Referral::class => [],
-        Complaint::class => ['body_ar', 'resolution_ar'],
+        // T-429 — and the appeal they wrote, and how they could be reached:
+        // the decision history reads these back from the log.
+        Complaint::class => [
+            'body_ar', 'resolution_ar', 'appeal_reason_ar',
+            'reporter_name_ar', 'reporter_email', 'reporter_phone_encrypted', 'reporter_phone_hash',
+        ],
         // Public content about this family. Cleared and taken down below.
         Post::class => ['body_ar', 'excerpt_ar', 'consent_signed_by_ar', 'image'],
         Campaign::class => ['body_ar', 'surplus_policy_text_ar', 'wallet_encrypted'],
@@ -164,6 +170,8 @@ class AnonymiseService
         Income::class => ['source_type'],
         JobProfile::class => ['summary_ar'],
         Complaint::class => ['subject_ar'],
+        // T-429 — what a decision on their complaint left to do, in words.
+        CorrectiveAction::class => ['description_ar'],
         ChangeRequest::class => ['reason_ar'],
     ];
 
@@ -528,6 +536,11 @@ class AnonymiseService
             $this->sweep($row);
         }
 
+        // T-429 — and the corrective actions their complaints left behind.
+        foreach (CorrectiveAction::whereIn('complaint_id', $rows->modelKeys())->get() as $action) {
+            $this->sweep($action);
+        }
+
         return $rows->count();
     }
 
@@ -672,6 +685,25 @@ class AnonymiseService
 
             if ($ids !== []) {
                 $entities[] = [$class, $ids];
+            }
+        }
+
+        /*
+         | T-429 — their complaints too. A ticket's decision history is read
+         | back from these rows, so a complaint cleared on the table showed
+         | its text again on the ticket's own screen.
+         */
+        if ($case->user_id) {
+            $complaintIds = Complaint::withoutGlobalScopes()->where('submitted_by', $case->user_id)->pluck('id')->all();
+
+            if ($complaintIds !== []) {
+                $entities[] = [Complaint::class, $complaintIds];
+
+                $actionIds = CorrectiveAction::whereIn('complaint_id', $complaintIds)->pluck('id')->all();
+
+                if ($actionIds !== []) {
+                    $entities[] = [CorrectiveAction::class, $actionIds];
+                }
             }
         }
 

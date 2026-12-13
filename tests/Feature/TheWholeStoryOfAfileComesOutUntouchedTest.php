@@ -72,6 +72,10 @@ function extractOf($component): array
     rewind($handle);
     $header = fgetcsv($handle, null, ',', '"', '');
 
+    // T-429 — the header is Arabic; rows are keyed by the table's own names.
+    $keys = array_flip(__('sanabel.audit.csv_columns'));
+    $header = array_map(fn ($h) => $keys[$h] ?? $h, $header);
+
     $rows = [];
     while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
         if ($cells === [null]) {
@@ -292,9 +296,114 @@ it('keeps a confidential complaint out of an extraction as it is kept off the sc
 
     $this->actingAs($council);
 
-    $rows = collect(extractOf(livewire(ListAuditLogs::class)->callAction('export')->assertFileDownloaded()));
+    // Filed in one request, so one operation holds both (T-429: an extract
+    // names a file or an operation).
+    $requestId = AuditLog::where('entity_type', Complaint::class)->where('entity_id', $ordinary->id)->value('request_id');
+    expect(AuditLog::where('entity_type', Complaint::class)->where('entity_id', $confidential->id)->value('request_id'))->toBe($requestId);
+
+    $rows = collect(extractOf(livewire(ListAuditLogs::class)
+        ->filterTable('request_id', ['request_id' => $requestId])
+        ->callAction('export')->assertFileDownloaded()));
     $complaints = $rows->where('entity_type', Complaint::class)->pluck('entity_id')->map(fn ($id) => (int) $id);
 
     expect($complaints)->not->toContain($confidential->id)
         ->and($complaints)->toContain($ordinary->id);
+});
+
+/*
+ | T-429 — the review of T-426.
+ */
+
+it('refuses a family account another family\'s paper, and writes the refusal down', function () {
+    $media = aPaperOf($this->family, $this->officer);
+    $family = userWithRole('beneficiary');
+
+    $this->actingAs($family)
+        ->get(route('family.document', $media))
+        ->assertForbidden();
+
+    $row = AuditLog::where('action', 'read')->sole();
+
+    expect($row->actor_id)->toBe($family->getKey())
+        ->and($row->entity_type)->toBe(Media::class)
+        ->and($row->entity_id)->toBe($media->id)
+        ->and($row->result)->toBe('refused');
+});
+
+it('refuses an association a paper of a file it did not register, in its own region', function () {
+    $media = aPaperOf($this->family, $this->officer);
+    $association = userWithRole('association', ['region_id' => $this->region->id]);
+
+    $this->actingAs($association)
+        ->get(route('family.document', $media))
+        ->assertForbidden();
+
+    $row = AuditLog::where('action', 'read')->sole();
+
+    expect($row->actor_id)->toBe($association->getKey())
+        ->and($row->result)->toBe('refused');
+});
+
+it('still opens a paper to the association that registered the file', function () {
+    $association = userWithRole('association', ['region_id' => $this->region->id]);
+    $own = familyOf($this->region, attributes: ['created_by' => $association->id]);
+    $media = aPaperOf($own, $this->officer);
+
+    $this->actingAs($association)
+        ->get(route('family.document', $media))
+        ->assertRedirect();
+
+    expect(AuditLog::where('action', 'read')->sole()->result)->toBe('allowed');
+});
+
+it('keeps a cell a spreadsheet would run as a formula as text', function () {
+    $this->actingAs($this->officer);
+
+    $planted = AuditLog::create([
+        'actor_id' => $this->officer->id,
+        'action' => 'read',
+        'entity_type' => Beneficiary::class,
+        'entity_id' => $this->family->id,
+        'user_agent' => '=HYPERLINK("http://example.test","x")',
+    ]);
+
+    $this->actingAs(userWithRole('oversight_director'));
+
+    $rows = collect(extractOf(livewire(ListAuditLogs::class)
+        ->filterTable('file', ['file_number' => $this->family->file_number])
+        ->callAction('export')
+        ->assertFileDownloaded()));
+
+    expect($rows->firstWhere('id', (string) $planted->id)['user_agent'])
+        ->toBe('\'=HYPERLINK("http://example.test","x")');
+});
+
+it('refuses an extract with neither a file nor an operation named, and writes nothing', function () {
+    $this->actingAs($this->officer);
+    $this->family->update(['town_ar' => 'حي المنشية']);
+
+    $this->actingAs(userWithRole('oversight_director'));
+
+    $component = livewire(ListAuditLogs::class)
+        ->callAction('export')
+        ->assertNotified(__('sanabel.audit.export_needs_filter'));
+
+    expect($component->effects['download'] ?? null)->toBeNull()
+        ->and(AuditLog::where('action', 'exported')->count())->toBe(0);
+});
+
+it('heads the extract with the column names in Arabic', function () {
+    $this->actingAs(userWithRole('oversight_director'));
+
+    $component = livewire(ListAuditLogs::class)
+        ->filterTable('file', ['file_number' => $this->family->file_number])
+        ->callAction('export')
+        ->assertFileDownloaded();
+
+    $csv = preg_replace('/^\xEF\xBB\xBF/', '', base64_decode($component->effects['download']['content']));
+    $handle = fopen('php://temp', 'r+');
+    fwrite($handle, $csv);
+    rewind($handle);
+
+    expect(fgetcsv($handle, null, ',', '"', ''))->toBe(array_values(__('sanabel.audit.csv_columns')));
 });

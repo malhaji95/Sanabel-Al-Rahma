@@ -56,9 +56,10 @@ it('reopens the ticket on the same reference, and takes it off the desk that set
         ->and($ticket->appealed_at)->not->toBeNull()
         ->and($ticket->appealed_from_owner_id)->toBe($this->owner->id)
         ->and($ticket->appeal_reason_ar)->toContain('ليس حسابي')
-        // The first answer stays on the record: the appeal is against it, so
-        // erasing it would erase what is being appealed.
-        ->and($ticket->resolution_ar)->toBe('تمّ التحويل.');
+        // T-429 — the first answer leaves the ticket, so it cannot be saved
+        // again as the second; it stays on the record in the decision history.
+        ->and($ticket->resolution_ar)->toBeNull()
+        ->and($ticket->decisionHistory()->pluck('text')->all())->toContain('تمّ التحويل.');
 });
 
 it('refuses to hand an appealed ticket back to the desk that answered it', function () {
@@ -82,8 +83,12 @@ it('hears an appeal once, and not twice on the same answer', function () {
 
     $this->service->appeal($ticket, 'الأولى.');
 
-    // Somebody settles it again.
-    $ticket->forceFill(['status' => 'resolved', 'resolution_ar' => 'راجعناها.'])->save();
+    // Somebody settles it again — T-429: somebody named, and not the first desk.
+    $ticket->forceFill([
+        'owner_id' => userWithRole('data_supervisor')->id,
+        'status' => 'resolved',
+        'resolution_ar' => 'راجعناها.',
+    ])->save();
 
     expect($ticket->refresh()->mayBeAppealed())->toBeFalse();
 

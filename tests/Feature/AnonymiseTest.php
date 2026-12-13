@@ -5,12 +5,14 @@ use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Campaign;
 use App\Models\Complaint;
+use App\Models\CorrectiveAction;
 use App\Models\JobProfile;
 use App\Models\Media;
 use App\Models\Post;
 use App\Models\Setting;
 use App\Services\AnonymiseService;
 use App\Services\CaseService;
+use App\Services\ComplaintService;
 use App\Services\CoverageService;
 use App\Services\DuplicateService;
 use App\Services\MediaService;
@@ -513,6 +515,24 @@ it('leaves no trace of the family in any free text or file, anywhere', function 
     $case->deliveries()->create(['type' => 'in_kind', 'note_ar' => 'استلم ابو خالد بحي المنشية', 'confirmed_at' => now()]);
     storyAbout($case, $this->officer);
 
+    // T-429 — a complaint from their own account, answered, appealed, with a
+    // corrective action: the decision history reads these back from the log.
+    // Their number in the words, because the log stores Arabic escaped and a
+    // number is what a search of it would find.
+    $account = userWithRole('beneficiary', ['region_id' => $this->region->id]);
+    $case->forceFill(['user_id' => $account->getKey()])->save();
+    $this->actingAs($account);
+    $complaint = app(ComplaintService::class)->file([
+        'subject_ar' => 'شكوى من حي المنشية', 'body_ar' => 'نص من حي المنشية', 'category' => 'payment',
+    ], actor: $account);
+    $complaint->forceFill(['owner_id' => $this->director->id, 'status' => 'resolved', 'resolution_ar' => 'اتصلنا على 0911111111'])->save();
+    CorrectiveAction::create([
+        'complaint_id' => $complaint->id, 'description_ar' => 'اتصال ثان على 0911111111',
+        'owner_id' => $this->officer->id, 'due_on' => now()->addWeek()->toDateString(),
+    ]);
+    app(ComplaintService::class)->appeal($complaint->refresh(), 'لم يتصل أحد على 0911111111');
+    auth()->logout();
+
     $this->service->request($case, $this->chairman, 'سند قانوني');
     $this->service->execute($case->fresh(), $this->director);
 
@@ -522,11 +542,14 @@ it('leaves no trace of the family in any free text or file, anywhere', function 
         'beneficiaries', 'household_members', 'housing', 'health_records', 'debts',
         'caregivers', 'assets', 'support_sources', 'visits', 'deliveries', 'disbursements',
         'change_requests', 'audit_log', 'posts', 'campaigns', 'job_profiles', 'complaints',
+        'corrective_actions',
     ] as $table) {
         $dump = collect(DB::table($table)->get())->map(fn ($r) => json_encode($r, JSON_UNESCAPED_UNICODE))->implode(' ');
 
         foreach ($needles as $needle) {
-            expect($dump)->not->toContain($needle, $table.' still carries '.$needle);
+            // T-429 — one needle each: toContain takes a list, so a message here was a
+            // second needle and the negation could never fail.
+            expect(str_contains($dump, $needle))->toBeFalse($table.' still carries '.$needle);
         }
     }
 })->group('FILE-04');

@@ -812,6 +812,10 @@ return [
          */
         'notification_retry_max_attempts' => 3,
         'notification_retry_backoff_minutes' => 10,
+        // T-429 — how long a row stays held by the sender that took it. Long
+        // enough for a slow mail server, short enough that a sender which died
+        // mid-send frees the row before the next try is due.
+        'notification_send_lease_minutes' => 10,
 
         'anonymise_admin_allowed' => false,
         /*

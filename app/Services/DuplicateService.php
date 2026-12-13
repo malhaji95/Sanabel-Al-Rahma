@@ -153,19 +153,30 @@ class DuplicateService
      * Compared by the hash of its bytes (T-344), never by its name. Only the
      * file that just received the upload is held, as the other rules hold
      * the newer file.
+     *
+     * T-429 — only the paper just uploaded is compared. Comparing every
+     * paper the family holds re-raised a flag a reviewer had closed, and
+     * held the older family, on an upload that matched nobody. A file merged
+     * into THIS one is not a second family: its papers stay with it (merge()
+     * moves no media), so they do not count against the file they joined.
+     *
+     * T-429, second round — only the files merged into this one are left
+     * out. Leaving out every merged file dropped the true case of a third
+     * family uploading the paper a merged twin holds, and the list went
+     * through the region scope, so a scoped uploader's family still matched
+     * its own twin when that twin sat in another village. The look-up is
+     * by the file's own id and sees every region and the trashed.
      */
-    public function flagSameDocument(Beneficiary $case): bool
+    public function flagSameDocument(Beneficiary $case, ?string $contentHash): bool
     {
-        if (! static::riskRules()['same_document']) {
+        if ($contentHash === null || ! static::riskRules()['same_document']) {
             return false;
         }
 
         $shared = Media::where('owner_type', Beneficiary::class)
             ->where('owner_id', '<>', $case->getKey())
-            ->whereIn('content_hash', Media::where('owner_type', Beneficiary::class)
-                ->where('owner_id', $case->getKey())
-                ->whereNotNull('content_hash')
-                ->select('content_hash'))
+            ->where('content_hash', $contentHash)
+            ->whereNotIn('owner_id', Beneficiary::withoutGlobalScopes()->where('merged_into_id', $case->getKey())->select('id'))
             ->exists();
 
         if ($shared) {
@@ -187,10 +198,13 @@ class DuplicateService
      *    edit is something somebody did;
      *  - anything before the last time a reviewer closed the flag. Otherwise
      *    the next single edit would raise it again.
+     *
+     * T-429 — and a merged file, which is no longer a family's live file:
+     * merge() itself saves it, and used to raise the flag on it again.
      */
     public function flagEditDensity(Beneficiary $case): bool
     {
-        if (! static::riskRules()['edit_density'] || $case->status === 'draft') {
+        if (! static::riskRules()['edit_density'] || in_array($case->status, ['draft', 'merged'], true)) {
             return false;
         }
 
@@ -202,24 +216,9 @@ class DuplicateService
             'risk_edit_density_count',
             config('sanabel.setting_defaults.risk_edit_density_count')
         );
-        $hours = (int) Setting::value(
-            'risk_edit_density_hours',
-            config('sanabel.setting_defaults.risk_edit_density_hours')
-        );
 
-        // By the row's id rather than its time: a close and an edit made in
-        // the same second must still fall on the right sides of each other.
-        $closedAt = AuditLog::where('entity_type', Beneficiary::class)
-            ->where('entity_id', $case->getKey())
-            ->where('action', 'risk_flag_closed')
-            ->max('id');
-
-        $count = AuditLog::where('entity_type', Beneficiary::class)
-            ->where('entity_id', $case->getKey())
-            ->where('action', 'updated')
-            ->whereNotNull('actor_id')
-            ->where('created_at', '>=', now()->subHours($hours))
-            ->when($closedAt, fn ($q) => $q->where('id', '>', $closedAt))
+        $count = $this->humanEdits($case)
+            ->where('created_at', '>=', now()->subHours($this->editDensityHours()))
             ->count();
 
         if ($threshold < 1 || $count < $threshold) {
@@ -229,6 +228,44 @@ class DuplicateService
         $this->raise($case, ['edit_density']);
 
         return true;
+    }
+
+    private function editDensityHours(): int
+    {
+        return (int) Setting::value(
+            'risk_edit_density_hours',
+            config('sanabel.setting_defaults.risk_edit_density_hours')
+        );
+    }
+
+    /**
+     * The edits the density rule counts: a person's `updated` rows on this
+     * file since the later of the last review close and the last time the
+     * file left draft.
+     *
+     * By the row's id rather than its time: a close and an edit made in the
+     * same second must still fall on the right sides of each other.
+     *
+     * T-429 — the draft cutoff. The wizard's saves are written while the
+     * file is still a draft, and sending it to the field the same day used
+     * to count them all at once. The row that took it out of draft is the
+     * one whose `before` reads draft (the Auditable trait writes the old
+     * value of every changed column there).
+     */
+    private function humanEdits(Beneficiary $case)
+    {
+        $rows = fn () => AuditLog::where('entity_type', Beneficiary::class)
+            ->where('entity_id', $case->getKey());
+
+        $cutoff = max(
+            (int) $rows()->where('action', 'risk_flag_closed')->max('id'),
+            (int) $rows()->where('action', 'updated')->where('before_json->status', 'draft')->max('id'),
+        );
+
+        return $rows()
+            ->where('action', 'updated')
+            ->whereNotNull('actor_id')
+            ->when($cutoff > 0, fn ($q) => $q->where('id', '>', $cutoff));
     }
 
     /**
@@ -299,6 +336,30 @@ class DuplicateService
         }
 
         $reasons = $case->risk_reasons_json ?? [];
+
+        /*
+         | T-429 — the person whose edits raised «كثافة تعديلات» is the one
+         | the flag asks about, and does not answer it. The edits looked at
+         | are the ones the rule counts, in the window that led up to the
+         | raise (and anything since): a review done a day later must not
+         | let the editor through because the edits have aged out.
+         */
+        if (in_array('edit_density', $reasons, true)) {
+            $raisedAt = AuditLog::where('entity_type', Beneficiary::class)
+                ->where('entity_id', $case->getKey())
+                ->where('action', 'risk_flag_raised')
+                ->orderBy('id')
+                ->get()
+                ->last(fn (AuditLog $row) => in_array('edit_density', $row->after_json['risk_reasons'] ?? [], true)
+                    && ! in_array('edit_density', $row->before_json['risk_reasons'] ?? [], true))
+                ?->created_at;
+
+            $since = ($raisedAt ?? now())->copy()->subHours($this->editDensityHours());
+
+            if ($this->humanEdits($case)->where('created_at', '>=', $since)->where('actor_id', $actor->getKey())->exists()) {
+                throw new \RuntimeException(__('sanabel.risk_review.editor_not_independent'));
+            }
+        }
 
         $case->forceFill([
             'duplicate_review_flag' => false,

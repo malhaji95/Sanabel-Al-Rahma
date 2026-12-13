@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\ExceptionalAccess;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use App\Policies\Concerns\DeniesReadOnlyRoles;
 
@@ -22,7 +23,9 @@ class ExceptionalAccessPolicy
         return $this->canWrite($user, 'manage_users')
             || $user->isAdmin()
             || $user->hasRole('council', 'board_director', 'oversight_director')
-            || $this->canWrite($user, 'review_exception');
+            // T-429 — the report is not region-scoped, so a key handed to a
+            // region-limited role must not open the whole association's list.
+            || (! RegionScope::limits($user) && $this->canWrite($user, 'review_exception'));
     }
 
     public function view(User $user, ExceptionalAccess $access): bool

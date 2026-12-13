@@ -150,7 +150,7 @@ class ComplaintService
                 'appeal_reason_ar' => $reason,
                 // Remembered before it is cleared, so the ticket can refuse to
                 // come back to the same desk.
-                'appealed_from_owner_id' => $complaint->owner_id,
+                'appealed_from_owner_id' => $complaint->owner_id ?? $complaint->decidedBy(),
                 'owner_id' => null,
                 // Back to the front of the queue rather than to «assigned»:
                 // nobody holds it yet, and that is the point.
@@ -161,6 +161,14 @@ class ComplaintService
                  | chased once was never chased again however long it sat.
                  */
                 'alerted_at' => null,
+                /*
+                 | T-429 — and the answer appealed against leaves the ticket.
+                 | Left in place, it was the text a second «resolved» was
+                 | saved with by whoever pressed it. It is not lost: this
+                 | save's audit row holds it as «before», and the decision
+                 | history on the ticket still shows it.
+                 */
+                'resolution_ar' => null,
             ])->save();
 
             return $complaint->refresh();

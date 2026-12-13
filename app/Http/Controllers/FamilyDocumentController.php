@@ -35,7 +35,15 @@ class FamilyDocumentController extends Controller
          */
         abort_unless($media->owner instanceof Beneficiary, 404);
 
-        if (! $user->can('view', $media)) {
+        /*
+         | T-429 — the paper is the family's, so the family's own policy is
+         | asked as well. MediaPolicy::view opens the screen to anyone who
+         | may attach papers or read a full case anywhere, which let a family
+         | account or a partner association that did not register the file
+         | open another family's paper by its number. Only a family owner is
+         | served at all (above), so no other owner type reaches here.
+         */
+        if (! $user->can('view', $media) || ! $user->can('view', $media->owner)) {
             AuditTrail::refused('read', $media, $user, __('sanabel.permissions.denied'));
 
             abort(403, __('sanabel.permissions.denied'));

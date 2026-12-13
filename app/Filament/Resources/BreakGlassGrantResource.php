@@ -63,6 +63,8 @@ class BreakGlassGrantResource extends Resource
             Forms\Components\Select::make('permission_key')
                 ->label(__('sanabel.break_glass.permission'))
                 ->options(fn () => collect(PermissionService::permissionKeys())
+                    // T-429 — the model refuses these too.
+                    ->diff(BreakGlassGrant::UNGRANTABLE_KEYS)
                     ->mapWithKeys(fn (string $key) => [$key => __('sanabel.permissions.keys.'.$key)])
                     ->sort()
                     ->all())

@@ -173,13 +173,21 @@ trait CaseDecisionActions
                     ->required(),
             ])
             ->action(function (Beneficiary $record, array $data) {
-                app(ConflictOfInterest::class)->waive(
-                    $record,
-                    User::findOrFail($data['user_id']),
-                    auth()->user(),
-                    (string) $data['reason_ar'],
-                    filled($data['expires_on'] ?? null) ? Carbon::parse($data['expires_on']) : null,
-                );
+                // T-429 — the service's refusals (an ended term nobody has
+                // read among them) reach the person as a sentence.
+                try {
+                    app(ConflictOfInterest::class)->waive(
+                        $record,
+                        User::findOrFail($data['user_id']),
+                        auth()->user(),
+                        (string) $data['reason_ar'],
+                        filled($data['expires_on'] ?? null) ? Carbon::parse($data['expires_on']) : null,
+                    );
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
+                }
 
                 Notification::make()->title(__('sanabel.conflict.waived'))->success()->send();
             });

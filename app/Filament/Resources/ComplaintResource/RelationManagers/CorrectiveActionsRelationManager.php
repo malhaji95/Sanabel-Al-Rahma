@@ -3,12 +3,15 @@
 namespace App\Filament\Resources\ComplaintResource\RelationManagers;
 
 use App\Models\CorrectiveAction;
+use App\Models\Region;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -62,16 +65,52 @@ class CorrectiveActionsRelationManager extends RelationManager
                 ->required()
                 ->columnSpanFull(),
 
+            // T-429 — staff only, looked up as typed: a donor or a family
+            // owes the association no corrective action, and the whole user
+            // table is not sent to the browser to pick one name from.
             Forms\Components\Select::make('owner_id')
                 ->label(__('sanabel.corrective_action.owner'))
-                ->options(fn () => User::pluck('name', 'id'))
                 ->searchable()
+                ->getSearchResultsUsing(fn (string $search) => self::staff()
+                    ->where('name', 'ilike', '%'.addcslashes($search, '\\%_').'%')
+                    ->orderBy('name')
+                    ->limit(50)
+                    ->pluck('name', 'id')
+                    ->all())
+                ->getOptionLabelUsing(fn ($value) => User::whereKey($value)->value('name'))
+                ->in(fn () => self::staff()->pluck('id')->all())
                 ->required(),
 
             Forms\Components\DatePicker::make('due_on')
                 ->label(__('sanabel.corrective_action.due_on'))
                 ->required(),
         ]);
+    }
+
+    /*
+     | T-429 — everybody who works here: any role but a donor's or a family's.
+     | Second round: not a provider or a partner association either, who owe
+     | the association no corrective action, nor a closed account, and a
+     | reader held to a region picks from the people of that region only
+     | (AppNotificationResource reads the same way).
+     */
+    private static function staff(): Builder
+    {
+        $query = User::query()
+            ->where('is_active', true)
+            ->whereHas('role', fn (Builder $q) => $q->whereNotIn('key', ['donor', 'beneficiary', 'service_provider', 'association']));
+
+        $user = auth()->user();
+
+        if (! RegionScope::limits($user)) {
+            return $query;
+        }
+
+        if (! $user->region_id) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('region_id', Region::descendantIds($user->region_id));
     }
 
     public function table(Table $table): Table

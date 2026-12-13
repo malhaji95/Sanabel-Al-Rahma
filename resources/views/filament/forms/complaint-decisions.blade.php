@@ -30,7 +30,7 @@
                 </div>
 
                 @if (filled($entry['text']))
-                    <div style="font-size:0.875rem; opacity:0.85; white-space:pre-line;">{{ $entry['text'] }}</div>
+                    <div style="font-size:0.875rem; opacity:0.85; white-space:pre-line;">{{ $entry['text'] === '[redacted]' ? __('sanabel.complaint.text_redacted') : $entry['text'] }}</div>
                 @endif
 
                 <div style="font-size:0.8125rem; opacity:0.7;">

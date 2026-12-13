@@ -98,7 +98,7 @@ class MediaService
          | to compare it. It holds the file for review; the upload stands.
          */
         if ($owner instanceof Beneficiary) {
-            app(DuplicateService::class)->flagSameDocument($owner);
+            app(DuplicateService::class)->flagSameDocument($owner, $media->content_hash);
         }
 
         return $media;

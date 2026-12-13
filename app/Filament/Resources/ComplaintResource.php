@@ -113,7 +113,9 @@ class ComplaintResource extends Resource
                 )->pluck('name', 'id'))
                 ->searchable()
                 // T-427 — a ticket somebody is holding names who.
-                ->required(fn (Forms\Get $get) => in_array($get('status'), Complaint::HELD_STATUSES, true)),
+                ->required(fn (Forms\Get $get, ?Complaint $record) => in_array($get('status'), Complaint::HELD_STATUSES, true)
+                    // T-429 — and an appealed ticket is decided by somebody named.
+                    || ($record?->appealed_at !== null && in_array($get('status'), Complaint::DECIDED_STATUSES, true))),
 
             /*
              | T-427 — only the statuses this ticket may move to from where it

@@ -29,6 +29,13 @@ class ManageSettings extends Page implements HasForms
 
     public ?array $data = [];
 
+    /** T-429, third round — the notice-sending settings that mean nothing at zero. */
+    private const AT_LEAST_ONE = [
+        'notification_retry_max_attempts',
+        'notification_retry_backoff_minutes',
+        'notification_send_lease_minutes',
+    ];
+
     public static function getNavigationGroup(): ?string
     {
         return __('sanabel.nav.system');
@@ -99,6 +106,7 @@ class ManageSettings extends Page implements HasForms
             ->map(fn ($default, $key) => Forms\Components\TextInput::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
                 ->numeric()
+                ->minValue(in_array($key, self::AT_LEAST_ONE, true) ? 1 : null)
                 ->required())
             ->values()
             ->all();
