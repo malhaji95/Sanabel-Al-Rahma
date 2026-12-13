@@ -82,8 +82,13 @@
 
 <article class="card-interactive flex h-full flex-col{{ $art ? ' overflow-hidden !p-0' : '' }}">
     @if ($art)
+        {{-- T-445 — one shape on every screen. A fixed 160px height made the
+             same picture 2:1 on a phone, 3.8:1 on a small tablet and 2.3:1 on
+             a desktop, so no single size could be prepared for it. At 2:1 a
+             1200×600 picture fits every width uncut. --}}
         <img src="{{ asset($art) }}" alt="{{ __('sanabel.public.case_illustration_alt') }}"
-             class="h-40 w-full object-cover" loading="lazy">
+             width="1200" height="600"
+             class="aspect-[2/1] w-full object-cover" loading="lazy">
     @endif
 
     <div @class(['flex flex-1 flex-col', 'p-4' => (bool) $art])>
