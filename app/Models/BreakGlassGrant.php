@@ -86,7 +86,9 @@ class BreakGlassGrant extends Model
              | exists to prevent. Here rather than on the screen, because the
              | screen is not the only way a row is written.
              */
-            if ($grant->granted_by !== null && (int) $grant->granted_by === (int) $grant->user_id) {
+            // T-422 — on creation only: a self-grant opened before this rule
+            // must still be closable early, and closing it saves the row.
+            if (! $grant->exists && $grant->granted_by !== null && (int) $grant->granted_by === (int) $grant->user_id) {
                 throw new \RuntimeException(__('sanabel.break_glass.self_grant'));
             }
         });

@@ -87,3 +87,20 @@ it('tells it again when the glass is closed early', function () {
     expect(AppNotification::where('recipient_id', $this->overseer->id)
         ->where('template_key', 'security_alert')->count())->toBeGreaterThan(0);
 });
+
+it('still lets a self-grant opened before the rule be closed early', function () {
+    // T-422 — written as it would have been before T-418 refused it.
+    $old = new BreakGlassGrant([
+        'user_id' => $this->director->id,
+        'permission_key' => 'approve_disbursement',
+        'reason_ar' => 'منحة قديمة',
+        'granted_by' => $this->director->id,
+        'starts_at' => now()->subHour(),
+        'expires_at' => now()->addHour(),
+    ]);
+    $old->saveQuietly();
+
+    $old->update(['revoked_at' => now(), 'revoked_by' => $this->overseer->id]);
+
+    expect($old->fresh()->revoked_at)->not->toBeNull();
+});

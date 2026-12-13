@@ -76,3 +76,49 @@ it('says in Arabic which move was refused', function () {
             'to' => __('sanabel.sponsorship_status.active'),
         ]));
 });
+
+/*
+ | T-422 — the review of T-419 found the one move it named still open: a
+ | lapsed sponsorship could be clicked back to active with the unpaid months
+ | that lapsed it still unpaid, and nothing would say so until the next
+ | morning's sweep lapsed it again.
+ */
+function unpaidMonths(Sponsorship $s, int $count): void
+{
+    foreach (range(1, $count) as $i) {
+        $s->installments()->create([
+            'period' => now()->subMonths($i)->format('Y-m'),
+            'due_date' => now()->subMonths($i)->startOfMonth(),
+            'amount' => 100_000,
+            'status' => 'overdue',
+        ]);
+    }
+}
+
+it('keeps a lapsed sponsorship lapsed while what lapsed it is unpaid', function () {
+    $s = sponsorshipIn('lapsed');
+    unpaidMonths($s, 2);
+
+    expect(fn () => $s->update(['status' => 'active']))
+        ->toThrow(RuntimeException::class, __('sanabel.sponsorship.resume_unpaid'));
+
+    expect($s->fresh()->status)->toBe('lapsed')
+        ->and($s->fresh()->reachableStatuses())->not->toContain('active');
+});
+
+it('lets it come back once the latest month is paid', function () {
+    $s = sponsorshipIn('lapsed');
+    unpaidMonths($s, 2);
+    $s->installments()->reorder('due_date', 'desc')->first()->forceFill(['status' => 'paid'])->save();
+
+    $s->update(['status' => 'active']);
+
+    expect($s->fresh()->status)->toBe('active');
+});
+
+it('starts every new sponsorship active', function () {
+    expect(fn () => Sponsorship::factory()->create([
+        'beneficiary_id' => familyOf(test()->region)->id,
+        'status' => 'completed',
+    ]))->toThrow(RuntimeException::class, __('sanabel.sponsorship.must_start_active'));
+});

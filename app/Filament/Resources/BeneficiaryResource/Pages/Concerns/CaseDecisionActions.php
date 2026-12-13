@@ -157,18 +157,18 @@ trait CaseDecisionActions
                  |
                  | A waiver granted once held for ever, so an exception made
                  | for one urgent file quietly became a standing permission
-                 | over that family. It may now be given a term, and it ends
-                 | by itself when the term does.
+                 | over that family. It is given a term, and it ends by itself
+                 | when the term does.
                  |
-                 | Left empty it behaves exactly as it always has, because
-                 | every waiver granted before today has no term and giving
-                 | them one now would change a decision already made.
+                 | T-420 — the term is no longer optional (ConflictOfInterest::
+                 | waive refuses a new waiver without one). Waivers granted
+                 | before that carry no term and keep none: giving them one now
+                 | would change a decision already made.
                  */
-                // T-420 — and now always given one; see ConflictOfInterest::waive.
                 Forms\Components\DatePicker::make('expires_on')
                     ->label(__('sanabel.conflict.waiver_expires_on'))
                     ->helperText(__('sanabel.conflict.waiver_expires_help'))
-                    ->minDate(now())
+                    ->minDate(today())
                     ->required(),
             ])
             ->action(function (Beneficiary $record, array $data) {

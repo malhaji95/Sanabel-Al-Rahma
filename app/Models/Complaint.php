@@ -181,7 +181,12 @@ class Complaint extends Model
     {
         static::saving(function (self $m) {
             /** Rule 14 — a complaint is never assigned to the person it is about. */
-            if ($m->owner_id && $m->against_user_id && $m->owner_id === $m->against_user_id) {
+            // T-422 — compared as numbers: a form posts the id as a string,
+            // and «5» against 5 under === let the subject become the owner.
+            // Asked when either side is being set, so the morning sweep's own
+            // stamp on an old row that broke the rule does not stop the sweep.
+            if (($m->isDirty('owner_id') || $m->isDirty('against_user_id'))
+                && $m->owner_id && $m->against_user_id && (int) $m->owner_id === (int) $m->against_user_id) {
                 throw new \RuntimeException(__('sanabel.complaints.owner_conflict'));
             }
 

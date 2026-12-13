@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\SponsorshipService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -85,14 +86,29 @@ class Sponsorship extends Model
     public function reachableStatuses(): array
     {
         $from = $this->getOriginal('status') ?? 'active';
+        $to = self::TRANSITIONS[$from] ?? [];
 
-        return array_values(array_unique([$from, ...(self::TRANSITIONS[$from] ?? [])]));
+        // T-422 — back to active only when what lapsed it has been paid.
+        if ($from === 'lapsed' && ! app(SponsorshipService::class)->mayResume($this)) {
+            $to = array_diff($to, ['active']);
+        }
+
+        return array_values(array_unique([$from, ...$to]));
     }
 
     /** Start and end date are both required (rule 8). */
     protected static function booted(): void
     {
         static::saving(function (self $m) {
+            /*
+             | T-422 — a sponsorship begins active. Every path that opens one
+             | (the service, the orphans screen, the seeder) says so; a row
+             | born lapsed or completed would skip the transitions below.
+             */
+            if (! $m->exists && filled($m->status) && $m->status !== 'active') {
+                throw new \RuntimeException(__('sanabel.sponsorship.must_start_active'));
+            }
+
             // T-419 — a status changes only along TRANSITIONS, by any path.
             if ($m->exists && $m->isDirty('status')) {
                 $from = (string) $m->getOriginal('status');
@@ -103,6 +119,11 @@ class Sponsorship extends Model
                         'from' => __('sanabel.sponsorship_status.'.$from),
                         'to' => __('sanabel.sponsorship_status.'.$to),
                     ]));
+                }
+
+                if ($from === 'lapsed' && $to === 'active'
+                    && ! app(SponsorshipService::class)->mayResume($m)) {
+                    throw new \RuntimeException(__('sanabel.sponsorship.resume_unpaid'));
                 }
             }
 

@@ -80,11 +80,21 @@ class ComplaintEscalation
             $owner = $complaint->owner_id ? [$complaint->owner_id] : [];
 
             /*
+             | T-416 / T-422 — never the person the ticket is about, whether
+             | they sit on the desk above or (by a path the model refuses, but
+             | belt and braces) hold the ticket. Worked out once, so the send
+             | and the audit row count the same people.
+             */
+            $subject = (int) $complaint->against_user_id;
+            $owner = array_values(array_diff($owner, [$subject]));
+            $desk = array_values(array_diff($above, [$subject]));
+
+            /*
              | Addressed to nobody is worse than not sent at all (T-95). The
              | row is left unstamped, so it is chased the day the association
              | names somebody rather than passed over for good.
              */
-            if ($owner === [] && array_diff($above, [(int) $complaint->against_user_id]) === []) {
+            if ($owner === [] && $desk === []) {
                 continue;
             }
 
@@ -97,12 +107,7 @@ class ComplaintEscalation
                 ]);
             }
 
-            /*
-             | T-416 — the desk above is a role, and the person a ticket is
-             | about may hold it. They are not told that a complaint about
-             | them is overdue; the rest of the desk is.
-             */
-            foreach (array_diff($above, [(int) $complaint->against_user_id]) as $recipient) {
+            foreach ($desk as $recipient) {
                 $this->notifications->send($recipient, 'complaint_escalated', [
                     'reference_no' => $complaint->reference_no,
                 ]);
@@ -119,7 +124,7 @@ class ComplaintEscalation
                 'after_json' => [
                     'due_working_days' => static::dueWorkingDays(),
                     'alerted' => count($owner),
-                    'escalated' => count($above),
+                    'escalated' => count($desk),
                 ],
             ]);
 

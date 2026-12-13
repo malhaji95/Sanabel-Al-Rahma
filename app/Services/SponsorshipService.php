@@ -211,10 +211,7 @@ class SponsorshipService
             'sponsorship_grace_days',
             config('sanabel.setting_defaults.sponsorship_grace_days')
         );
-        $lapseAfter = (int) Setting::value(
-            'sponsorship_lapse_after_unpaid',
-            config('sanabel.setting_defaults.sponsorship_lapse_after_unpaid')
-        );
+        $lapseAfter = $this->lapseAfter();
 
         $overdue = SponsorshipInstallment::query()
             ->where('status', 'due')
@@ -250,6 +247,26 @@ class SponsorshipService
         }
 
         return ['overdue' => $overdue->count(), 'lapsed' => $lapsed];
+    }
+
+    /*
+     | T-422 — a lapsed sponsorship comes back to active only once the run of
+     | unpaid months that lapsed it is shorter than the run that lapses one.
+     | Otherwise «the donor resumed» is a click with nothing paid, and the next
+     | morning's sweep would lapse it again — after the family had been taken
+     | off the funding list on the strength of it.
+     */
+    public function lapseAfter(): int
+    {
+        return (int) Setting::value(
+            'sponsorship_lapse_after_unpaid',
+            config('sanabel.setting_defaults.sponsorship_lapse_after_unpaid')
+        );
+    }
+
+    public function mayResume(Sponsorship $sponsorship): bool
+    {
+        return $this->consecutiveUnpaid($sponsorship) < $this->lapseAfter();
     }
 
     /** The longest run of unpaid installments ending at the most recent due one. */

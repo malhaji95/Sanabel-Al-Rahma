@@ -23,9 +23,26 @@ class ComplaintPolicy
      */
     public function view(User $user, Complaint $model): bool
     {
-        return ! $model->isAbout($user)
-            && $this->viewAny($user)
-            && (! $model->is_confidential || $user->can_('read_confidential_complaint'));
+        if ($model->isAbout($user) || ! $this->viewAny($user)) {
+            return false;
+        }
+
+        if ($model->is_confidential && ! $user->can_('read_confidential_complaint')) {
+            return false;
+        }
+
+        /*
+         | T-422 — the same answer the list gives. Somebody who may file a
+         | complaint but not handle one reads only the tickets they filed; the
+         | list said so and this did not, so any future screen that asked the
+         | policy instead of the list would have shown a delegate every
+         | family's complaint.
+         */
+        $readsAll = $user->can_('handle_complaint')
+            || $user->isAdmin()
+            || $user->hasRole('council', 'board_director', 'deputy_board_director');
+
+        return $readsAll || in_array((int) $user->getKey(), [(int) $model->created_by, (int) $model->submitted_by], true);
     }
 
     /*

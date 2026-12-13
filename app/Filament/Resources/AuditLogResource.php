@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AuditLogResource\Pages;
 use App\Models\AuditLog;
+use App\Models\Complaint;
 use App\Models\Role;
 use App\Models\User;
 use Filament\Forms\Components\DatePicker;
@@ -12,6 +13,7 @@ use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The audit log, read.
@@ -47,6 +49,35 @@ class AuditLogResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    /*
+     | T-422 — the log keeps a complaint's text before and after every change,
+     | so it was a second door into complaints the complaints screen keeps
+     | shut (T-416, T-417): an overseer read a confidential report without its
+     | key, and the person a ticket is about read what was written of them.
+     |
+     | Those rows are left out for that reader, not blanked: the log is the
+     | only place the first decision on a ticket survives an appeal, and
+     | redacting it would lose that for the readers entitled to it.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $user = auth()->user();
+
+        $closed = Complaint::withTrashed()
+            ->where(function (Builder $q) use ($user) {
+                $q->where('against_user_id', $user?->getKey() ?? 0);
+
+                if (! $user?->can_('read_confidential_complaint')) {
+                    $q->orWhere('is_confidential', true);
+                }
+            })
+            ->select('id');
+
+        return parent::getEloquentQuery()->where(fn (Builder $q) => $q
+            ->where('entity_type', '<>', Complaint::class)
+            ->orWhereNotIn('entity_id', $closed));
     }
 
     /** @return array<string,string> role key => Arabic name, read once. */
