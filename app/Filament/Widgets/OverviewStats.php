@@ -339,8 +339,8 @@ class OverviewStats extends BaseWidget
              | arrived. It is a figure, deliberately.
              */
             Stat::make(__('sanabel.dashboard.reserved_now'),
-                number_format((int) Basket::where('status', 'reserved')
-                    ->where('reserved_until', '>', now())
+                // T-412 — the same «held» the donor's pages read.
+                number_format((int) Basket::query()->holding()
                     ->withSum('items', 'amount')
                     ->get()
                     ->sum('items_sum_amount')))

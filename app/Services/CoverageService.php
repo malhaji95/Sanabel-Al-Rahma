@@ -470,9 +470,8 @@ class CoverageService
         }
 
         return (int) $campaign->basketItems()
-            ->whereHas('basket', fn ($q) => $q
-                ->where('status', 'reserved')
-                ->where('reserved_until', '>', now()))
+            // T-412 — one definition of «held», on the model that owns it.
+            ->whereHas('basket', fn ($q) => $q->holding())
             ->sum('amount');
     }
 
@@ -507,9 +506,8 @@ class CoverageService
         return BasketItem::query()
             ->whereIn('basket_items.beneficiary_id', $ids)
             ->whereDate('basket_items.coverage_month', $month->toDateString())
-            ->whereHas('basket', fn ($q) => $q
-                ->where('status', 'reserved')
-                ->where('reserved_until', '>', now()))
+            // T-412 — one definition of «held», on the model that owns it.
+            ->whereHas('basket', fn ($q) => $q->holding())
             ->groupBy('basket_items.beneficiary_id')
             ->selectRaw('basket_items.beneficiary_id, sum(basket_items.amount) as held')
             ->pluck('held', 'beneficiary_id')
@@ -532,9 +530,8 @@ class CoverageService
 
         return (int) $beneficiary->basketItems()
             ->whereDate('coverage_month', $month->toDateString())
-            ->whereHas('basket', fn ($q) => $q
-                ->where('status', 'reserved')
-                ->where('reserved_until', '>', now()))
+            // T-412 — one definition of «held», on the model that owns it.
+            ->whereHas('basket', fn ($q) => $q->holding())
             ->sum('amount');
     }
 

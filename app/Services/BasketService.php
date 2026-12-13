@@ -270,6 +270,13 @@ class BasketService
             ->whereNotNull('reserved_until')
             ->where('reserved_until', '>', now())
             ->where('reserved_until', '<=', now()->addHours($hoursBefore))
+            /*
+             | T-412 — not a donor who has already declared the transfer.
+             | Their hold is waiting for the treasurer and is not going to
+             | lapse, so «حجزك على وشك الانتهاء» would be a false alarm about
+             | money they have already sent.
+             */
+            ->whereDoesntHave('donations', fn ($q) => $q->where('status', 'pending'))
             ->with('donor')
             ->get();
 
@@ -292,6 +299,12 @@ class BasketService
             ->where('status', 'reserved')
             ->whereNotNull('reserved_until')
             ->where('reserved_until', '<=', now())
+            /*
+             | T-412 — a basket with a transfer declared against it waits for
+             | the treasurer, not for the clock. A refused transfer is no
+             | longer pending, so the next sweep lets that basket go.
+             */
+            ->whereDoesntHave('donations', fn ($q) => $q->where('status', 'pending'))
             ->get();
 
         foreach ($expired as $basket) {

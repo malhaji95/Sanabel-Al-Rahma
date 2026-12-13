@@ -182,8 +182,9 @@ class OperationalReports extends Page implements HasForms
                 ->whereBetween('executed_at', [$from, $to])
                 ->sum('amount'),
             'pending' => (int) Donation::where('status', 'pending')->sum('amount'),
-            'reserved' => (int) Basket::where('status', 'reserved')
-                ->where('reserved_until', '>', now())
+            // T-412 — the same «held» the donor's pages read, including a
+            // basket whose transfer is waiting for the treasurer.
+            'reserved' => (int) Basket::query()->holding()
                 ->withSum('items', 'amount')
                 ->get()
                 ->sum('items_sum_amount'),
