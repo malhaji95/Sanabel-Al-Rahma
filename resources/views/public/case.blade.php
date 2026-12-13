@@ -65,7 +65,7 @@
                 </div>
             @else
                 <div class="mt-5 space-y-2">
-                    @feature('general_donation')
+                    @feature('general_donation', $caseRegionId ?? null)
                     <a href="{{ route('donate.general', ['case' => $card['file_number']]) }}"
                        class="btn-primary block text-center no-underline">
                         {{ __('sanabel.public.donate_now') }}

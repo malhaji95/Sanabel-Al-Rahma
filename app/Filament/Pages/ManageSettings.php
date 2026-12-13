@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Region;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
@@ -79,8 +80,12 @@ class ManageSettings extends Page implements HasForms
                 'platform_wallet_account' => $wallet['account'] ?? null,
             ],
             // T-355 — the doors, read through the same service the routes ask.
-            collect(Features::all())
-                ->mapWithKeys(fn (bool $open, string $feature) => ['feature_'.$feature => $open])
+            // T-428 — as one of three, with the pilot regions beside it.
+            collect(array_keys(Features::all()))
+                ->mapWithKeys(fn (string $feature) => [
+                    'feature_'.$feature => Features::mode($feature),
+                    'feature_'.$feature.'_regions' => Features::regions($feature),
+                ])
                 ->all(),
         ));
     }
@@ -118,14 +123,37 @@ class ManageSettings extends Page implements HasForms
          | not the same kind of act as changing a number: it takes a path off
          | the site for everybody, including whoever follows a link somebody
          | forwarded last year.
+         |
+         | T-428 — a door is no longer only open or shut: it can open in a few
+         | pilot regions first. So each is a choice of three, and the regions
+         | are asked for only when the third is chosen, and then required — a
+         | pilot with no region named would be a door shut by another name.
          */
+        $pilotRegions = fn () => Region::orderBy('name_ar')->pluck('name_ar', 'id')->all();
+
         $doors = [
             Forms\Components\Section::make(__('sanabel.features.title'))
                 ->description(__('sanabel.features.help'))
-                ->schema(collect(Features::all())
-                    ->map(fn (bool $open, string $feature) => Forms\Components\Toggle::make('feature_'.$feature)
-                        ->label(__('sanabel.features.'.$feature)))
-                    ->values()
+                ->schema(collect(array_keys(Features::all()))
+                    ->flatMap(fn (string $feature) => [
+                        Forms\Components\Select::make('feature_'.$feature)
+                            ->label(__('sanabel.features.'.$feature))
+                            ->options([
+                                Features::ALL => __('sanabel.features.modes.all'),
+                                Features::OFF => __('sanabel.features.modes.off'),
+                                Features::REGIONS => __('sanabel.features.modes.regions'),
+                            ])
+                            ->required()
+                            ->live(),
+                        Forms\Components\Select::make('feature_'.$feature.'_regions')
+                            ->label(__('sanabel.features.regions'))
+                            ->helperText(__('sanabel.features.regions_help'))
+                            ->multiple()
+                            ->searchable()
+                            ->options($pilotRegions)
+                            ->visible(fn (Forms\Get $get) => $get('feature_'.$feature) === Features::REGIONS)
+                            ->required(fn (Forms\Get $get) => $get('feature_'.$feature) === Features::REGIONS),
+                    ])
                     ->all())
                 ->collapsed(),
         ];
@@ -344,10 +372,16 @@ class ManageSettings extends Page implements HasForms
          | T-355 — the doors, before the loop below, which reads its keys out
          | of `setting_defaults` and would not know what to make of these.
          | Each is an ordinary settings row, so rule 4 records who closed it.
+         | T-428 — written through the service, which alone knows how a
+         | pilot is stored.
          */
         foreach (array_keys(Features::all()) as $feature) {
-            Setting::put(Features::key($feature), (bool) ($state['feature_'.$feature] ?? true));
-            unset($state['feature_'.$feature]);
+            Features::put(
+                $feature,
+                (string) ($state['feature_'.$feature] ?? Features::ALL),
+                (array) ($state['feature_'.$feature.'_regions'] ?? []),
+            );
+            unset($state['feature_'.$feature], $state['feature_'.$feature.'_regions']);
         }
 
         $defaults = config('sanabel.setting_defaults');

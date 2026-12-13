@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Beneficiary;
 use App\Services\Features;
 use Closure;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class EnsureFeatureIsOpen
 {
     public function handle(Request $request, Closure $next, string $feature): Response
     {
-        if (Features::enabled($feature)) {
+        if (Features::enabled($feature, $this->caseRegion($request))) {
             return $next($request);
         }
 
@@ -36,5 +37,23 @@ class EnsureFeatureIsOpen
         return response()
             ->view('public.feature-closed', ['feature' => $feature], 503)
             ->header('Retry-After', '3600');
+    }
+
+    /**
+     * T-428 — the region of the family the address names, if it names one.
+     *
+     * `/donate?case=` is the one gated door that arrives with a family in
+     * hand. A door piloted in one area opens there for whoever comes, signed
+     * in or not, because the place is the family's and not the reader's.
+     */
+    private function caseRegion(Request $request): ?int
+    {
+        $fileNumber = trim((string) $request->query('case'));
+
+        if ($fileNumber === '') {
+            return null;
+        }
+
+        return Beneficiary::published()->where('file_number', $fileNumber)->value('region_id');
     }
 }

@@ -159,6 +159,9 @@ class PublicController extends Controller
         return view('public.case', [
             'card' => $case ? (new MaskedCaseResource($case, month: $month))->resolve() : null,
             'closed' => $closed,
+            // T-428 — for the door check on the page only, beside the masked
+            // card and never inside it, and never drawn.
+            'caseRegionId' => $case?->region_id,
             // Something else to give to, so a finished link is not a dead end.
             // The same three the home page shows, from the same held list.
             'alternatives' => $closed

@@ -199,8 +199,11 @@ class AppServiceProvider extends ServiceProvider
          | The rows above are filtered by their own destination; a button
          | typed into a page has no row to read, so it says which door it
          | belongs to.
+         |
+         | T-428 — and, where the template has a family in hand, the family's
+         | region, so a door piloted in one area opens on that area's files.
          */
-        Blade::if('feature', fn (string $feature) => Features::enabled($feature));
+        Blade::if('feature', fn (string $feature, ?int $region = null) => Features::enabled($feature, $region));
 
         /*
          | T-362 — a worker is not a request, and three memos believed it was.

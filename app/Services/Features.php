@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Region;
 use App\Models\Setting;
 
 /**
@@ -20,10 +21,56 @@ use App\Models\Setting;
  */
 class Features
 {
+    /*
+     | T-428 — «يمكن تشغيل ميزة في منطقة تجريبية دون فتحها لكل المحافظة.»
+     |
+     | A door is open to everybody, shut, or open only in a list of pilot
+     | regions and whatever lies beneath them. It is still the one settings
+     | row it always was: `true`, `false`, or the list of region ids. So a row
+     | written before this reads exactly as it did, and moving a door is still
+     | one audited write. The three words below are only how the screen and
+     | the callers talk about it; they are never stored.
+     */
+    public const ALL = 'all';
+
+    public const OFF = 'off';
+
+    public const REGIONS = 'regions';
+
     /** The settings key a flag is stored under. */
     public static function key(string $feature): string
     {
         return 'feature_'.$feature;
+    }
+
+    /** Which of the three a door is in, read from what is stored. */
+    public static function mode(string $feature): string
+    {
+        $stored = self::stored($feature);
+
+        if (is_array($stored)) {
+            return self::REGIONS;
+        }
+
+        return $stored ? self::ALL : self::OFF;
+    }
+
+    /** The pilot regions a door is open in, or none. */
+    public static function regions(string $feature): array
+    {
+        $stored = self::stored($feature);
+
+        return is_array($stored) ? array_map('intval', $stored) : [];
+    }
+
+    /** The one place a door's state is written. */
+    public static function put(string $feature, string $mode, array $regions = []): void
+    {
+        Setting::put(self::key($feature), match ($mode) {
+            self::OFF => false,
+            self::REGIONS => array_values(array_unique(array_map('intval', $regions))),
+            default => true,
+        });
     }
 
     /**
@@ -31,8 +78,15 @@ class Features
      *
      * A name nobody declared is open: a flag that does not exist must not be
      * able to close a page by being misspelt in a route file.
+     *
+     * T-428 — a door open in pilot regions is open where the place asked
+     * about is a pilot region or lies beneath one. The place is the one the
+     * caller hands in — a family's region, when the page has a family in
+     * hand — and otherwise the acting account's own. With no place at all,
+     * a guest on a page with no family, the door reads as shut: a pilot is
+     * not opened to everybody by default.
      */
-    public static function enabled(string $feature): bool
+    public static function enabled(string $feature, ?int $regionId = null): bool
     {
         $declared = (array) config('sanabel.features', []);
 
@@ -40,9 +94,32 @@ class Features
             return true;
         }
 
-        return (bool) Setting::value(
+        $mode = self::mode($feature);
+
+        if ($mode !== self::REGIONS) {
+            return $mode === self::ALL;
+        }
+
+        $subject = $regionId ?? auth()->user()?->region_id;
+
+        if ($subject === null) {
+            return false;
+        }
+
+        foreach (self::regions($feature) as $pilot) {
+            if (in_array((int) $subject, Region::descendantIds($pilot), true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function stored(string $feature): mixed
+    {
+        return Setting::value(
             self::key($feature),
-            $declared[$feature]['default'] ?? true,
+            config("sanabel.features.$feature.default", true),
         );
     }
 
