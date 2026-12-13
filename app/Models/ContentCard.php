@@ -28,7 +28,7 @@ class ContentCard extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['is_published' => 'boolean', 'sort_order' => 'integer'];
+    protected $casts = ['is_published' => 'boolean', 'is_highlighted' => 'boolean', 'sort_order' => 'integer'];
 
     public function scopePublished(Builder $query): Builder
     {
@@ -39,6 +39,33 @@ class ContentCard extends Model
     public function scopeBlock(Builder $query, string $block): Builder
     {
         return $query->where('block', $block)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * T-430 — whether this row on the bar is the way into an account.
+     *
+     * The row is found by where it leads, not by what it is called: the
+     * association may rename «تسجيل الدخول» to anything, and the row that
+     * points at the sign-in page still turns into «حسابي» once somebody is
+     * signed in. A full address back to our own site counts; another site's
+     * `/login` is not ours.
+     */
+    public function opensAccount(): bool
+    {
+        $link = (string) $this->link;
+
+        if ($link === '') {
+            return false;
+        }
+
+        $host = parse_url($link, PHP_URL_HOST);
+
+        if ($host !== null && $host !== parse_url((string) config('app.url'), PHP_URL_HOST)) {
+            return false;
+        }
+
+        return trim((string) parse_url($link, PHP_URL_PATH), '/')
+            === trim(route('login', absolute: false), '/');
     }
 
     /**

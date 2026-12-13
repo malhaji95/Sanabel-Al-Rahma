@@ -11,7 +11,6 @@
  */
 
 use App\Models\Banner;
-use App\Models\ContentCard;
 use App\Models\Page;
 use App\Models\PageSection;
 use Database\Seeders\HomePageSeeder;
@@ -74,12 +73,9 @@ it('sends the one button on it to a page that can actually take money', function
     $this->get(route('donate.general'))->assertOk();
 });
 
-it('puts the page in the bar and its banner on the home page', function () {
-    $nav = ContentCard::block('nav_link')->pluck('link', 'title_ar');
-
-    expect($nav)->toHaveKey('مسار الكفاية')
-        ->and($nav['مسار الكفاية'])->toBe('/sufficiency-path');
-
+it('puts the page in its own band on the home page', function () {
+    // T-430 — the association's list of 13 December takes «مسار الكفاية» off
+    // the bar; the band and its banner on the home page are where it is now.
     /*
      | T-327 — the artwork was one slide of the hero among eleven. Their
      | approved page gives the path a band of its own, the same standing as

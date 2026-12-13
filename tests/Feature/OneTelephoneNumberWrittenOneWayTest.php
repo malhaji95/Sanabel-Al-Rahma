@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\Blade;
-
 use App\Livewire\GeneralDonation;
 use App\Models\Donor;
 use App\Models\GiftCard;
@@ -9,6 +7,7 @@ use App\Models\User;
 use App\Services\CallingCodes;
 use App\Services\IdentityFormat;
 use Database\Seeders\HomePageSeeder;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -168,8 +167,15 @@ it('offers the country list beside every number the donor types', function () {
     $this->get('/gift')->assertOk()->assertSee('role="listbox"', false);
 });
 
-it('says on the bar that the one door is both', function () {
-    $this->get('/')->assertOk()->assertSee(__('sanabel.public.login_or_register'));
+it('puts the one door in on the bar, under the name the association gave it', function () {
+    // T-430 — the bar's «تسجيل الدخول» row, which took the place of T-339's
+    // «تسجيل دخول/حساب جديد» on 13 December; the door behind it is the same.
+    $html = $this->get('/')->assertOk()->getContent();
+    $from = (int) strpos($html, 'data-testid="nav-bar"');
+    $bar = substr($html, $from, (int) strpos($html, 'data-testid="nav-strip"') - $from);
+
+    expect($bar)->toContain('href="'.route('login').'"')
+        ->and($bar)->toContain('تسجيل الدخول');
 });
 
 it('shows an example without a country code, since the field writes one itself', function () {

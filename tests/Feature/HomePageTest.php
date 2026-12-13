@@ -63,8 +63,9 @@ it('draws every band of the page from rows the association edits', function () {
         ->assertSee('كرامة المحتاج أولويتنا')
         // the closing cards
         ->assertSee('الهيئة الشرعية')
-        // the bar and the footer — T-232, the visitor's word is «فزعة»
-        ->assertSee('فزعة')
+        // the bar and the footer — T-232, the visitor's word was «فزعة»;
+        // T-430, the association's list of 13 December writes «الفزعات»
+        ->assertSee('الفزعات')
         ->assertSee('الشفافية المالية');
 });
 
@@ -291,15 +292,11 @@ it('serves the filtered list from its own cache, never the general one', functio
         ->and($zakat['total'])->toBe(1);
 })->group('APP-07');
 
-it('keeps the zakat door on the bar and a way to reach the association in the footer', function () {
+it('keeps the zakat door on the zakat list and a way to reach the association in the footer', function () {
     $this->seed(HomePageSeeder::class);
 
-    $nav = ContentCard::block('nav_link')->published()->pluck('link', 'title_ar');
-
-    // T-327 — their approved bar writes it «الزكاة المستحقة».
-    expect($nav)->toHaveKey('الزكاة المستحقة')
-        ->and($nav['الزكاة المستحقة'])->toContain('zakat=1');
-
+    // T-430 — «الزكاة المستحقة» is no longer on the bar: the association's
+    // list of 13 December does not carry it. The door stays, on the tile.
     $footer = ContentCard::block('footer_link')->published()->pluck('link', 'title_ar');
 
     expect($footer)->toHaveKey('تواصل معنا');
@@ -402,33 +399,27 @@ it('puts the six headings their page draws on the bar, each leading where it say
     $nav = ContentCard::block('nav_link')->published()->pluck('link', 'title_ar');
 
     /*
-     | T-327 — «اشتغل على نفس الشكل تماما», 26 November. Their approved bar
-     | carries six headings in this order, and this test is the record of
-     | which six and where each one goes.
-     |
-     | Two that were on it are not on theirs: «الرئيسية», because the logo
-     | already goes home, and «الأخبار», because the news has a band of its
-     | own at the foot of the page. «الكفالات» goes the same way — their bar
-     | does not carry it — and the sponsorships page it opened is still
-     | reachable from the doors of «أبواب العطاء».
+     | T-327 — «اشتغل على نفس الشكل تماما», 26 November, gave the bar six
+     | headings. T-430 — «نعتمد القائمة الرئيسية بالترتيب التالي», 13
+     | December, gave it ten, of which these six have a page today; the other
+     | four ship hidden until theirs exist (TheTopMenuTheAssociationManagesTest).
      */
     expect($nav->keys()->all())->toBe([
-        'المسار الصحي',
-        'مسار الكفاية',
         'الحالات',
-        'فزعة',
-        'الزكاة المستحقة',
-        'الهدايا',
+        'الفزعات',
+        'الكفالات',
+        'أبواب العطاء',
+        'المسار الصحي',
+        'تسجيل الدخول',
     ]);
 
-    expect($nav['الحالات'])->toContain('/cases')
-        ->and($nav['فزعة'])->toContain('/campaigns')
-        ->and($nav['الزكاة المستحقة'])->toContain('zakat=1')
-        ->and($nav['الهدايا'])->toContain('/gift')
-        ->and($nav['مسار الكفاية'])->toContain('/sufficiency-path')
-        // Theirs is one page with anchors; ours is a site, so the one
-        // heading without a page of its own points at the band.
-        ->and($nav['المسار الصحي'])->toContain('#health');
+    expect($nav['الحالات'])->toBe('/cases')
+        ->and($nav['الفزعات'])->toBe('/campaigns')
+        ->and($nav['الكفالات'])->toBe('/sponsorships')
+        // The band of giving doors on the home page, as the drawer has it.
+        ->and($nav['أبواب العطاء'])->toBe('/#zakat')
+        ->and($nav['المسار الصحي'])->toContain('#health')
+        ->and($nav['تسجيل الدخول'])->toBe('/login');
 })->group('APP-06');
 
 it('keeps the banner off most of a phone screen, and within the pack sizes above it', function () {

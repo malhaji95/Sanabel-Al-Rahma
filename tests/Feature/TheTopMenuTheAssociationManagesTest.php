@@ -1,0 +1,418 @@
+<?php
+
+use App\Filament\Resources\ContentCardResource;
+use App\Filament\Resources\ContentCardResource\Pages\ListContentCards;
+use App\Filament\Resources\NavLinkResource;
+use App\Filament\Resources\NavLinkResource\Pages\CreateNavLink;
+use App\Filament\Resources\NavLinkResource\Pages\EditNavLink;
+use App\Filament\Resources\NavLinkResource\Pages\ListNavLinks;
+use App\Models\AuditLog;
+use App\Models\ContentCard;
+use App\Models\Donor;
+use App\Models\Setting;
+use App\Services\Features;
+use Database\Seeders\HomePageSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+
+/*
+ | T-430 — «نعتمد القائمة الرئيسية بالترتيب التالي: الحالات، الفزعات،
+ | الكفالات، أبواب العطاء، المسار الصحي، المسار التطوعي، براعم سنابل الوفاء،
+ | سفير سنابل الوفاء، أطلق فزعتك، تسجيل الدخول. مع إبراز «أطلق فزعتك» بشكل
+ | مميز. ونحتاج أن تكون القائمة الرئيسية ديناميكية وقابلة للإدارة من لوحة
+ | التحكم», 13 December.
+ |
+ | The ten in their order, drawn from rows on the computer and on the
+ | telephone; the sign-in row that becomes «حسابي»; their own screen to add,
+ | hide, rename, move, delete and restore; and the migration that brings a
+ | running site's bar to their list without losing what they set on it.
+ */
+
+const TOP_MENU_MIGRATION = 'database/migrations/2026_12_13_130000_the_top_menu_as_the_association_ordered_it.php';
+
+const TOP_MENU_TEN = [
+    'الحالات',
+    'الفزعات',
+    'الكفالات',
+    'أبواب العطاء',
+    'المسار الصحي',
+    'المسار التطوعي',
+    'براعم سنابل الوفاء',
+    'سفير سنابل الوفاء',
+    'أطلق فزعتك',
+    'تسجيل الدخول',
+];
+
+const TOP_MENU_SHOWN = ['الحالات', 'الفزعات', 'الكفالات', 'أبواب العطاء', 'المسار الصحي', 'تسجيل الدخول'];
+
+beforeEach(function () {
+    seedCore();
+    (new HomePageSeeder)->run();
+});
+
+function topMenuRow(string $title): ContentCard
+{
+    return ContentCard::withTrashed()->where('block', 'nav_link')->where('title_ar', $title)->firstOrFail();
+}
+
+/** The bar as a computer draws it: from its own tag to the telephone strip. */
+function topMenuBar(string $html): string
+{
+    $from = strpos($html, 'data-testid="nav-bar"');
+    $to = strpos($html, 'data-testid="nav-strip"');
+    expect($from)->not->toBeFalse()->and($to)->not->toBeFalse();
+
+    return substr($html, $from, $to - $from);
+}
+
+/** The strip a telephone draws under the logo. */
+function topMenuStrip(string $html): string
+{
+    $from = strpos($html, 'data-testid="nav-strip"');
+    expect($from)->not->toBeFalse();
+
+    return substr($html, $from, strpos($html, '</nav>', $from) - $from);
+}
+
+/** Every href in the order it appears. */
+function topMenuHrefs(string $html): array
+{
+    preg_match_all('/href="([^"]*)"/', $html, $m);
+
+    return $m[1];
+}
+
+function topMenuDoor(string $feature, bool $open): void
+{
+    Setting::put(Features::key($feature), $open);
+    Setting::forgetLoaded();
+}
+
+function runTopMenuMigration(): void
+{
+    (require base_path(TOP_MENU_MIGRATION))->up();
+}
+
+/** What a second run must leave exactly as the first did. */
+function topMenuSnapshot(): array
+{
+    return DB::table('content_cards')->where('block', 'nav_link')->orderBy('id')
+        ->get(['id', 'title_ar', 'link', 'is_published', 'is_highlighted', 'feature_flag', 'sort_order', 'deleted_at'])
+        ->map(fn ($row) => (array) $row)->all();
+}
+
+it('ships the ten in their order, the four without a page hidden, «أطلق فزعتك» the one highlighted', function () {
+    $rows = ContentCard::where('block', 'nav_link')->orderBy('sort_order')->orderBy('id')->get();
+
+    expect($rows->pluck('title_ar')->all())->toBe(TOP_MENU_TEN)
+        ->and($rows->where('is_published', true)->pluck('title_ar')->values()->all())->toBe(TOP_MENU_SHOWN)
+        ->and($rows->where('is_highlighted', true)->pluck('title_ar')->values()->all())->toBe(['أطلق فزعتك']);
+
+    // A page that does not exist has no link to give it.
+    foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $title) {
+        expect(topMenuRow($title)->link)->toBeNull();
+    }
+});
+
+it('draws the bar and the telephone strip from the rows, in their order', function () {
+    $html = $this->get('/')->assertOk()->getContent();
+    $bar = topMenuBar($html);
+    $strip = topMenuStrip($html);
+
+    $wanted = ['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', route('login')];
+
+    expect(array_values(array_intersect(topMenuHrefs($bar), $wanted)))->toBe($wanted)
+        ->and(topMenuHrefs($strip))->toBe(['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', '/login']);
+
+    foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $hidden) {
+        expect($bar)->not->toContain($hidden)->and($strip)->not->toContain($hidden);
+    }
+
+    // Renamed, moved, hidden, and switched on with no link yet.
+    topMenuRow('الحالات')->update(['title_ar' => 'الأسر']);
+    topMenuRow('المسار الصحي')->update(['sort_order' => 0]);
+    topMenuRow('الفزعات')->update(['is_published' => false]);
+    topMenuRow('المسار التطوعي')->update(['is_published' => true]);
+
+    $html = $this->get('/')->assertOk()->getContent();
+
+    foreach ([topMenuBar($html), topMenuStrip($html)] as $drawn) {
+        expect($drawn)->toContain('>الأسر</a>')
+            ->not->toContain('>الحالات</a>')
+            ->not->toContain('href="/campaigns"')
+            ->not->toContain('المسار التطوعي')
+            ->not->toContain('href=""')
+            ->and(strpos($drawn, 'href="/#health"'))->toBeLessThan(strpos($drawn, 'href="/cases"'));
+    }
+});
+
+it('draws the highlighted row as the one gold button once it is switched on', function () {
+    $html = $this->get('/')->getContent();
+    expect(topMenuBar($html))->not->toContain('btn-gold');
+
+    topMenuRow('أطلق فزعتك')->update(['is_published' => true, 'link' => '/campaigns']);
+
+    $html = $this->get('/')->assertOk()->getContent();
+
+    foreach ([topMenuBar($html), topMenuStrip($html)] as $drawn) {
+        expect(substr_count($drawn, 'btn-gold'))->toBe(1)
+            ->and($drawn)->toMatch('/<a href="\/campaigns"\s+class="btn-gold[^"]*">أطلق فزعتك<\/a>/u');
+    }
+});
+
+it('takes a row off with the door it follows, even where its link is not under that door', function () {
+    topMenuRow('أبواب العطاء')->update(['feature_flag' => 'campaigns']);
+
+    expect(topMenuBar($this->get('/')->getContent()))->toContain('href="/#zakat"');
+
+    topMenuDoor('campaigns', false);
+    $html = $this->get('/')->getContent();
+
+    expect(topMenuBar($html))->not->toContain('href="/#zakat"')
+        ->and(topMenuStrip($html))->not->toContain('href="/#zakat"')
+        // A row with no flag on an anchor is not touched by the same door.
+        ->and(topMenuBar($html))->toContain('href="/#health"');
+
+    topMenuDoor('campaigns', true);
+
+    expect(topMenuBar($this->get('/')->getContent()))->toContain('href="/#zakat"');
+});
+
+it('shows a visitor the sign-in row under its own name', function () {
+    topMenuRow('تسجيل الدخول')->update(['title_ar' => 'دخول المتبرعين']);
+
+    $bar = topMenuBar($this->get('/')->getContent());
+
+    expect($bar)->toContain('href="'.route('login').'"')
+        ->and($bar)->toContain('دخول المتبرعين')
+        ->and($bar)->not->toContain(__('sanabel.public.login_or_register'))
+        // In the place the association gave it: after the last heading.
+        ->and(strpos($bar, 'دخول المتبرعين'))->toBeGreaterThan(strpos($bar, 'href="/#health"'));
+});
+
+it('turns the sign-in row into «حسابي» for a signed-in donor, on the bar and on the strip', function () {
+    $user = userWithRole('donor', ['name' => 'أبو محمد العلي']);
+    Donor::factory()->create(['user_id' => $user->id]);
+
+    $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
+    $bar = topMenuBar($html);
+    $strip = topMenuStrip($html);
+
+    expect($bar)->toContain(__('sanabel.public.my_account'))
+        ->and($bar)->toContain('أبو محمد العلي')
+        ->and($bar)->toContain('action="'.route('logout').'"')
+        ->and($bar)->not->toContain('تسجيل الدخول')
+        ->and(strpos($bar, __('sanabel.public.my_account')))->toBeGreaterThan(strpos($bar, 'href="/#health"'));
+
+    expect($strip)->toContain('href="'.route('donor.portal').'"')
+        ->and($strip)->toContain(__('sanabel.public.my_account'))
+        ->and($strip)->not->toContain('/login');
+});
+
+it('sends a household from the strip to its own file', function () {
+    $html = $this->actingAs(userWithRole('beneficiary'))->get('/')->assertOk()->getContent();
+
+    expect(topMenuStrip($html))->toContain('href="'.route('family.portal').'"')
+        ->not->toContain('href="'.route('donor.portal').'"');
+});
+
+it('keeps the way out for a signed-in reader when the sign-in row is hidden or deleted', function () {
+    $user = userWithRole('donor');
+    Donor::factory()->create(['user_id' => $user->id]);
+    $this->actingAs($user);
+
+    topMenuRow('تسجيل الدخول')->update(['is_published' => false]);
+
+    $html = $this->get('/')->assertOk()->getContent();
+    expect(topMenuBar($html))->toContain(__('sanabel.public.my_account'))
+        ->and(substr_count($html, 'action="'.route('logout').'"'))->toBe(2);
+
+    topMenuRow('تسجيل الدخول')->update(['is_published' => true]);
+    topMenuRow('تسجيل الدخول')->delete();
+
+    $html = $this->get('/')->assertOk()->getContent();
+    expect(topMenuBar($html))->toContain(__('sanabel.public.my_account'))
+        ->and(substr_count($html, 'action="'.route('logout').'"'))->toBe(2);
+});
+
+it('gives the content manager a screen to add, edit, delete and restore the headings', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    passTwoFactor();
+    $manager = userWithRole('content_manager');
+    $this->actingAs($manager);
+
+    expect(NavLinkResource::canAccess())->toBeTrue();
+
+    $rows = ContentCard::where('block', 'nav_link')->get();
+
+    Livewire::test(ListNavLinks::class)
+        ->assertSuccessful()
+        ->assertCanSeeTableRecords($rows)
+        ->assertCanNotSeeTableRecords(ContentCard::where('block', '!=', 'nav_link')->get())
+        ->assertTableActionExists('delete')
+        ->assertTableActionExists('restore')
+        ->assertTableActionDoesNotExist('forceDelete');
+
+    // Added.
+    Livewire::test(CreateNavLink::class)
+        ->fillForm(['title_ar' => 'تطوّع معنا', 'link' => '/volunteer', 'is_published' => true, 'sort_order' => 11])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $added = topMenuRow('تطوّع معنا');
+    expect($added->block)->toBe('nav_link')
+        ->and($added->link)->toBe('/volunteer')
+        ->and($added->created_by)->toBe($manager->id);
+
+    // A heading switched on is asked for its link.
+    Livewire::test(CreateNavLink::class)
+        ->fillForm(['title_ar' => 'بلا رابط', 'link' => null, 'is_published' => true])
+        ->call('create')
+        ->assertHasFormErrors(['link' => 'required']);
+
+    // Renamed, relinked, moved, highlighted and tied to a door — and audited.
+    $row = topMenuRow('الكفالات');
+
+    Livewire::test(EditNavLink::class, ['record' => $row->getRouteKey()])
+        ->fillForm([
+            'title_ar' => 'اكفل أسرة', 'link' => '/sponsorships?x=1', 'sort_order' => 1,
+            'is_highlighted' => true, 'feature_flag' => 'sponsorships',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $row->refresh();
+    expect($row->title_ar)->toBe('اكفل أسرة')
+        ->and($row->link)->toBe('/sponsorships?x=1')
+        ->and($row->sort_order)->toBe(1)
+        ->and($row->is_highlighted)->toBeTrue()
+        ->and($row->feature_flag)->toBe('sponsorships')
+        ->and(AuditLog::where('entity_type', ContentCard::class)->where('entity_id', $row->id)->where('action', 'updated')->exists())->toBeTrue();
+
+    // Deleted softly: the row is still in the table, and comes back.
+    Livewire::test(ListNavLinks::class)->callTableAction('delete', $row);
+
+    expect(DB::table('content_cards')->where('id', $row->id)->value('deleted_at'))->not->toBeNull();
+
+    Livewire::test(EditNavLink::class, ['record' => $row->getRouteKey()])
+        ->assertActionExists('restore')
+        ->assertActionDoesNotExist('forceDelete')
+        ->callAction('restore');
+
+    expect($row->fresh()->trashed())->toBeFalse();
+});
+
+it('keeps everyone without the content key off the screen, and the bar off the home page screen', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    passTwoFactor();
+
+    $this->actingAs(userWithRole('delegate'));
+    expect(NavLinkResource::canAccess())->toBeFalse();
+
+    // The board reads and does not touch.
+    $this->actingAs(userWithRole('council'));
+    expect(NavLinkResource::canCreate())->toBeFalse();
+
+    // One row, one screen: the home page screen no longer lists the bar.
+    $this->actingAs(userWithRole('content_manager'));
+
+    expect(ContentCardResource::getEloquentQuery()->where('block', 'nav_link')->count())->toBe(0)
+        ->and(ContentCardResource::getEloquentQuery()->count())->toBeGreaterThan(0);
+
+    Livewire::test(ListContentCards::class)
+        ->assertSuccessful()
+        ->assertCanNotSeeTableRecords(ContentCard::where('block', 'nav_link')->get());
+});
+
+it('brings a running site’s bar to their list without losing what they set on it', function () {
+    /*
+     | The bar as T-327 left it on their database: six published headings,
+     | «كفالات» hidden on the old monthly list, a link the association typed
+     | themselves, an older heading hidden, and one they deleted.
+     */
+    $shape = [
+        'الحالات' => ['الحالات', '/cases', true, 3],
+        'الفزعات' => ['فزعة', '/campaigns', true, 4],
+        'الكفالات' => ['كفالات', '/cases?supportType=monthly', false, 7],
+        'أبواب العطاء' => ['الزكاة المستحقة', '/cases?zakat=1', true, 5],
+        'المسار الصحي' => ['المسار الصحي', '/health-path', true, 1],
+        'المسار التطوعي' => ['مسار الكفاية', '/sufficiency-path', true, 2],
+        'براعم سنابل الوفاء' => ['الهدايا', '/gift', true, 6],
+        'سفير سنابل الوفاء' => ['الرئيسية', '/', false, 8],
+        'تسجيل الدخول' => ['الأخبار', '/news', false, 9],
+    ];
+
+    $ids = [];
+    foreach ($shape as $now => [$title, $link, $published, $order]) {
+        $ids[$title] = topMenuRow($now)->id;
+        DB::table('content_cards')->where('id', $ids[$title])->update([
+            'title_ar' => $title, 'link' => $link, 'is_published' => $published,
+            'sort_order' => $order, 'is_highlighted' => false,
+        ]);
+    }
+
+    $deleted = topMenuRow('أطلق فزعتك');
+    $deleted->delete();
+
+    runTopMenuMigration();
+
+    $row = fn (string $was) => ContentCard::withTrashed()->find($ids[$was]);
+
+    // Found by its old name, and the same row.
+    expect($row('فزعة')->title_ar)->toBe('الفزعات')
+        ->and($row('فزعة')->link)->toBe('/campaigns')
+        ->and($row('فزعة')->sort_order)->toBe(2);
+
+    // A release's link is replaced; theirs is kept.
+    expect($row('كفالات')->title_ar)->toBe('الكفالات')
+        ->and($row('كفالات')->link)->toBe('/sponsorships')
+        ->and($row('كفالات')->is_published)->toBeTrue()
+        ->and($row('المسار الصحي')->link)->toBe('/health-path');
+
+    // Hidden, not deleted, and never mistaken for «الحالات» by its path.
+    foreach (['مسار الكفاية', 'الزكاة المستحقة', 'الهدايا', 'الرئيسية', 'الأخبار'] as $was) {
+        expect($row($was)->title_ar)->toBe($was)
+            ->and($row($was)->is_published)->toBeFalse()
+            ->and($row($was)->trashed())->toBeFalse();
+    }
+
+    // The one they deleted stays deleted.
+    expect($deleted->fresh()->trashed())->toBeTrue();
+
+    // What was missing is written, and the bar reads as their list.
+    $live = ContentCard::where('block', 'nav_link')->orderBy('sort_order')->orderBy('id');
+
+    expect((clone $live)->whereIn('title_ar', TOP_MENU_TEN)->pluck('title_ar')->all())->toBe(TOP_MENU_TEN)
+        ->and((clone $live)->where('is_published', true)->pluck('title_ar')->all())->toBe(TOP_MENU_SHOWN)
+        ->and(topMenuRow('أبواب العطاء')->link)->toBe('/#zakat')
+        ->and(topMenuRow('تسجيل الدخول')->link)->toBe('/login')
+        ->and(ContentCard::where('title_ar', 'أطلق فزعتك')->where('block', 'nav_link')->sole()->is_highlighted)->toBeTrue();
+
+    // Twice is once.
+    $first = topMenuSnapshot();
+
+    runTopMenuMigration();
+
+    expect(topMenuSnapshot())->toBe($first);
+});
+
+it('leaves the bar as the association set it when the seeder runs again', function () {
+    $count = ContentCard::withTrashed()->where('block', 'nav_link')->count();
+
+    topMenuRow('الكفالات')->update(['is_published' => false]);
+    topMenuRow('الحالات')->update(['title_ar' => 'الأسر']);
+    topMenuRow('براعم سنابل الوفاء')->delete();
+    ContentCard::create([
+        'block' => 'nav_link', 'title_ar' => 'تبرّع بسهم', 'link' => '/donate',
+        'is_published' => true, 'sort_order' => 4,
+    ]);
+
+    (new HomePageSeeder)->run();
+
+    expect(topMenuRow('الكفالات')->is_published)->toBeFalse()
+        ->and(topMenuRow('تبرّع بسهم')->is_published)->toBeTrue()
+        ->and(topMenuRow('براعم سنابل الوفاء')->trashed())->toBeTrue()
+        ->and(ContentCard::withTrashed()->where('block', 'nav_link')->where('title_ar', 'الحالات')->exists())->toBeFalse()
+        ->and(ContentCard::withTrashed()->where('block', 'nav_link')->count())->toBe($count + 1);
+});

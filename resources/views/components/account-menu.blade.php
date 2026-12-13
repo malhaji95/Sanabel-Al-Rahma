@@ -1,3 +1,5 @@
+@props(['guestLabel' => null])
+
 {{--
     T-137 — «ضمن قائمة الواجهة للمتبرع او الزائر نعمل القائمة بهالشكل:
     حسابي. سلة التبرع. الزكاة. الهداية. المفضلة», 28 October, and «عند تسجيل
@@ -82,8 +84,10 @@
     </div>
 @else
     {{-- T-339 — «وفوق بالقائمة الزر هو تسجيل دخول/حساب جديد». One door, and
-         the visitor is told both things are behind it. --}}
+         the visitor is told both things are behind it.
+
+         T-430 — the bar's own row names it now, as the association wrote it. --}}
     <a href="{{ route('login') }}" class="btn-primary whitespace-nowrap no-underline">
-        {{ __('sanabel.public.login_or_register') }}
+        {{ $guestLabel ?? __('sanabel.public.login_or_register') }}
     </a>
 @endauth

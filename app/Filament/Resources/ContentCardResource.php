@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
 
 /**
@@ -40,14 +41,30 @@ class ContentCardResource extends Resource
         return __('sanabel.content_card.plural');
     }
 
+    /**
+     * T-430 — the bar's headings have a screen of their own (NavLinkResource),
+     * so each row is edited in one place.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where('block', '!=', 'nav_link');
+    }
+
+    /** The bands this screen edits: every one but the bar. */
+    private static function blocks(): array
+    {
+        return collect(ContentCard::BLOCKS)
+            ->reject(fn (string $b) => $b === 'nav_link')
+            ->mapWithKeys(fn (string $b) => [$b => __('sanabel.content_card.blocks.'.$b)])
+            ->all();
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
             Forms\Components\Select::make('block')
                 ->label(__('sanabel.content_card.block'))
-                ->options(collect(ContentCard::BLOCKS)
-                    ->mapWithKeys(fn (string $b) => [$b => __('sanabel.content_card.blocks.'.$b)])
-                    ->all())
+                ->options(self::blocks())
                 ->helperText(__('sanabel.content_card.block_help'))
                 ->required()
                 ->live(),
@@ -128,9 +145,7 @@ class ContentCardResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('block')
                     ->label(__('sanabel.content_card.block'))
-                    ->options(collect(ContentCard::BLOCKS)
-                        ->mapWithKeys(fn (string $b) => [$b => __('sanabel.content_card.blocks.'.$b)])
-                        ->all()),
+                    ->options(self::blocks()),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),

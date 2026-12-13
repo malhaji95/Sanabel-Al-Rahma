@@ -242,33 +242,45 @@ class HomePageSeeder extends Seeder
          | them from the panel, and what is written here is only what a fresh
          | install ships with.
          */
-        foreach ([
-            ['المسار الصحي', '/#health'],
-            ['مسار الكفاية', '/sufficiency-path'],
-            ['الحالات', '/cases'],
-            ['فزعة', '/campaigns'],
-            ['الزكاة المستحقة', '/cases?zakat=1'],
-            ['الهدايا', '/gift'],
-        ] as $index => [$title, $link]) {
-            $this->card('nav_link', $title, ['link' => $link], $index + 1);
-        }
-
         /*
-         | The bar is rows, and rows already on a running system keep whatever
-         | the association last set on them — so the six are given their place
-         | and their switch here, and every other heading that used to be on
-         | the bar is hidden rather than deleted. A hidden row is one switch
-         | away from coming back; a deleted one is a support call.
+         | T-430 — «نعتمد القائمة الرئيسية بالترتيب التالي», 13 December: ten
+         | headings, «أطلق فزعتك» the distinct one. The four whose page does
+         | not exist yet ship hidden and with no link; the association gives
+         | each its link and switches it on the day the page is there.
+         |
+         | The block that used to force the order and hide every other row is
+         | gone. It ran on every demo boot (docker/entrypoint.sh) and put the
+         | bar back the way this file had it, over whatever the association
+         | had just set from their own screen. A running site gets the ten from
+         | the T-430 migration; this is what a fresh install ships, and on one
+         | the migration has written them already.
+         |
+         | So a bar that has any row at all, deleted ones included, is left
+         | alone: firstOrCreate by title would bring back a heading the
+         | association renamed or deleted, on the next boot of the demo.
          */
-        $wanted = ['المسار الصحي', 'مسار الكفاية', 'الحالات', 'فزعة', 'الزكاة المستحقة', 'الهدايا'];
-
-        foreach ($wanted as $index => $title) {
-            ContentCard::where('block', 'nav_link')->where('title_ar', $title)
-                ->update(['sort_order' => $index + 1, 'is_published' => true]);
+        if (ContentCard::withTrashed()->where('block', 'nav_link')->exists()) {
+            return;
         }
 
-        ContentCard::where('block', 'nav_link')->whereNotIn('title_ar', $wanted)
-            ->update(['is_published' => false]);
+        foreach ([
+            ['الحالات', '/cases', true, false],
+            ['الفزعات', '/campaigns', true, false],
+            ['الكفالات', '/sponsorships', true, false],
+            ['أبواب العطاء', '/#zakat', true, false],
+            ['المسار الصحي', '/#health', true, false],
+            ['المسار التطوعي', null, false, false],
+            ['براعم سنابل الوفاء', null, false, false],
+            ['سفير سنابل الوفاء', null, false, false],
+            ['أطلق فزعتك', null, false, true],
+            ['تسجيل الدخول', '/login', true, false],
+        ] as $index => [$title, $link, $shown, $highlighted]) {
+            $this->card('nav_link', $title, [
+                'link' => $link,
+                'is_published' => $shown,
+                'is_highlighted' => $highlighted,
+            ], $index + 1);
+        }
     }
 
     /** The two offers under the hero. */

@@ -9,14 +9,15 @@ use App\Models\Setting;
 use App\Payments\ManualDriver;
 use App\Payments\PaymentGateway;
 use App\Services\Features;
+use App\Services\SocialLinks;
 use App\Services\TransferRouting;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Support\Facades\FilamentView;
-use Filament\View\PanelsRenderHook;
 use Filament\Tables\Table;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\LocaleUpdated;
@@ -174,19 +175,23 @@ class AppServiceProvider extends ServiceProvider
              | reason a flag has to do more than hide a heading.
              */
             $view->with([
-                'navLinks' => Features::drawable($links->get('nav_link', collect())),
+                // T-430 — a heading switched on before its page has a link is
+                // not drawn as a link to nowhere.
+                'navLinks' => Features::drawable($links->get('nav_link', collect()))
+                    ->filter(fn (ContentCard $link) => filled($link->link))
+                    ->values(),
                 'footerLinks' => Features::drawable($links->get('footer_link', collect())),
                 /*
                  | T-408 — the association's own accounts and its own licence,
                  | in the band that closes every page. Settings are loaded once
                  | per request, so these cost no query of their own.
                  */
-                'socialLinks' => \App\Services\SocialLinks::drawable(),
-                'legalName' => trim((string) \App\Models\Setting::value(
+                'socialLinks' => SocialLinks::drawable(),
+                'legalName' => trim((string) Setting::value(
                     'association_legal_name',
                     config('sanabel.setting_defaults.association_legal_name')
                 )),
-                'licenceNo' => trim((string) \App\Models\Setting::value(
+                'licenceNo' => trim((string) Setting::value(
                     'association_licence_no',
                     config('sanabel.setting_defaults.association_licence_no')
                 )),

@@ -212,6 +212,13 @@ class Features
      */
     public static function drawable($rows)
     {
-        return $rows->filter(fn ($row) => self::allows($row->link ?? null))->values();
+        return $rows->filter(fn ($row) => self::allows($row->link ?? null)
+            /*
+             | T-430 — and a row of the bar may name the door it follows,
+             | for a link that does not live under that door's path: «أطلق
+             | فزعتك» on an anchor of the home page still goes when فزعة does.
+             */
+            && (blank($row->feature_flag ?? null) || self::enabled($row->feature_flag))
+        )->values();
     }
 }
