@@ -73,7 +73,8 @@ class ComplaintResource extends Resource
                 ->orWhere('submitted_by', $user?->getKey()));
         }
 
-        return $query->readableBy($user);
+        // T-416 — and never a ticket about the person reading it.
+        return $query->readableBy($user)->notAbout($user);
     }
 
     public static function form(Form $form): Form

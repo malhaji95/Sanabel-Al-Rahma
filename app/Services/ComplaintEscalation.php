@@ -74,7 +74,7 @@ class ComplaintEscalation
              | row is left unstamped, so it is chased the day the association
              | names somebody rather than passed over for good.
              */
-            if ($owner === [] && $above === []) {
+            if ($owner === [] && array_diff($above, [(int) $complaint->against_user_id]) === []) {
                 continue;
             }
 
@@ -87,7 +87,12 @@ class ComplaintEscalation
                 ]);
             }
 
-            foreach ($above as $recipient) {
+            /*
+             | T-416 — the desk above is a role, and the person a ticket is
+             | about may hold it. They are not told that a complaint about
+             | them is overdue; the rest of the desk is.
+             */
+            foreach (array_diff($above, [(int) $complaint->against_user_id]) as $recipient) {
                 $this->notifications->send($recipient, 'complaint_escalated', [
                     'reference_no' => $complaint->reference_no,
                 ]);

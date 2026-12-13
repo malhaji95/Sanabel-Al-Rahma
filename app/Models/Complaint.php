@@ -136,6 +136,36 @@ class Complaint extends Model
         return $query->where('is_confidential', false);
     }
 
+    /**
+     * T-416 — the complaints that are not about this person.
+     *
+     * «لا يحقق الشخص في شكوى عليه», the phase-two acceptance line for
+     * complaints. The model already refused to assign a ticket to its own
+     * subject (rule 14), but the subject could still open it: every holder of
+     * `handle_complaint` saw every row, so the person complained about read
+     * the reporter's words and could change the ticket's status and answer.
+     * A wall that keeps someone from owning a ticket but lets them edit it is
+     * not a wall.
+     */
+    public function scopeNotAbout(Builder $query, ?User $user): Builder
+    {
+        if (! $user) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereNull('against_user_id')
+            ->orWhere('against_user_id', '<>', $user->getKey()));
+    }
+
+    /** T-416 — whether this ticket is about that person. */
+    public function isAbout(?User $user): bool
+    {
+        return $user !== null
+            && $this->against_user_id !== null
+            && (int) $this->against_user_id === (int) $user->getKey();
+    }
+
     /*
      | T-319 — an appeal is for a ticket that was answered, and it is heard
      | once. A second «you still did not do me justice» on the same reference
