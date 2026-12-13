@@ -32,10 +32,38 @@ use Illuminate\Support\Facades\DB;
  */
 class DuplicateService
 {
-    public function existingFile(string $nationalId): ?Beneficiary
+    /**
+     * T-437 — every duplicate check is a search by national ID, and is
+     * counted as one: the panel form, the association's form, the API and
+     * the field sync all come through here. The number is never written down
+     * (rule 10); the row says who asked, when, and whether a file answered.
+     */
+    public function existingFile(string $nationalId, ?User $askedBy = null, ?Beneficiary $except = null): ?Beneficiary
+    {
+        $askedBy ??= auth()->user();
+
+        $found = $this->findByNationalId($nationalId, $except);
+
+        $entry = AuditLog::create([
+            'actor_id' => $askedBy?->getKey(),
+            'actor_role' => $askedBy?->role?->key,
+            'action' => 'national_id_checked',
+            'entity_type' => Beneficiary::class,
+            'entity_id' => $found?->getKey(),
+            'before_json' => null,
+            'after_json' => ['found' => $found !== null],
+        ]);
+
+        app(UnusualBehaviour::class)->consider($entry);
+
+        return $found;
+    }
+
+    private function findByNationalId(string $nationalId, ?Beneficiary $except = null): ?Beneficiary
     {
         return Beneficiary::withoutGlobalScopes()
             ->where('national_id_hash', Beneficiary::hashNationalId($nationalId))
+            ->when($except?->exists, fn ($q) => $q->whereKeyNot($except->getKey()))
             ->first();
     }
 
@@ -437,7 +465,7 @@ class DuplicateService
      */
     private function logTheAsking(?Beneficiary $case, ?User $askedBy): void
     {
-        AuditLog::create([
+        $entry = AuditLog::create([
             'actor_id' => $askedBy?->getKey(),
             'actor_role' => $askedBy?->role?->key,
             'action' => 'read_by_national_id',
@@ -446,6 +474,9 @@ class DuplicateService
             'before_json' => null,
             'after_json' => ['found' => $case !== null],
         ]);
+
+        // T-437 — and counted toward the unusual-searches alert.
+        app(UnusualBehaviour::class)->consider($entry);
     }
 
     /**
@@ -456,7 +487,9 @@ class DuplicateService
     public function coordinationLookup(string $nationalId, ?User $askedBy = null): array
     {
         $askedBy ??= auth()->user();
-        $case = $this->existingFile($nationalId);
+        // T-437 — the bare query: this asking is logged as a lookup below,
+        // not a second time as a duplicate check.
+        $case = $this->findByNationalId($nationalId);
 
         $this->logTheAsking($case, $askedBy);
 

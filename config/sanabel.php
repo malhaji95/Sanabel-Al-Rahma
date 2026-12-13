@@ -825,6 +825,16 @@ return [
         'risk_address_decimals' => 4,
 
         /*
+         | T-437 — «تنبيه عند سلوك غير معتاد». How many searches by national ID
+         | one account may make in one clock hour, and how many new files one
+         | delegate may open in one day, before the security desk is told.
+         | The association gave no numbers: these are starting values for it
+         | to change. 0 turns that rule off. The alert stops nothing.
+         */
+        'unusual_national_id_searches_per_hour' => 30,
+        'unusual_new_files_per_day' => 25,
+
+        /*
          | T-425 — «فشل الإرسال يظهر ويعاد حسب سياسة Retry». How many times a
          | notification is tried in all, the first send included, and the wait
          | before the next try, which grows with each one (10, 20, 30 …). Not

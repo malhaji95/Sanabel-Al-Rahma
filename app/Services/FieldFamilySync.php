@@ -70,7 +70,9 @@ class FieldFamilySync
          | is more use than a flag they would never see.
          */
         $alreadyFiled = $this->duplicates->existingFile(
-            (string) ($payload['values']['beneficiaries']['national_id_encrypted'] ?? '')
+            (string) ($payload['values']['beneficiaries']['national_id_encrypted'] ?? ''),
+            // T-437 — a search by national ID, counted against who sent it.
+            $delegate,
         );
 
         if ($alreadyFiled) {

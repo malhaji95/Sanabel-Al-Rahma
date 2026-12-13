@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\AuditLog;
 use App\Services\SecurityAlerts;
+use App\Services\UnusualBehaviour;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -104,6 +105,9 @@ trait Auditable
          | association has named a recipient.
          */
         app(SecurityAlerts::class)->consider($entry);
+
+        // T-437 — and a new file is counted toward the unusual-pattern alert.
+        app(UnusualBehaviour::class)->consider($entry);
     }
 
     public function auditEntries()

@@ -14,6 +14,7 @@ use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use App\Services\CoverageService;
 use App\Services\DependencyRules;
+use App\Services\DuplicateService;
 use App\Services\FamilyAges;
 use App\Services\FamilyNames;
 use App\Services\IdentityFormat;
@@ -151,10 +152,15 @@ class BeneficiaryResource extends Resource
                         ->dehydrateStateUsing(fn (?string $state) => IdentityFormat::digits($state))
                         // Rule 11 — an exact match blocks a second file.
                         ->rule(fn (?Beneficiary $record) => function ($attribute, $value, $fail) use ($record) {
-                            $existing = Beneficiary::withoutGlobalScopes()
-                                ->where('national_id_hash', Beneficiary::hashNationalId((string) $value))
-                                ->when($record, fn ($q) => $q->whereKeyNot($record->getKey()))
-                                ->exists();
+                            // T-437 — an edit that keeps the number is not a
+                            // search; a new or changed number is one, and is
+                            // counted through the service like every other.
+                            if ($record && $record->national_id_hash === Beneficiary::hashNationalId((string) $value)) {
+                                return;
+                            }
+
+                            $existing = app(DuplicateService::class)
+                                ->existingFile((string) $value, auth()->user(), $record);
 
                             if ($existing) {
                                 $fail(__('sanabel.cases.duplicate_national_id'));
