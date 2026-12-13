@@ -164,10 +164,12 @@ trait CaseDecisionActions
                  | every waiver granted before today has no term and giving
                  | them one now would change a decision already made.
                  */
+                // T-420 — and now always given one; see ConflictOfInterest::waive.
                 Forms\Components\DatePicker::make('expires_on')
                     ->label(__('sanabel.conflict.waiver_expires_on'))
                     ->helperText(__('sanabel.conflict.waiver_expires_help'))
-                    ->minDate(now()),
+                    ->minDate(now())
+                    ->required(),
             ])
             ->action(function (Beneficiary $record, array $data) {
                 app(ConflictOfInterest::class)->waive(

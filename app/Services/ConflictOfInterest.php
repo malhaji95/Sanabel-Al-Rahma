@@ -229,6 +229,22 @@ class ConflictOfInterest
         }
 
         /*
+         | T-420 — «أي وصول استثنائي ينتهي تلقائيًا ويظهر في تقرير مستقل»,
+         | the phase-two acceptance line for exceptions.
+         |
+         | T-318 gave a waiver a term but left the term optional, so a new
+         | waiver could still be granted open-ended — an exception for one
+         | urgent file becoming a standing permission over that family, which
+         | is the very thing the term was added to stop. A new waiver now
+         | needs one. Rows already written with no term keep the meaning they
+         | were granted under (isWaived reads them as before): changing them
+         | now would change a decision somebody made under different terms.
+         */
+        if (! $expiresOn) {
+            throw new RuntimeException(__('sanabel.conflict.waiver_expiry_required'));
+        }
+
+        /*
          | T-318 — a term that has already run out is not a term. Granting one
          | would read on the screen as a lifted bar and act as a standing one,
          | which is the worst of both.

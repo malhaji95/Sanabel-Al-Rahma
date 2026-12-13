@@ -135,7 +135,7 @@ it('lifts the bar only for a key of its own, held by somebody else, with a reaso
         ->toThrow(RuntimeException::class, __('sanabel.conflict.waiver_reason_required'));
 
     // And with all three, it lifts.
-    $waiver = $this->conflict->waive($this->case, $officer, $director, 'القرية كلّها أقارب, ولا باحث آخر');
+    $waiver = $this->conflict->waive($this->case, $officer, $director, 'القرية كلّها أقارب, ولا باحث آخر', now()->addWeek());
 
     expect($this->conflict->isBarred($this->case, $officer))->toBeFalse()
         ->and($waiver->granted_by)->toBe($director->getKey())
@@ -151,7 +151,7 @@ it('lifts it for the one person named, and for nobody else', function () {
         $this->conflict->declare($this->case, $person, hasRelationship: true, relationType: 'neighbour');
     }
 
-    $this->conflict->waive($this->case, $first, $director, 'لا بديل في القرية');
+    $this->conflict->waive($this->case, $first, $director, 'لا بديل في القرية', now()->addWeek());
 
     expect($this->conflict->isBarred($this->case, $first))->toBeFalse()
         ->and($this->conflict->isBarred($this->case, $second))->toBeTrue();
@@ -170,7 +170,7 @@ it('writes all of it down, which is what the oversight committee reads', functio
     $this->conflict->declare($this->case, $officer, hasRelationship: true, relationType: 'close_kin');
 
     $this->actingAs($director);
-    $this->conflict->waive($this->case, $officer, $director, 'لا باحث مستقلّ في المنطقة');
+    $this->conflict->waive($this->case, $officer, $director, 'لا باحث مستقلّ في المنطقة', now()->addWeek());
 
     $entities = AuditLog::query()->pluck('entity_type')->unique()->all();
 

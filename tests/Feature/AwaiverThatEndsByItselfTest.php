@@ -39,7 +39,8 @@ it('bars the hand that declared a relationship, until somebody lifts it', functi
 
     expect($conflict->isBarred($this->case, $this->officer))->toBeTrue();
 
-    $conflict->waive($this->case, $this->officer, $this->director, 'الملف عاجل ولا بديل اليوم.');
+    // T-420 — every new lift carries a term.
+    $conflict->waive($this->case, $this->officer, $this->director, 'الملف عاجل ولا بديل اليوم.', Carbon::today()->addWeek());
 
     expect($conflict->isBarred($this->case, $this->officer))->toBeFalse();
 });
@@ -91,15 +92,25 @@ it('counts the last day of the term as inside it', function () {
     expect($conflict->isBarred($this->case, $this->officer))->toBeTrue();
 });
 
-it('leaves a lift with no term exactly as it was', function () {
+it('leaves a lift already granted with no term exactly as it was', function () {
     /*
-     | Every waiver granted before today has no end date. Giving them one now
+     | Every waiver granted before T-318 has no end date. Giving them one now
      | would change a decision somebody made under different terms, so an
-     | empty term means what it always meant.
+     | empty term on a row ALREADY WRITTEN means what it always meant.
+     |
+     | T-420 — the row is written directly here because a new lift can no
+     | longer be granted without a term; this is the old row, not a new one.
      */
     $conflict = app(ConflictOfInterest::class);
 
-    $conflict->waive($this->case, $this->officer, $this->director, 'قرار دائم.');
+    ConflictWaiver::create([
+        'beneficiary_id' => $this->case->id,
+        'user_id' => $this->officer->id,
+        'granted_by' => $this->director->id,
+        'reason_ar' => 'قرار دائم.',
+        'granted_at' => now(),
+        'expires_on' => null,
+    ]);
 
     $waiver = ConflictWaiver::where('user_id', $this->officer->id)->first();
 
@@ -161,4 +172,16 @@ it('stops the guarded act again once the term has run out', function () {
 
     expect(fn () => $conflict->guard($this->case, $this->officer, 'approve'))
         ->toThrow(RuntimeException::class);
+});
+
+it('refuses a new lift with no term', function () {
+    /*
+     | T-420 — «أي وصول استثنائي ينتهي تلقائيًا». T-318 made the term possible
+     | and left it optional, so a new lift could still be granted for ever.
+     */
+    expect(fn () => app(ConflictOfInterest::class)->waive($this->case, $this->officer, $this->director, 'بلا نهاية.'))
+        ->toThrow(RuntimeException::class, __('sanabel.conflict.waiver_expiry_required'));
+
+    expect(ConflictWaiver::count())->toBe(0)
+        ->and(app(ConflictOfInterest::class)->isBarred($this->case, $this->officer))->toBeTrue();
 });
