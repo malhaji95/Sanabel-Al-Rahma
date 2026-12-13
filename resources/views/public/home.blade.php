@@ -345,7 +345,84 @@
 
     {{-- ---------- the campaigns, under the families ----------------------- --}}
     @if ($campaigns->isNotEmpty())
-        <section class="mt-10">
+        {{-- T-431 — «أقترح الحركة التلقائية الهادئة كل 5–7 ثوانٍ، مع إمكانية
+             السحب اليدوي، وتوقف الحركة عند التفاعل مع البطاقة، وإمكانية تعطيل
+             الحركة ا…» — their message was cut off; the switch is read as
+             «من لوحة التحكم».
+
+             The band is a row that scrolls. It moves one card at a time by
+             itself, every `campaigns_autoplay_seconds` (six out of the box,
+             three to fifteen on the settings screen), and back to the first
+             card at the end. It stops while a reader points at it, touches it
+             or tabs into it, and the full interval starts over once they
+             leave. `campaigns_autoplay` switches the motion off; a browser
+             asked to reduce motion is never moved. By hand it slides either
+             way: a finger, a trackpad or the keyboard scroll it natively, and
+             a mouse drags it — a drag is not a click on the card under it.
+
+             Right to left: the browser counts scrollLeft from nought down
+             into the negatives, so "next" is a step to the left and the
+             first card is always at nought. --}}
+        <section
+            id="campaigns"
+            class="mt-10 scroll-mt-24"
+            x-data="{
+                ms: {{ (int) $campaignAutoplayMs }},
+                timer: null,
+                drag: null,
+                moved: false,
+                start() {
+                    this.stop()
+                    if (! this.ms || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+                    this.timer = setInterval(() => this.advance(), this.ms)
+                },
+                stop() { clearInterval(this.timer); this.timer = null },
+                advance() {
+                    const track = this.$refs.track, card = track.firstElementChild
+                    if (! card) return
+                    const style = getComputedStyle(track)
+                    const step = card.getBoundingClientRect().width + (parseFloat(style.columnGap) || 0)
+                    if (Math.abs(track.scrollLeft) + track.clientWidth >= track.scrollWidth - 2) {
+                        track.scrollTo({ left: 0, behavior: 'smooth' })
+                    } else {
+                        track.scrollBy({ left: style.direction === 'rtl' ? -step : step, behavior: 'smooth' })
+                    }
+                },
+                down(e) {
+                    if (e.pointerType !== 'mouse') return
+                    this.drag = { x: e.clientX, left: this.$refs.track.scrollLeft }
+                    this.moved = false
+                    this.$refs.track.style.scrollSnapType = 'none'
+                },
+                move(e) {
+                    if (! this.drag) return
+                    const dx = e.clientX - this.drag.x
+                    if (Math.abs(dx) > 5) this.moved = true
+                    this.$refs.track.scrollLeft = this.drag.left - dx
+                },
+                up() {
+                    if (! this.drag) return
+                    this.drag = null
+                    this.$refs.track.style.scrollSnapType = ''
+                },
+                swallow(e) {
+                    if (! this.moved) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    this.moved = false
+                },
+            }"
+            x-init="start()"
+            x-on:mouseenter="stop()"
+            x-on:mouseleave="start()"
+            x-on:focusin="stop()"
+            x-on:focusout="$el.contains($event.relatedTarget) || start()"
+            x-on:touchstart.passive="stop()"
+            x-on:touchend="start()"
+            x-on:touchcancel="start()"
+            aria-roledescription="carousel"
+            aria-label="{{ __('sanabel.public.campaigns_carousel') }}"
+        >
             <h2 class="mb-4 inline-flex items-center gap-2 text-xl">
                 <x-brand.icon name="hand-heart" class="h-5 w-5" style="color: var(--brand-gold);" />
                 {{ __('sanabel.public.open_campaigns') }}
@@ -355,12 +432,23 @@
                 {{ __('sanabel.public.campaigns_lead') }}
             </p>
 
-            {{-- T-327 — four to a row, which is the row their approved page
-                 draws. How many are actually there is the association's: the
-                 band fills with whatever is published and active. --}}
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                @foreach ($campaigns->take(4) as $campaign)
-                    <x-campaign-card :campaign="$campaign" compact />
+            {{-- T-327 — four to a view on a desktop and two on a telephone,
+                 which is the row their approved page draws. How many are
+                 actually there is the association's: the band fills with
+                 whatever is published and active, up to eight (T-431). --}}
+            <div x-ref="track"
+                 class="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4"
+                 x-on:pointerdown="down($event)"
+                 x-on:pointermove="move($event)"
+                 x-on:pointerup="up()"
+                 x-on:pointercancel="up()"
+                 x-on:pointerleave="up()"
+                 x-on:click.capture="swallow($event)"
+                 x-on:dragstart.prevent>
+                @foreach ($campaigns as $campaign)
+                    <div class="shrink-0 snap-start basis-[calc((100%_-_0.75rem)/2)] sm:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_3rem)/4)]">
+                        <x-campaign-card :campaign="$campaign" compact />
+                    </div>
                 @endforeach
             </div>
 

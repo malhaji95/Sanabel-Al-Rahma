@@ -39,7 +39,15 @@ class PublicController extends Controller
         $campaigns = Campaign::where('is_published', true)
             ->where('status', 'active')
             ->with('beneficiary')
-            ->orderByDesc('id')->take(4)->get();
+            // T-431 — two screens of four on a desktop, so the band has
+            // somewhere to move to.
+            ->orderByDesc('id')->take(8)->get();
+
+        // T-431 — how often the band moves by itself, in milliseconds; 0 when
+        // the association has switched the motion off.
+        $campaignAutoplayMs = Setting::value('campaigns_autoplay', config('sanabel.setting_defaults.campaigns_autoplay'))
+            ? 1000 * (int) Setting::value('campaigns_autoplay_seconds', config('sanabel.setting_defaults.campaigns_autoplay_seconds'))
+            : 0;
 
         /*
          | T-89 — every band of the page is a row the association edits, and
@@ -63,6 +71,7 @@ class PublicController extends Controller
              | `/campaigns` page itself is shut by the route.
              */
             'campaigns' => Features::enabled('campaigns') ? $campaigns : collect(),
+            'campaignAutoplayMs' => $campaignAutoplayMs,
             'monthlyFunding' => $this->monthlyFunding($campaigns),
             'cases' => $urgent,
             // T-228 — whether there is a sponsorships page to send anybody

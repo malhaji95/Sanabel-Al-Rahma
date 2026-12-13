@@ -724,6 +724,16 @@ return [
         'stat_donated' => true,
         'stat_donations' => true,
 
+        /*
+         | T-431 — the campaigns band on the home page. «أقترح الحركة التلقائية
+         | الهادئة كل 5–7 ثوانٍ، مع إمكانية السحب اليدوي، وتوقف الحركة عند
+         | التفاعل مع البطاقة، وإمكانية تعطيل الحركة ا…» — their message was
+         | cut off there; the switch is read as «من لوحة التحكم». Six seconds
+         | out of the box; the settings screen takes three to fifteen.
+         */
+        'campaigns_autoplay' => true,
+        'campaigns_autoplay_seconds' => 6,
+
         'basket_hold_hours' => 24,
         // How long before a hold runs out the donor hears about it.
         'basket_warn_hours' => 6,

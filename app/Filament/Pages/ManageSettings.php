@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\AnonymiseService;
 use App\Services\Features;
+use App\Services\SocialLinks;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -34,6 +35,11 @@ class ManageSettings extends Page implements HasForms
         'notification_retry_max_attempts',
         'notification_retry_backoff_minutes',
         'notification_send_lease_minutes',
+    ];
+
+    /** T-431 — settings that take a range rather than "any number": [min, max]. */
+    private const RANGES = [
+        'campaigns_autoplay_seconds' => [3, 15],
     ];
 
     public static function getNavigationGroup(): ?string
@@ -106,7 +112,8 @@ class ManageSettings extends Page implements HasForms
             ->map(fn ($default, $key) => Forms\Components\TextInput::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
                 ->numeric()
-                ->minValue(in_array($key, self::AT_LEAST_ONE, true) ? 1 : null)
+                ->minValue(self::RANGES[$key][0] ?? (in_array($key, self::AT_LEAST_ONE, true) ? 1 : null))
+                ->maxValue(self::RANGES[$key][1] ?? null)
                 ->required())
             ->values()
             ->all();
@@ -224,7 +231,7 @@ class ManageSettings extends Page implements HasForms
                  | does, it is a line typed on this screen and the circle
                  | appears in the footer. An empty box draws nothing.
                  */
-                ...collect(\App\Services\SocialLinks::PLATFORMS)
+                ...collect(SocialLinks::PLATFORMS)
                     ->map(fn (string $platform) => Forms\Components\TextInput::make('social_'.$platform)
                         ->label(__('sanabel.social.'.$platform))
                         ->helperText(__('sanabel.settings.help.social_links'))
@@ -357,7 +364,7 @@ class ManageSettings extends Page implements HasForms
             'association_legal_name', 'association_licence_no', 'association_website',
             'association_email', 'association_phone', 'association_social',
             // T-408 — one row per platform, saved as typed and trimmed.
-            ...array_map(fn (string $platform) => 'social_'.$platform, \App\Services\SocialLinks::PLATFORMS),
+            ...array_map(fn (string $platform) => 'social_'.$platform, SocialLinks::PLATFORMS),
         ] as $key) {
             Setting::put($key, trim((string) ($state[$key] ?? '')));
             unset($state[$key]);
