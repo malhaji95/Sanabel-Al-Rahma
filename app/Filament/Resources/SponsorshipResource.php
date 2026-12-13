@@ -56,9 +56,17 @@ class SponsorshipResource extends Resource
                 ->required()
                 ->after('start_date'),
 
+            /*
+             | T-419 — only the statuses this sponsorship may move to from
+             | where it is. A new one starts active; a finished one offers
+             | nothing but itself. The model refuses any other move, whatever
+             | wrote it.
+             */
             Forms\Components\Select::make('status')
                 ->label(__('sanabel.beneficiary.status'))
-                ->options(__('sanabel.sponsorship_status'))
+                ->options(fn (?Sponsorship $record) => collect($record?->reachableStatuses() ?? ['active'])
+                    ->mapWithKeys(fn (string $status) => [$status => __('sanabel.sponsorship_status.'.$status)])
+                    ->all())
                 ->default('active')->required(),
         ])->columns(2);
     }

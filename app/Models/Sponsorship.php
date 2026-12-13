@@ -60,10 +60,52 @@ class Sponsorship extends Model
         return $this->hasMany(SponsorshipInstallment::class)->orderBy('period');
     }
 
+    /*
+     | T-419 — where a sponsorship may go from where it is.
+     |
+     | The status was a free select on the edit screen, and the policy asked
+     | only for the 'donate' key, so any holder could set any status: a
+     | sponsorship the system had marked lapsed after three unpaid months
+     | could be clicked back to active with nothing paid. The phase-two text
+     | asks for every transition to have conditions and an owner, and for
+     | unauthorised jumps to be refused (آلة الحالة الكاملة … منع القفز).
+     |
+     |   active    → lapsed (the system, on missed months), completed, cancelled
+     |   lapsed    → active (the donor resumed), completed, cancelled
+     |   completed, cancelled — final.
+     */
+    public const TRANSITIONS = [
+        'active' => ['lapsed', 'completed', 'cancelled'],
+        'lapsed' => ['active', 'completed', 'cancelled'],
+        'completed' => [],
+        'cancelled' => [],
+    ];
+
+    /** The statuses this sponsorship may be set to from where it stands, its own included. */
+    public function reachableStatuses(): array
+    {
+        $from = $this->getOriginal('status') ?? 'active';
+
+        return array_values(array_unique([$from, ...(self::TRANSITIONS[$from] ?? [])]));
+    }
+
     /** Start and end date are both required (rule 8). */
     protected static function booted(): void
     {
         static::saving(function (self $m) {
+            // T-419 — a status changes only along TRANSITIONS, by any path.
+            if ($m->exists && $m->isDirty('status')) {
+                $from = (string) $m->getOriginal('status');
+                $to = (string) $m->status;
+
+                if (! in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
+                    throw new \RuntimeException(__('sanabel.sponsorship.transition_refused', [
+                        'from' => __('sanabel.sponsorship_status.'.$from),
+                        'to' => __('sanabel.sponsorship_status.'.$to),
+                    ]));
+                }
+            }
+
             if (blank($m->start_date) || blank($m->end_date)) {
                 throw new \RuntimeException(__('sanabel.sponsorships.end_date_required'));
             }
