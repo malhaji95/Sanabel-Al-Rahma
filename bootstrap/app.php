@@ -97,5 +97,7 @@ return Application::configure(basePath: dirname(__DIR__))
             : array_values(array_filter(array_map('trim', explode(',', $proxies)))));
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // T-442 — the four digits a family answers with are never put back
+        // into the session for the form to show again (rule 10).
+        $exceptions->dontFlash(['last4']);
     })->create();

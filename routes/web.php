@@ -1,24 +1,25 @@
 <?php
 
 use App\Http\Controllers\AmbassadorLinkController;
+use App\Http\Controllers\Auth\FamilyActivationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\FamilyDocumentController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\GovernanceDocumentController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\ShamCashCallbackController;
 use App\Http\Middleware\KeepFamiliesOutOfTheDonorPortal;
 use App\Http\Middleware\RequireTwoFactor;
+use App\Livewire\AmbassadorPage;
 use App\Livewire\BrowseCases;
 use App\Livewire\BrowseSponsorships;
 use App\Livewire\ContactDesk;
-use App\Livewire\AmbassadorPage;
 use App\Livewire\DonorBasket;
 use App\Livewire\DonorFavourites;
 use App\Livewire\DonorPortal;
 use App\Livewire\FamilyPortal;
 use App\Livewire\GeneralDonation;
-use App\Http\Controllers\ShamCashCallbackController;
 use App\Livewire\GiveAgift;
 use Illuminate\Support\Facades\Route;
 
@@ -149,6 +150,16 @@ Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
  */
 Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware(['guest', 'feature:donor_registration']);
 Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register', 'feature:donor_registration']);
+
+/*
+ | T-442 — «رابط الأسرة», phase one: a family with a file opens its own
+ | account. Throttled by address on both doors, and each link closes itself
+ | after a few wrong answers (FamilyActivation).
+ */
+Route::get('/activate/{token}', [FamilyActivationController::class, 'show'])
+    ->middleware(['guest', 'throttle:activation'])->name('family.activate');
+Route::post('/activate/{token}', [FamilyActivationController::class, 'store'])
+    ->middleware(['guest', 'throttle:activation'])->name('family.activate.store');
 
 // Donor portal (T-26).
 Route::middleware('auth')->group(function () {

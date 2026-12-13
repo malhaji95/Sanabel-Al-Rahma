@@ -332,5 +332,15 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute($limits['register'])->by((string) $request->ip()),
             Limit::perHour($limits['register_per_hour'])->by((string) $request->ip()),
         ]);
+
+        /*
+         | T-442 — the family's activation link. By the address alone: the
+         | token is in the path, and a key carrying it would count each guessed
+         | token separately — the very thing being limited.
+         */
+        RateLimiter::for('activation', fn (Request $request) => [
+            Limit::perMinute($limits['activation'])->by('activation-minute|'.$request->ip()),
+            Limit::perHour($limits['activation_per_hour'])->by('activation-hour|'.$request->ip()),
+        ]);
     }
 }

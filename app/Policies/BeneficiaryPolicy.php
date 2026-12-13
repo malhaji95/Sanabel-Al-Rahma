@@ -189,6 +189,16 @@ class BeneficiaryPolicy
                 || $this->permissions()->scopeFor($user, 'edit_draft') !== 'own');
     }
 
+    /**
+     * T-442 — issuing the family's activation link: the delegate for the
+     * files in their village, «مسؤول البيانات» for any. Whether this file may
+     * have one at all is FamilyActivation's question, answered with a reason.
+     */
+    public function issueActivationLink(User $user, Beneficiary $case): bool
+    {
+        return $this->canWrite($user, 'issue_family_activation') && $this->inScope($user, $case);
+    }
+
     public function requestChange(User $user, Beneficiary $case): bool
     {
         return $this->canWrite($user, 'request_change') && $this->inScope($user, $case);

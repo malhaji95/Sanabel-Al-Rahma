@@ -3,10 +3,14 @@
 namespace App\Filament\Resources\BeneficiaryResource\Pages;
 
 use App\Filament\Resources\BeneficiaryResource;
+use App\Models\Beneficiary;
 use App\Services\AuditTrail;
+use App\Services\FamilyActivation;
 use App\Services\MedicalAccess;
 use Filament\Actions;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Support\HtmlString;
 
 class ViewBeneficiary extends ViewRecord
 {
@@ -73,6 +77,50 @@ class ViewBeneficiary extends ViewRecord
             Actions\EditAction::make(),
             $this->classifyAction(),
             ...$this->caseDecisionActions(),
+            $this->activationLinkAction(),
         ];
+    }
+
+    /**
+     * T-442 — «رابط الأسرة». Shown to whoever may issue one for this file;
+     * whether the file may have one is answered when the button is pressed,
+     * with the reason, rather than by a button that silently is not there.
+     *
+     * The address is shown once, in the notice: only its hash is kept.
+     */
+    protected function activationLinkAction(): Actions\Action
+    {
+        return Actions\Action::make('issue_activation_link')
+            ->label(__('sanabel.family_activation.action'))
+            ->icon('heroicon-o-link')
+            ->color('gray')
+            ->visible(fn (Beneficiary $record) => auth()->user()?->can('issueActivationLink', $record) ?? false)
+            ->requiresConfirmation()
+            ->modalHeading(__('sanabel.family_activation.action'))
+            ->modalDescription(fn () => __('sanabel.family_activation.confirm', ['days' => FamilyActivation::validDays()]))
+            ->action(function (Beneficiary $record) {
+                try {
+                    $issued = app(FamilyActivation::class)->issue($record, auth()->user());
+                } catch (\RuntimeException $refused) {
+                    Notification::make()
+                        ->title(__('sanabel.family_activation.refused'))
+                        ->body($refused->getMessage())
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title(__('sanabel.family_activation.issued'))
+                    ->body(new HtmlString(
+                        e(__('sanabel.family_activation.issued_body', [
+                            'until' => $issued['expires_at']->format('Y-m-d H:i'),
+                        ])).'<br><code dir="ltr">'.e($issued['url']).'</code>'
+                    ))
+                    ->success()
+                    ->persistent()
+                    ->send();
+            });
     }
 }

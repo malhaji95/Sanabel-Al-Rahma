@@ -339,6 +339,10 @@ return [
             // T-337 — the donor's own registration form, which writes rows.
             'register' => env('SANABEL_RATE_REGISTER', 5),
             'register_per_hour' => env('SANABEL_RATE_REGISTER_HOUR', 20),
+            // T-442 — the family's activation link, per address, on top of
+            // the wrong tries each link allows.
+            'activation' => env('SANABEL_RATE_ACTIVATION', 10),
+            'activation_per_hour' => env('SANABEL_RATE_ACTIVATION_HOUR', 30),
             // Reads: a donor paging a list, a delegate opening files.
             'api' => env('SANABEL_RATE_API', 90),
             // Writes: a basket hold, a declared transfer, an approval.
@@ -567,6 +571,14 @@ return [
          | association changes it on the settings screen.
          */
         'refund_request_days' => 30,
+
+        /*
+         | T-442 — «الرابط بيضل صالح 7 ايام» (item 13). And the wrong tries a
+         | link takes before it closes: four digits are ten thousand guesses,
+         | so five is a starting value the association may lower or raise.
+         */
+        'family_activation_days' => 7,
+        'family_activation_max_attempts' => 5,
 
         /*
          | T-239 — «نحتاج قائمة أسباب منظمة» for reopening a file, 3 November.

@@ -76,6 +76,12 @@ class PermissionService
          | Reading them is `view_medical_details`, below.
          */
         'edit_medical_details',
+        /*
+         | T-442 — «يلي بيطلع الرابط هو المندوب ومسؤول البيانات». Issuing the
+         | link a family opens its own account with. A write: it creates the
+         | link and revokes the one before it.
+         */
+        'issue_family_activation',
     ];
 
     /**

@@ -38,13 +38,15 @@ it('gives the trustees chairman everything, and the technical account no family 
     $chair = userWithRole('board_director');
 
     // T-433 — every key but the medical details, which item 20 gave to the
-    // readers it named and not to the chairman.
-    foreach (array_diff(PermissionService::WRITE_PERMISSIONS, ['edit_medical_details']) as $key) {
+    // readers it named and not to the chairman. T-442 — nor the family's
+    // activation link, which item 15 gave to the delegate and «مسؤول البيانات».
+    foreach (array_diff(PermissionService::WRITE_PERMISSIONS, ['edit_medical_details', 'issue_family_activation']) as $key) {
         expect($chair->can_($key))->toBeTrue("chairman should hold {$key}");
     }
 
     expect($chair->can_('edit_medical_details'))->toBeFalse()
-        ->and($chair->can_('view_medical_details'))->toBeFalse();
+        ->and($chair->can_('view_medical_details'))->toBeFalse()
+        ->and($chair->can_('issue_family_activation'))->toBeFalse();
 
     // Unchanged by the new structure: the system administrator stays technical.
     expect(userWithRole('admin')->can('create', Beneficiary::class))->toBeFalse()

@@ -32,6 +32,8 @@ class RoleAndPermissionSeeder extends Seeder
             'file_complaint' => 'own', 'view_reports' => 'own',
             // T-433 — the files they studied, or that wait on them.
             'view_medical_details' => 'own', 'edit_medical_details' => 'own',
+            // T-442 — the family's activation link, for files in their village.
+            'issue_family_activation' => 'area',
         ],
         'area_supervisor' => [
             'create_case' => 'area', 'edit_draft' => 'area', 'upload_media' => 'area',
@@ -316,6 +318,8 @@ class RoleAndPermissionSeeder extends Seeder
             'merge_duplicates' => 'all', 'view_full_case' => 'all', 'search_by_national_id' => 'all',
             'request_change' => 'all', 'approve_change' => 'all',
             'file_complaint' => 'own', 'view_reports' => 'all',
+            // T-442 — «مسؤول البيانات» issues the family's activation link.
+            'issue_family_activation' => 'all',
         ],
 
         // Over the data system as a whole, and out of the assessment and the money.
@@ -375,7 +379,11 @@ class RoleAndPermissionSeeder extends Seeder
      | 20, later and particular, names who reads its medical details; they
      | are not among them. Break glass still opens it, with a written reason.
      */
-    private const NOT_GRANTED_BY_ALL = ['view_medical_details', 'edit_medical_details'];
+    private const NOT_GRANTED_BY_ALL = [
+        'view_medical_details', 'edit_medical_details',
+        // T-442 — item 15 names the delegate and «مسؤول البيانات», nobody else.
+        'issue_family_activation',
+    ];
 
     /** Roles that may look but never write, whatever the matrix says. */
     private const READ_ONLY = ['council', 'oversight_director', 'operations_officer', 'data_protection_officer'];

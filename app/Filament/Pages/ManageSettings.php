@@ -37,6 +37,9 @@ class ManageSettings extends Page implements HasForms
         'notification_send_lease_minutes',
         // T-436 — a threshold of zero would print every small count.
         'impact_report_min_cell',
+        // T-442 — a link good for no days, or closed before its first try.
+        'family_activation_days',
+        'family_activation_max_attempts',
     ];
 
     /** T-431 — settings that take a range rather than "any number": [min, max]. */

@@ -100,8 +100,9 @@ it('gives the medical keys to the readers item 20 names, and to nobody through �
         ->and(Role::where('key', 'health_path_officer')->value('name_ar'))->toBe('مسؤول المسار الصحي')
         ->and(t433Grants('case_officer')['edit_medical_details'])->toBe('area')
         ->and(t433Grants('delegate')['view_medical_details'])->toBe('own')
-        // The chairman keeps everything else he held.
-        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 2);
+        // The chairman keeps everything else he held. T-442 — less the
+        // family's activation link, which item 15 gave to two roles only.
+        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 3);
 
     $panel = Filament::getPanel('admin');
 
