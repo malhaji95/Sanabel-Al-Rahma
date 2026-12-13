@@ -93,7 +93,9 @@ it('hears an appeal once, and not twice on the same answer', function () {
 
 it('refuses an appeal on a ticket nobody has answered yet', function () {
     $ticket = settledTicket();
-    $ticket->forceFill(['status' => 'in_progress'])->save();
+    // T-427 — quietly: a settled ticket no longer walks back to «in
+    // progress» by any path, and this fixture only wants one nobody answered.
+    $ticket->forceFill(['status' => 'in_progress'])->saveQuietly();
 
     expect(fn () => $this->service->appeal($ticket->refresh(), 'ما زلت أنتظر.'))
         ->toThrow(RuntimeException::class, __('sanabel.complaints.appeal_not_settled'));

@@ -38,12 +38,26 @@ class ComplaintEscalation
         private readonly OverdueTaskAlerts $windows,
     ) {}
 
-    public static function dueWorkingDays(): int
+    /*
+     | T-427 — «Triage … مهلة تصعيد»: the window follows the priority the desk
+     | set. An urgent and a low ticket each have their own setting; a normal
+     | one, or a priority with no setting of its own, keeps the one window
+     | every ticket had before.
+     */
+    public static function dueWorkingDays(?string $priority = null): int
     {
-        return (int) Setting::value(
+        $base = (int) Setting::value(
             'complaint_due_working_days',
             config('sanabel.setting_defaults.complaint_due_working_days')
         );
+
+        if (! $priority) {
+            return $base;
+        }
+
+        $key = 'complaint_due_working_days_'.$priority;
+
+        return (int) Setting::value($key, config('sanabel.setting_defaults.'.$key, $base));
     }
 
     /** @return Collection<int,Complaint> */
@@ -63,7 +77,7 @@ class ComplaintEscalation
                 $from = $complaint->appealed_at ?? $complaint->created_at;
 
                 return $from
-                    && $this->windows->dueAt($from, static::dueWorkingDays())->isPast();
+                    && $this->windows->dueAt($from, static::dueWorkingDays($complaint->priority))->isPast();
             });
     }
 
@@ -122,7 +136,7 @@ class ComplaintEscalation
                 'entity_type' => Complaint::class,
                 'entity_id' => $complaint->getKey(),
                 'after_json' => [
-                    'due_working_days' => static::dueWorkingDays(),
+                    'due_working_days' => static::dueWorkingDays($complaint->priority),
                     'alerted' => count($owner),
                     'escalated' => count($desk),
                 ],

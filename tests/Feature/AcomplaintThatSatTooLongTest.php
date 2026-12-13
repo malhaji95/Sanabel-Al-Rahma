@@ -119,7 +119,8 @@ it('leaves a ticket waiting on its own reporter out of it', function () {
 
 it('leaves a settled ticket alone', function () {
     $late = waitingComplaint(9);
-    $late->forceFill(['status' => 'resolved', 'owner_id' => $this->owner->id])->save();
+    // T-427 — a decision carries its words.
+    $late->forceFill(['status' => 'resolved', 'owner_id' => $this->owner->id, 'resolution_ar' => 'تمّ الرد.'])->save();
 
     expect($this->escalation->run())->toBe(0);
 });

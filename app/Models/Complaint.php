@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 class Complaint extends Model
 {
@@ -38,8 +40,43 @@ class Complaint extends Model
     /** Statuses at which a ticket is still somebody's to answer. */
     public const OPEN_STATUSES = ['new', 'assigned', 'in_progress', 'awaiting_reporter'];
 
+    /** T-427 — statuses at which somebody is holding the ticket, so somebody must be named. */
+    public const HELD_STATUSES = ['assigned', 'in_progress', 'awaiting_reporter'];
+
+    /** T-427 — statuses that are a decision, so the decision must be written. */
+    public const DECIDED_STATUSES = ['resolved', 'closed'];
+
+    /*
+     | T-427 — where a ticket may go from where it is.
+     |
+     | The status was a free select and the model took any value, so a settled
+     | ticket could be clicked back to «in progress» and its answer rewritten
+     | with nothing to say it had ever been settled. The phase-two text asks for
+     | every transition to have a condition and an owner, and for unauthorised
+     | jumps to be refused (آلة الحالة الكاملة … والشكاوى).
+     |
+     |   new               → anything forward; straight to resolved or closed
+     |                        for a one-step answer, a duplicate or spam
+     |   assigned          → in_progress, awaiting_reporter, resolved, closed
+     |   in_progress       ↔ awaiting_reporter («معلومات إضافية»)
+     |   resolved          → closed
+     |   closed            — final
+     |
+     | A settled ticket is reopened only by an appeal (ComplaintService::appeal),
+     | which the saving hook recognises by its own stamp. The conditions: a held
+     | ticket names its holder, and a decision carries its text.
+     */
+    public const TRANSITIONS = [
+        'new' => ['assigned', 'in_progress', 'awaiting_reporter', 'resolved', 'closed'],
+        'assigned' => ['in_progress', 'awaiting_reporter', 'resolved', 'closed'],
+        'in_progress' => ['awaiting_reporter', 'resolved', 'closed'],
+        'awaiting_reporter' => ['in_progress', 'resolved', 'closed'],
+        'resolved' => ['closed'],
+        'closed' => [],
+    ];
+
     protected $fillable = [
-        'reference_no', 'submitted_by', 'subject_ar', 'body_ar', 'category', 'against_user_id',
+        'reference_no', 'submitted_by', 'subject_ar', 'body_ar', 'category', 'priority', 'against_user_id',
         'status', 'owner_id', 'resolution_ar', 'created_by',
         // T-257 — the visitor who has no account.
         'reporter_name_ar', 'reporter_phone_encrypted', 'reporter_phone_hash',
@@ -56,11 +93,20 @@ class Complaint extends Model
 
     protected $hidden = ['reporter_phone_encrypted', 'reporter_phone_hash'];
 
-    /** Rule 10 — a reporter's number never reaches the audit log either. */
+    /*
+     | Rule 10 — a reporter's number never reaches the audit log either.
+     |
+     | T-427 — «حماية هوية المبلغ», nor their name or address. The panel shows
+     | them to nobody, but the ticket's first audit row carried both in clear
+     | to every reader of the log, the council and the oversight desk among
+     | them, who may not act on a ticket at all. Nothing reads them back from
+     | the log; the row keeps that they were given.
+     */
     protected function auditRedactedKeys(): array
     {
         return array_merge($this->auditRedacted, [
             'reporter_phone_encrypted', 'reporter_phone_hash',
+            'reporter_name_ar', 'reporter_email',
         ]);
     }
 
@@ -72,6 +118,79 @@ class Complaint extends Model
     public function attachment(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'attachment_media_id');
+    }
+
+    /** T-427 — «إجراءات تصحيحية»: what a decision left for somebody to do, by when. */
+    public function correctiveActions(): HasMany
+    {
+        return $this->hasMany(CorrectiveAction::class)->orderBy('due_on');
+    }
+
+    /** T-427 — the statuses this ticket may be set to from where it stands, its own included. */
+    public function reachableStatuses(): array
+    {
+        $from = $this->getOriginal('status') ?? 'new';
+
+        return array_values(array_unique([$from, ...(self::TRANSITIONS[$from] ?? [])]));
+    }
+
+    /*
+     | T-427 — «كل قرار واستئناف موثق».
+     |
+     | Already recorded: every save of a ticket writes an audit row with who,
+     | when and the columns before and after, and that log cannot be changed
+     | (AuditLog refuses an update or a delete). A second table of decisions
+     | would be the same facts written twice. What was missing was a way to
+     | read them: the log opens to few desks, and the ticket showed only its
+     | latest answer, the earlier one overwritten.
+     |
+     | A row holds only the columns that changed, so a ticket resolved with an
+     | answer typed in an earlier save has no text in its own row. Folding the
+     | rows in order carries the text forward. Each entry: what, who, when, and
+     | the words. An appeal is shown as the reporter's whoever pressed it, so
+     | the history never names the account a reporter used.
+     */
+    /** @return Collection<int, array{kind:string, at:mixed, actor:?string, status:?string, text:?string}> */
+    public function decisionHistory(): Collection
+    {
+        $state = [];
+        $history = collect();
+
+        $rows = $this->auditEntries()
+            ->whereIn('action', ['created', 'updated'])
+            ->with('actor')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $after = (array) $row->after_json;
+            $state = array_merge($state, $after);
+
+            if (filled($after['appealed_at'] ?? null)) {
+                $history->push([
+                    'kind' => 'appeal',
+                    'at' => $row->created_at,
+                    'actor' => null,
+                    'status' => null,
+                    'text' => $state['appeal_reason_ar'] ?? null,
+                ]);
+
+                continue;
+            }
+
+            if (in_array($state['status'] ?? null, self::DECIDED_STATUSES, true)
+                && (array_key_exists('status', $after) || array_key_exists('resolution_ar', $after))) {
+                $history->push([
+                    'kind' => 'decision',
+                    'at' => $row->created_at,
+                    'actor' => $row->actor?->name,
+                    'status' => $state['status'],
+                    'text' => $state['resolution_ar'] ?? null,
+                ]);
+            }
+        }
+
+        return $history;
     }
 
     /**
@@ -174,7 +293,7 @@ class Complaint extends Model
     public function mayBeAppealed(): bool
     {
         return $this->appealed_at === null
-            && in_array($this->status, ['resolved', 'closed'], true);
+            && in_array($this->status, self::DECIDED_STATUSES, true);
     }
 
     protected static function booted(): void
@@ -200,6 +319,45 @@ class Complaint extends Model
             if ($m->owner_id && $m->appealed_from_owner_id
                 && (int) $m->owner_id === (int) $m->appealed_from_owner_id) {
                 throw new \RuntimeException(__('sanabel.complaints.appeal_same_owner'));
+            }
+
+            /*
+             | T-427 — a status changes only along TRANSITIONS, by any path.
+             |
+             | The one way back from a decision is the appeal, recognised by
+             | its own stamp being set in this very save on a ticket that had
+             | none: no flag to pass, and nothing a screen can forge without
+             | also spending the reporter's only appeal.
+             */
+            if ($m->exists && $m->isDirty('status')) {
+                $from = (string) $m->getOriginal('status');
+                $to = (string) $m->status;
+
+                $isAppeal = in_array($from, self::DECIDED_STATUSES, true)
+                    && $to === 'new'
+                    && $m->getOriginal('appealed_at') === null
+                    && $m->isDirty('appealed_at') && $m->appealed_at !== null;
+
+                if (! $isAppeal && ! in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
+                    throw new \RuntimeException(__('sanabel.complaints.transition_refused', [
+                        'from' => __('sanabel.complaint_status.'.$from),
+                        'to' => __('sanabel.complaint_status.'.$to),
+                    ]));
+                }
+            }
+
+            /*
+             | T-427 — the conditions. Keyed on the status being set, so the
+             | morning's stamp and the erasure's sweep on an old row pass by.
+             */
+            if ($m->isDirty('status') && in_array($m->status, self::HELD_STATUSES, true) && ! $m->owner_id) {
+                throw new \RuntimeException(__('sanabel.complaints.needs_owner', [
+                    'status' => __('sanabel.complaint_status.'.$m->status),
+                ]));
+            }
+
+            if ($m->isDirty('status') && in_array($m->status, self::DECIDED_STATUSES, true) && blank($m->resolution_ar)) {
+                throw new \RuntimeException(__('sanabel.complaints.decision_text_required'));
             }
 
             // T-257 — choosing the confidential kind is choosing the wall.

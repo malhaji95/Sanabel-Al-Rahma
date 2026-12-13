@@ -591,6 +591,13 @@ return [
          | task. Nothing here invents a second chain of command.
          */
         'complaint_due_working_days' => 3,
+        /*
+         | T-427 — «Triage»: the window follows the priority the desk set. A
+         | normal ticket keeps the three days above; these two are the urgent
+         | and the low, and the association moves them on the same screen.
+         */
+        'complaint_due_working_days_urgent' => 1,
+        'complaint_due_working_days_low' => 5,
         'complaint_escalation_roles' => ['executive_director', 'deputy_executive_director'],
         'weekend_days' => ['friday', 'saturday'],
 

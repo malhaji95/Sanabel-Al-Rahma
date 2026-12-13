@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ComplaintResource\Pages;
+use App\Filament\Resources\ComplaintResource\RelationManagers;
 use App\Models\Complaint;
 use App\Models\User;
 use Filament\Forms;
@@ -87,6 +88,15 @@ class ComplaintResource extends Resource
 
             Forms\Components\TextInput::make('subject_ar')->label(__('sanabel.complaint.subject'))->required(),
             Forms\Components\Select::make('category')->label(__('sanabel.complaint.category'))->options(__('sanabel.complaint_category'))->required(),
+
+            // T-427 — «Triage»: set by the desk that takes the ticket in; the
+            // escalation window reads it (ComplaintEscalation::dueWorkingDays).
+            Forms\Components\Select::make('priority')
+                ->label(__('sanabel.complaint.priority'))
+                ->options(__('sanabel.complaint_priority'))
+                ->in(array_keys(__('sanabel.complaint_priority')))
+                ->default('normal')->required(),
+
             Forms\Components\Textarea::make('body_ar')->label(__('sanabel.complaint.body'))->columnSpanFull(),
 
             Forms\Components\Select::make('against_user_id')
@@ -101,10 +111,42 @@ class ComplaintResource extends Resource
                     $get('against_user_id'),
                     fn ($q, $id) => $q->whereKeyNot($id)
                 )->pluck('name', 'id'))
-                ->searchable(),
+                ->searchable()
+                // T-427 — a ticket somebody is holding names who.
+                ->required(fn (Forms\Get $get) => in_array($get('status'), Complaint::HELD_STATUSES, true)),
 
-            Forms\Components\Select::make('status')->label(__('sanabel.beneficiary.status'))->options(__('sanabel.complaint_status'))->required(),
-            Forms\Components\Textarea::make('resolution_ar')->label(__('sanabel.complaint.resolution'))->columnSpanFull(),
+            /*
+             | T-427 — only the statuses this ticket may move to from where it
+             | is (Complaint::TRANSITIONS). The model refuses any other move,
+             | whatever wrote it. A new ticket offers them all: the intake
+             | desk may file one already answered, with its answer.
+             */
+            Forms\Components\Select::make('status')
+                ->label(__('sanabel.beneficiary.status'))
+                ->options(fn (?Complaint $record) => collect($record?->reachableStatuses() ?? Complaint::STATUSES)
+                    ->mapWithKeys(fn (string $status) => [$status => __('sanabel.complaint_status.'.$status)])
+                    ->all())
+                ->in(fn (?Complaint $record) => $record?->reachableStatuses() ?? Complaint::STATUSES)
+                ->live()
+                ->required(),
+
+            // T-427 — a decision carries its words.
+            Forms\Components\Textarea::make('resolution_ar')
+                ->label(__('sanabel.complaint.resolution'))
+                ->required(fn (Forms\Get $get) => in_array($get('status'), Complaint::DECIDED_STATUSES, true))
+                ->columnSpanFull(),
+
+            // T-427 — «كل قرار واستئناف موثق»: every answer and appeal, who and when.
+            Forms\Components\Section::make(__('sanabel.complaint.decisions'))
+                ->schema([
+                    Forms\Components\ViewField::make('decision_history')
+                        ->hiddenLabel()
+                        ->view('filament.forms.complaint-decisions')
+                        ->dehydrated(false)
+                        ->columnSpanFull(),
+                ])
+                ->hiddenOn('create')
+                ->columnSpanFull(),
         ])->columns(2);
     }
 
@@ -118,6 +160,11 @@ class ComplaintResource extends Resource
                     ->label(__('sanabel.complaint.category'))
                     ->formatStateUsing(fn (string $state) => __('sanabel.complaint_category.'.$state))
                     ->badge(),
+                Tables\Columns\TextColumn::make('priority')
+                    ->label(__('sanabel.complaint.priority'))
+                    ->formatStateUsing(fn (string $state) => __('sanabel.complaint_priority.'.$state))
+                    ->color(fn (string $state) => $state === 'urgent' ? 'danger' : 'gray')
+                    ->badge(),
                 Tables\Columns\TextColumn::make('owner.name')->label(__('sanabel.complaint.owner')),
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('sanabel.beneficiary.status'))
@@ -129,9 +176,17 @@ class ComplaintResource extends Resource
                 Tables\Filters\SelectFilter::make('status')
                     ->label(__('sanabel.beneficiary.status'))
                     ->options(__('sanabel.complaint_status')),
+                Tables\Filters\SelectFilter::make('priority')
+                    ->label(__('sanabel.complaint.priority'))
+                    ->options(__('sanabel.complaint_priority')),
             ])
             ->actions([Tables\Actions\EditAction::make()])
             ->defaultSort('id', 'desc');
+    }
+
+    public static function getRelations(): array
+    {
+        return [RelationManagers\CorrectiveActionsRelationManager::class];
     }
 
     public static function getPages(): array
