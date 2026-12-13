@@ -70,8 +70,8 @@ it('stops while a reader holds it, and goes on after', function () {
     publishCampaigns(6);
 
     expect(campaignsBand())
-        ->toContain('x-on:mouseenter="stop()"')
-        ->toContain('x-on:mouseleave="start()"')
+        ->toContain('x-on:pointerenter="enter($event)"')
+        ->toContain('x-on:pointerleave="leave($event)"')
         ->toContain('x-on:focusin="stop()"')
         ->toContain('x-on:focusout="$el.contains($event.relatedTarget) || start()"')
         ->toContain('x-on:touchstart.passive="stop()"')
@@ -131,4 +131,59 @@ it('refuses an interval outside three to fifteen seconds', function () {
 
         expect((int) Setting::value('campaigns_autoplay_seconds'))->toBe($seconds);
     }
+});
+
+/*
+ | T-447 — the review of T-431. The motion itself is checked in a browser;
+ | these hold the markup that carries it.
+ */
+
+it('does not restart while another reason to hold still remains', function () {
+    publishCampaigns(6);
+
+    $band = campaignsBand();
+
+    // One refusal for every reason: the mouse over it, or focus inside it.
+    expect($band)->toMatch('/start\(\)\s*\{\s*this\.stop\(\)\s*if \(! this\.ms \|\| this\.hover \|\| this\.\$root\.contains\(document\.activeElement\)\) return/')
+        // Hover is a mouse's only, so a tap cannot hold it for good.
+        ->toMatch("/enter\\(e\\) \\{\\s*if \\(e\\.pointerType !== 'mouse'\\) return\\s*this\\.hover = true/")
+        ->toMatch("/leave\\(e\\) \\{\\s*if \\(e\\.pointerType !== 'mouse'\\) return\\s*this\\.hover = false/")
+        ->not->toContain('x-on:mouseenter')
+        ->not->toContain('x-on:mouseleave');
+});
+
+it('lets the next click through after a drag let go outside the band, and selects no text while dragging', function () {
+    publishCampaigns(6);
+
+    $band = campaignsBand();
+
+    expect($band)
+        // Cleared on every press, a finger's included, before anything else.
+        ->toMatch("/down\\(e\\) \\{\\s*this\\.moved = false\\s*if \\(e\\.pointerType !== 'mouse'\\) return/")
+        // And after a release, once the click it raises has been taken.
+        ->toMatch('/up\\(\\) \\{[^}]*setTimeout\\(\\(\\) => \\{ this\\.moved = false \\}\\)/')
+        ->toContain("x-bind:class=\"{ 'select-none': drag }\"");
+});
+
+it('holds a stored interval to three to fifteen seconds', function () {
+    publishCampaigns(6);
+
+    foreach ([0 => 3000, 1 => 3000, 2 => 3000, 3 => 3000, 15 => 15000, 16 => 15000, 600 => 15000, -5 => 3000] as $seconds => $ms) {
+        Setting::put('campaigns_autoplay_seconds', $seconds);
+        Setting::forgetLoaded();
+
+        expect(campaignsBand())->toContain("ms: {$ms},");
+    }
+
+    Setting::put('campaigns_autoplay', false);
+    Setting::forgetLoaded();
+
+    expect(campaignsBand())->toContain('ms: 0,');
+});
+
+it('refuses a fraction of a second for the interval', function () {
+    campaignsSettingsScreen()
+        ->fillForm(['campaigns_autoplay_seconds' => '4.5'])
+        ->call('save')
+        ->assertHasFormErrors(['campaigns_autoplay_seconds' => 'integer']);
 });

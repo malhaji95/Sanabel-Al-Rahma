@@ -29,7 +29,12 @@ class HomePageSeeder extends Seeder
     public function run(): void
     {
         $this->heroSlide();
-        $this->navLinks();
+        /*
+         | The top bar is not seeded (T-447). Its ten rows are written by the
+         | T-430 migration, which every install runs before any seeder, so a
+         | second list here could only drift from theirs. The association
+         | edits them from «القائمة الرئيسية».
+         */
         $this->features();
         $this->tiles();
         $this->advantages();
@@ -191,16 +196,6 @@ class HomePageSeeder extends Seeder
         );
     }
 
-    /**
-     * The bar at the top.
-     *
-     * Only the destinations that exist. The design also named «هدية»,
-     * «كفالات» and «زكاة مستحقة»; each of those was a feature or a page that
-     * had still to be built or written, and a bar that promises one and
-     * answers 404 is worse than a bar that does not. They are added here, from
-     * the panel, the day they exist — «كفالات» on 3 November (T-232) and
-     * «هدية» the same day the gift itself arrived (T-242).
-     */
     /*
      | T-99 — «شركاؤنا». No rows are seeded: a partner is a real organisation
      | with a real logo and a real agreement, and inventing three for a
@@ -211,76 +206,6 @@ class HomePageSeeder extends Seeder
     private function partners(): void
     {
         // Intentionally empty. The block exists; its rows are theirs.
-    }
-
-    private function navLinks(): void
-    {
-        /*
-         | T-99 — the bar the association named on 15 October: هدية، كفالات،
-         | حملات، زكاة مستحقة. All four are here now, in their order, with
-         | الرئيسية and الحالات and الأخبار around them.
-         |
-         | «هدية» was the last one missing, and for the reason this file has
-         | carried from the beginning: there was no gift anywhere in the
-         | system — no donation on behalf of someone, no card, no recipient —
-         | and a heading leading to a page that cannot do what it says is
-         | worse than its absence. T-241 and T-242 built it.
-         */
-        /*
-         | T-327 — «اشتغل على نفس الشكل تماما», 26 November, over the approved
-         | front page. Its bar carries six headings and not eight: the two the
-         | association had on it that the design drops («الرئيسية», because the
-         | logo already goes home, and «الأخبار», because the news has a band of
-         | its own at the foot of the page) come out, and «المسار الصحي» goes in.
-         |
-         | Their file is one page with anchors, so «المسار الصحي» points at the
-         | band. The other five have pages of their own and keep them: an anchor
-         | where a page exists would strand a reader who is not on the home page,
-         | and the bar is drawn on every page of the site.
-         |
-         | Rows, not code: the association reorders, renames or hides any of
-         | them from the panel, and what is written here is only what a fresh
-         | install ships with.
-         */
-        /*
-         | T-430 — «نعتمد القائمة الرئيسية بالترتيب التالي», 13 December: ten
-         | headings, «أطلق فزعتك» the distinct one. The four whose page does
-         | not exist yet ship hidden and with no link; the association gives
-         | each its link and switches it on the day the page is there.
-         |
-         | The block that used to force the order and hide every other row is
-         | gone. It ran on every demo boot (docker/entrypoint.sh) and put the
-         | bar back the way this file had it, over whatever the association
-         | had just set from their own screen. A running site gets the ten from
-         | the T-430 migration; this is what a fresh install ships, and on one
-         | the migration has written them already.
-         |
-         | So a bar that has any row at all, deleted ones included, is left
-         | alone: firstOrCreate by title would bring back a heading the
-         | association renamed or deleted, on the next boot of the demo.
-         */
-        if (ContentCard::withTrashed()->where('block', 'nav_link')->exists()) {
-            return;
-        }
-
-        foreach ([
-            ['الحالات', '/cases', true, false],
-            ['الفزعات', '/campaigns', true, false],
-            ['الكفالات', '/sponsorships', true, false],
-            ['أبواب العطاء', '/#zakat', true, false],
-            ['المسار الصحي', '/#health', true, false],
-            ['المسار التطوعي', null, false, false],
-            ['براعم سنابل الوفاء', null, false, false],
-            ['سفير سنابل الوفاء', null, false, false],
-            ['أطلق فزعتك', null, false, true],
-            ['تسجيل الدخول', '/login', true, false],
-        ] as $index => [$title, $link, $shown, $highlighted]) {
-            $this->card('nav_link', $title, [
-                'link' => $link,
-                'is_published' => $shown,
-                'is_highlighted' => $highlighted,
-            ], $index + 1);
-        }
     }
 
     /** The two offers under the hero. */

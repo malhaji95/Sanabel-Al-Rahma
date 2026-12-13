@@ -44,8 +44,11 @@ class ManageSettings extends Page implements HasForms
         'family_activation_max_attempts',
     ];
 
-    /** T-431 — settings that take a range rather than "any number": [min, max]. */
-    private const RANGES = [
+    /**
+     * T-431 — settings that take a range rather than "any number": [min, max].
+     * T-447 — public, so the page that reads one clamps it to the same range.
+     */
+    public const RANGES = [
         'campaigns_autoplay_seconds' => [3, 15],
     ];
 
@@ -121,6 +124,9 @@ class ManageSettings extends Page implements HasForms
                 ->numeric()
                 ->minValue(self::RANGES[$key][0] ?? (in_array($key, self::AT_LEAST_ONE, true) ? 1 : null))
                 ->maxValue(self::RANGES[$key][1] ?? null)
+                // T-447 — a range is whole numbers: «4.5» seconds is refused
+                // here rather than cut to 4 where it is read.
+                ->integer(isset(self::RANGES[$key]))
                 ->required())
             ->values()
             ->all();

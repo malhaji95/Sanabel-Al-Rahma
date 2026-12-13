@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Pages\ManageSettings;
 use App\Http\Resources\MaskedCaseResource;
 use App\Models\Banner;
 use App\Models\Beneficiary;
@@ -45,8 +46,14 @@ class PublicController extends Controller
 
         // T-431 — how often the band moves by itself, in milliseconds; 0 when
         // the association has switched the motion off.
+        //
+        // T-447 — held to the settings screen's own range: a value written
+        // another way (the database, an import) cannot spin the band every
+        // millisecond, or stand it still while the switch says it moves.
+        [$fewest, $most] = ManageSettings::RANGES['campaigns_autoplay_seconds'];
+
         $campaignAutoplayMs = Setting::value('campaigns_autoplay', config('sanabel.setting_defaults.campaigns_autoplay'))
-            ? 1000 * (int) Setting::value('campaigns_autoplay_seconds', config('sanabel.setting_defaults.campaigns_autoplay_seconds'))
+            ? 1000 * max($fewest, min($most, (int) Setting::value('campaigns_autoplay_seconds', config('sanabel.setting_defaults.campaigns_autoplay_seconds'))))
             : 0;
 
         /*

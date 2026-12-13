@@ -69,7 +69,12 @@ class NavLinkResource extends Resource
                 // A heading on the bar that leads nowhere is not drawn, so a
                 // row switched on is asked for its link here and not silently
                 // missing from the site.
-                ->required(fn (Forms\Get $get) => (bool) $get('is_published')),
+                ->required(fn (Forms\Get $get) => (bool) $get('is_published'))
+                // T-447 — a path inside the site or a web address, nothing
+                // else: the value is drawn into an href on every page, and a
+                // `javascript:` link there would run in every reader's browser.
+                ->rule('regex:/^(\/|https?:\/\/)/i')
+                ->validationMessages(['regex' => __('sanabel.nav_link.link_invalid')]),
 
             Forms\Components\Toggle::make('is_published')
                 ->label(__('sanabel.nav_link.is_published'))

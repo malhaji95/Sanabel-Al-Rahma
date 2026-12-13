@@ -371,9 +371,14 @@
                 timer: null,
                 drag: null,
                 moved: false,
+                hover: false,
+                {{-- T-447 — one refusal for every reason to hold still, so the
+                     end of one (the mouse leaving) cannot restart a band that
+                     another (focus inside it) is still holding. --}}
                 start() {
                     this.stop()
-                    if (! this.ms || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+                    if (! this.ms || this.hover || this.$root.contains(document.activeElement)) return
+                    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
                     this.timer = setInterval(() => this.advance(), this.ms)
                 },
                 stop() { clearInterval(this.timer); this.timer = null },
@@ -388,7 +393,21 @@
                         track.scrollBy({ left: style.direction === 'rtl' ? -step : step, behavior: 'smooth' })
                     }
                 },
+                {{-- A mouse only: a tap raises pointerenter too and, with no
+                     pointerleave after it on a touch screen, would hold the
+                     band still for good. Touch has its own pair below. --}}
+                enter(e) {
+                    if (e.pointerType !== 'mouse') return
+                    this.hover = true
+                    this.stop()
+                },
+                leave(e) {
+                    if (e.pointerType !== 'mouse') return
+                    this.hover = false
+                    this.start()
+                },
                 down(e) {
+                    this.moved = false
                     if (e.pointerType !== 'mouse') return
                     this.drag = { x: e.clientX, left: this.$refs.track.scrollLeft }
                     this.moved = false
@@ -404,6 +423,10 @@
                     if (! this.drag) return
                     this.drag = null
                     this.$refs.track.style.scrollSnapType = ''
+                    {{-- After the click this release may still raise, which
+                         swallow() takes; a drag let go outside the band raises
+                         none, and the next real click must not be eaten. --}}
+                    setTimeout(() => { this.moved = false })
                 },
                 swallow(e) {
                     if (! this.moved) return
@@ -413,8 +436,8 @@
                 },
             }"
             x-init="start()"
-            x-on:mouseenter="stop()"
-            x-on:mouseleave="start()"
+            x-on:pointerenter="enter($event)"
+            x-on:pointerleave="leave($event)"
             x-on:focusin="stop()"
             x-on:focusout="$el.contains($event.relatedTarget) || start()"
             x-on:touchstart.passive="stop()"
@@ -438,6 +461,7 @@
                  whatever is published and active, up to eight (T-431). --}}
             <div x-ref="track"
                  class="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4"
+                 x-bind:class="{ 'select-none': drag }"
                  x-on:pointerdown="down($event)"
                  x-on:pointermove="move($event)"
                  x-on:pointerup="up()"

@@ -63,7 +63,12 @@
                  room and the association asked for it. The phone keeps 48. --}}
             <x-brand.logo-plate variant="full" :height="48" :large-height="68" :href="route('home')" class="shrink-0" />
 
-            <nav class="ms-auto flex items-center gap-1 text-sm" aria-label="{{ __('sanabel.public.main_nav') }}" data-testid="nav-bar">
+            {{-- T-447 — ten rows do not fit beside the logo below a laptop's
+                 width, so the headings are drawn here from `lg` and the
+                 scrolling strip carries them below it. Above `lg` a bar that
+                 is still too long for its window wraps onto a second line
+                 rather than pushing the page sideways. --}}
+            <nav class="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 text-sm" aria-label="{{ __('sanabel.public.main_nav') }}" data-testid="nav-bar">
                 {{-- T-89 — the bar is rows the association edits, so adding a
                      link is an insert and not a release.
 
@@ -71,19 +76,23 @@
                      account itself: a visitor reads its label and a signed-in
                      reader the «حسابي» menu, in the place the association gave
                      it. A highlighted row is the gold button, since the green
-                     one is already «تبرع الآن». --}}
+                     one is already «تبرع الآن».
+
+                     T-447 — the account stays from `sm`, as T-327 put it; the
+                     strip leaves its own copy out from there. --}}
                 @foreach ($navLinks as $link)
                     @if ($link->opensAccount())
                         <span class="hidden sm:inline-flex"><x-account-menu :guest-label="$link->title_ar" /></span>
                     @elseif ($link->is_highlighted)
+                        @php($here = request()->getPathInfo() === rtrim($link->link, '/'))
                         <a href="{{ $link->link }}"
-                           class="btn-gold hidden shrink-0 whitespace-nowrap !px-3 text-sm no-underline sm:inline-flex">{{ $link->title_ar }}</a>
+                           class="btn-gold hidden shrink-0 whitespace-nowrap !px-3 text-sm no-underline lg:inline-flex"@if ($here) aria-current="page"@endif>{{ $link->title_ar }}</a>
                     @else
                         @php($here = request()->getPathInfo() === rtrim($link->link, '/') || ($link->link === '/' && request()->getPathInfo() === '/'))
                         <a
                             href="{{ $link->link }}"
                             @class([
-                                'hidden rounded-lg px-3 py-2 no-underline transition sm:block',
+                                'hidden shrink-0 whitespace-nowrap rounded-lg px-3 py-2 no-underline transition lg:block',
                                 'font-semibold' => $here,
                             ])
                             style="color: {{ $here ? 'var(--accent)' : 'var(--text-muted)' }};"
@@ -119,12 +128,13 @@
                 <span class="hidden sm:inline-flex"><x-theme-toggle /></span>
 
                 {{-- T-430 — with the sign-in row hidden or deleted, a signed-in
-                     reader still has the menu, and in it the way out (T-336). --}}
-                @auth
-                    @unless ($navLinks->contains(fn ($link) => $link->opensAccount()))
-                        <span class="hidden sm:inline-flex"><x-account-menu /></span>
-                    @endunless
-                @endauth
+                     reader still has the menu, and in it the way out (T-336).
+
+                     T-447 — and a visitor still has the way in: the same
+                     component draws «تسجيل دخول/حساب جديد» for a guest. --}}
+                @unless ($navLinks->contains(fn ($link) => $link->opensAccount()))
+                    <span class="hidden sm:inline-flex"><x-account-menu /></span>
+                @endunless
 
                 <button type="button" x-on:click="drawer = true"
                         class="btn-secondary inline-flex shrink-0 items-center !px-2.5"
@@ -136,24 +146,31 @@
         </div>
 
         {{-- Mobile navigation, kept out of the header row so the logo keeps its space. --}}
-        <nav class="flex gap-1 overflow-x-auto px-4 pb-2 text-sm sm:hidden" aria-label="{{ __('sanabel.public.main_nav') }}" data-testid="nav-strip">
+        {{-- T-447 — drawn up to `lg`, where the bar takes the headings over. --}}
+        <nav class="flex gap-1 overflow-x-auto px-4 pb-2 text-sm lg:hidden" aria-label="{{ __('sanabel.public.main_nav') }}" data-testid="nav-strip">
             {{-- T-430 — the same rows. A dropdown would be clipped by a strip
                  that scrolls sideways, so a signed-in reader's sign-in row is a
                  plain «حسابي» to their account, by the bottom bar's rule. --}}
             @foreach ($navLinks as $link)
                 @if ($link->opensAccount() && auth()->check())
                     <a href="{{ auth()->user()->hasRole('beneficiary') ? route('family.portal') : route('donor.portal') }}"
-                       class="whitespace-nowrap rounded-lg px-3 py-1.5 no-underline"
+                       class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline sm:hidden"
                        style="color: var(--text-muted);">{{ __('sanabel.public.my_account') }}</a>
-                @elseif ($link->is_highlighted)
+                @elseif ($link->opensAccount())
                     <a href="{{ $link->link }}"
-                       class="btn-gold shrink-0 whitespace-nowrap !px-3 !py-1.5 no-underline">{{ $link->title_ar }}</a>
+                       class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline sm:hidden"
+                       style="color: var(--text-muted);">{{ $link->title_ar }}</a>
+                @elseif ($link->is_highlighted)
+                    @php($here = request()->getPathInfo() === rtrim($link->link, '/'))
+                    <a href="{{ $link->link }}"
+                       class="btn-gold shrink-0 whitespace-nowrap !px-3 !py-1.5 no-underline"@if ($here) aria-current="page"@endif>{{ $link->title_ar }}</a>
                 @else
                     @php($here = request()->getPathInfo() === rtrim($link->link, '/'))
                     <a
                         href="{{ $link->link }}"
-                        class="whitespace-nowrap rounded-lg px-3 py-1.5 no-underline"
+                        class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline"
                         style="color: {{ $here ? 'var(--accent)' : 'var(--text-muted)' }};"
+                        @if ($here) aria-current="page" @endif
                     >{{ $link->title_ar }}</a>
                 @endif
             @endforeach

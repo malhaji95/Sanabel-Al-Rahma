@@ -416,3 +416,126 @@ it('leaves the bar as the association set it when the seeder runs again', functi
         ->and(ContentCard::withTrashed()->where('block', 'nav_link')->where('title_ar', 'الحالات')->exists())->toBeFalse()
         ->and(ContentCard::withTrashed()->where('block', 'nav_link')->count())->toBe($count + 1);
 });
+
+/*
+ | T-447 — the review of T-430.
+ */
+
+it('draws all ten on the bar from a laptop up and on the scrolling strip below it, none breaking the page width', function () {
+    foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $i => $title) {
+        topMenuRow($title)->update(['is_published' => true, 'link' => '/page-'.$i]);
+    }
+
+    $html = $this->get('/')->assertOk()->getContent();
+    $bar = topMenuBar($html);
+    $strip = topMenuStrip($html);
+
+    foreach (TOP_MENU_TEN as $title) {
+        expect($bar)->toContain($title)->and($strip)->toContain($title);
+    }
+
+    // The bar itself may shrink beside the logo and wraps rather than overflows.
+    expect(substr($html, strrpos(substr($html, 0, strpos($html, 'data-testid="nav-bar"')), '<nav'), 200))
+        ->toContain('min-w-0')->toContain('flex-wrap');
+
+    // Every heading on the bar is hidden below `lg` and kept on one line.
+    preg_match_all('/<a\s+href="(\/[^"]*)"\s+class="([^"]*)"/u', $bar, $plain);
+    $headings = array_filter(array_combine($plain[1], $plain[2]), fn ($href) => $href !== '/login', ARRAY_FILTER_USE_KEY);
+
+    expect($headings)->toHaveCount(9);
+
+    foreach ($headings as $classes) {
+        expect($classes)->toContain('hidden')->toContain('whitespace-nowrap')->toContain('shrink-0')
+            ->and($classes)->toMatch('/\blg:(block|inline-flex)\b/')
+            ->and($classes)->not->toMatch('/\bsm:(block|inline-flex)\b/');
+    }
+
+    // The strip is the telephone's and the tablet's, and it scrolls sideways.
+    $stripTag = substr($html, strrpos(substr($html, 0, strpos($html, 'data-testid="nav-strip"')), '<nav'), 200);
+    expect($stripTag)->toContain('lg:hidden')->toContain('overflow-x-auto')->not->toContain('sm:hidden');
+
+    preg_match_all('/<a\s+href="[^"]*"\s+class="([^"]*)"/u', $strip, $stripLinks);
+    expect($stripLinks[1])->toHaveCount(10);
+
+    foreach ($stripLinks[1] as $classes) {
+        expect($classes)->toContain('whitespace-nowrap')->toContain('shrink-0');
+    }
+});
+
+it('gives a visitor a way to sign in on a computer when the sign-in row is hidden or deleted', function () {
+    topMenuRow('تسجيل الدخول')->update(['is_published' => false]);
+
+    $bar = topMenuBar($this->get('/')->assertOk()->getContent());
+
+    expect($bar)->toContain('href="'.route('login').'"')
+        ->and($bar)->toContain(__('sanabel.public.login_or_register'));
+
+    topMenuRow('تسجيل الدخول')->update(['is_published' => true]);
+    topMenuRow('تسجيل الدخول')->delete();
+
+    $bar = topMenuBar($this->get('/')->assertOk()->getContent());
+
+    expect($bar)->toContain('href="'.route('login').'"')
+        ->and($bar)->toContain(__('sanabel.public.login_or_register'));
+
+    // And only one way in while the row is there.
+    topMenuRow('تسجيل الدخول')->restore();
+
+    $bar = topMenuBar($this->get('/')->assertOk()->getContent());
+
+    expect(substr_count($bar, 'href="'.route('login').'"'))->toBe(1)
+        ->and($bar)->not->toContain(__('sanabel.public.login_or_register'));
+});
+
+it('refuses a link that is neither a path inside the site nor a web address', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    passTwoFactor();
+    $this->actingAs(userWithRole('content_manager'));
+
+    foreach (['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'cases'] as $link) {
+        Livewire::test(CreateNavLink::class)
+            ->fillForm(['title_ar' => 'بند', 'link' => $link, 'is_published' => true])
+            ->call('create')
+            ->assertHasFormErrors(['link' => 'regex']);
+    }
+
+    expect(ContentCard::where('title_ar', 'بند')->exists())->toBeFalse();
+
+    $row = topMenuRow('الحالات');
+
+    Livewire::test(EditNavLink::class, ['record' => $row->getRouteKey()])
+        ->fillForm(['link' => 'javascript:alert(1)'])
+        ->call('save')
+        ->assertHasFormErrors(['link' => 'regex'])
+        ->assertSee(__('sanabel.nav_link.link_invalid'));
+
+    expect($row->fresh()->link)->toBe('/cases');
+
+    foreach (['/volunteer', '/#health', 'https://example.org/x', 'HTTP://example.org'] as $i => $link) {
+        Livewire::test(CreateNavLink::class)
+            ->fillForm(['title_ar' => 'بند '.$i, 'link' => $link, 'is_published' => true])
+            ->call('create')
+            ->assertHasNoFormErrors();
+    }
+});
+
+it('marks the highlighted row as the page the reader is on', function () {
+    topMenuRow('أطلق فزعتك')->update(['is_published' => true, 'link' => '/campaigns']);
+    topMenuRow('الفزعات')->update(['is_published' => false]);
+
+    $html = $this->get('/campaigns')->assertOk()->getContent();
+
+    foreach ([topMenuBar($html), topMenuStrip($html)] as $drawn) {
+        expect($drawn)->toMatch('/<a href="\/campaigns"\s+class="btn-gold[^"]*" aria-current="page">أطلق فزعتك<\/a>/u');
+    }
+
+    expect(topMenuBar($this->get('/')->getContent()))->not->toContain('aria-current="page">أطلق فزعتك');
+});
+
+it('leaves the bar to the migration: the seeder writes no row of it', function () {
+    DB::table('content_cards')->where('block', 'nav_link')->delete();
+
+    (new HomePageSeeder)->run();
+
+    expect(ContentCard::withTrashed()->where('block', 'nav_link')->count())->toBe(0);
+});
