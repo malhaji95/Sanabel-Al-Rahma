@@ -157,6 +157,22 @@ class AppServiceProvider extends ServiceProvider
             ->name('livewire.update'));
 
         /*
+         | T-440 — with APP_DEBUG off, Livewire answers a TypeError thrown by a
+         | component's method with a bare 419 and reports nothing: the error
+         | that left the campaign picture at «يتم الرفع 100%» (a server that
+         | cannot open PHP's temporary file makes Livewire's _finishUpload
+         | throw one, measured) reached no log at all, and the screen said the
+         | page had expired. Reported here, before Livewire swallows it, so
+         | storage/logs/laravel.log names it. With debug on Livewire rethrows it
+         | and Laravel reports it already, so it is not reported twice.
+         */
+        Livewire::listen('exception', function ($component, \Throwable $e) {
+            if ($e instanceof \TypeError && ! config('app.debug')) {
+                report($e);
+            }
+        });
+
+        /*
          | T-89 — the public bar and the footer are rows the association edits,
          | and every page draws them. One query per render, over eleven rows on
          | an index; the alternative was repeating the links in the template

@@ -56,6 +56,10 @@
             'prepare_body' => __('sanabel.upload_guard.prepare_body'),
             'wait_title' => __('sanabel.upload_guard.wait_title'),
             'wait_body' => __('sanabel.upload_guard.wait_body'),
+            'server_title' => __('sanabel.upload_guard.server_title'),
+            'server_body' => __('sanabel.upload_guard.server_body'),
+            'no_answer_title' => __('sanabel.upload_guard.no_answer_title'),
+            'no_answer_body' => __('sanabel.upload_guard.no_answer_body'),
             'close' => __('sanabel.upload_guard.close'),
         ])
 
@@ -142,16 +146,145 @@
          */
         let uploadsOpened = 0
 
+        /*
+         | T-440 — «يتم الرفع 100%» with «انقر للإلغاء», for ever, and no word.
+         |
+         | Measured in a real browser: a file whose last step fails stays on
+         | that tile for ever. Livewire opens an upload with one short request
+         | (_startUpload), sends the file, and closes it with another
+         | (_finishUpload); FilePond leaves the tile at 100% until the closing
+         | answer arrives, and nothing in Livewire or Filament ever tells it
+         | when that answer is an error, or never comes. Worse, in production
+         | Livewire turns any TypeError thrown while closing the upload into a
+         | bare 419 — which this guard used to answer with «the page has
+         | expired», a page that had just opened the upload a second earlier.
+         |
+         | So an upload's own requests are told apart from the rest, and when
+         | one fails the tile is put in its error state — through the very
+         | event Livewire's server would have sent («upload:errored») — and the
+         | screen says what happened, with the server's answer code, which is
+         | what the association can pass on to whoever reads the server log.
+         */
+        const UPLOAD_CALLS = ['_startUpload', '_finishUpload', '_uploadErrored']
+
+        const uploadCalls = (payload) => {
+            if (typeof payload !== 'string' || ! payload.includes('Upload')) {
+                return []
+            }
+
+            try {
+                return JSON.parse(payload).components.flatMap((component) => {
+                    const id = JSON.parse(component.snapshot).memo.id
+
+                    return component.calls
+                        .filter((call) => UPLOAD_CALLS.includes(call.method))
+                        .map((call) => ({ id, name: call.params[0], method: call.method }))
+                })
+            } catch (error) {
+                return []
+            }
+        }
+
+        /*
+         | Uploads given up on. An answer that turns up after the tile was put
+         | in error must not reach Livewire's own listeners: the upload is no
+         | longer in their queue, and finishing it again throws.
+         */
+        const abandoned = new Set()
+        const keyOf = (id, name) => `${id}|${name}`
+
+        ;['upload:finished', 'upload:errored'].forEach((type) => {
+            window.addEventListener(type, (event) => {
+                const id = event.target?.getAttribute?.('wire:id')
+
+                if (abandoned.has(keyOf(id, event.detail?.name))) {
+                    event.stopImmediatePropagation()
+                }
+            }, true)
+        })
+
+        const failTile = ({ id, name }) => {
+            if (abandoned.has(keyOf(id, name))) {
+                return
+            }
+
+            // What the server sends when it refuses a file: the tile turns to
+            // «حدث خطأ أثناء الرفع», and the save button is released.
+            window.Livewire.find(id)?.dispatchSelf('upload:errored', { name })
+            abandoned.add(keyOf(id, name))
+        }
+
+        const serverFailed = (status) => show(
+            'server',
+            words.server_title,
+            words.server_body.replace(':status', status),
+        )
+
         const watchRequests = () => {
-            window.Livewire.hook('request', ({ payload, succeed, fail }) => {
+            window.Livewire.hook('request', ({ payload, respond, succeed, fail }) => {
                 if (typeof payload === 'string') {
                     uploadsOpened += (payload.match(/"_startUpload"/g) || []).length
                 }
+
+                const uploads = uploadCalls(payload)
+
+                /*
+                 | Livewire's own requests have no timeout either. An upload's
+                 | short request that has not been answered in the watchdog's
+                 | time will not be: the tile is given up on, and said so.
+                 */
+                const timer = uploads.length
+                    ? setTimeout(() => {
+                        uploads.forEach(failTile)
+                        show('no_answer', words.no_answer_title, words.no_answer_body)
+                    }, watchdogMs)
+                    : null
+
+                respond((answer) => {
+                    clearTimeout(timer)
+
+                    /*
+                     | An answer of 200 that is not Livewire's JSON (a PHP
+                     | warning printed ahead of it, a page put there by a cache)
+                     | makes Livewire's JSON.parse throw, and then neither
+                     | «succeed» nor «fail» is ever called — the tile waits for
+                     | ever (measured). For an upload's own requests only, such
+                     | an answer is handed on as the failure it is, so the
+                     | «fail» below catches it with its code.
+                     */
+                    if (uploads.length === 0) {
+                        return
+                    }
+
+                    const original = answer.response
+                    let ok = original.ok
+
+                    answer.response = {
+                        get ok() { return ok },
+                        status: original.status,
+                        redirected: original.redirected,
+                        url: original.url,
+                        headers: original.headers,
+                        text: async () => {
+                            const text = await original.text()
+
+                            try {
+                                JSON.parse(text)
+                            } catch (error) {
+                                ok = false
+                            }
+
+                            return text
+                        },
+                    }
+                })
 
                 // The network is back: the message about it no longer holds.
                 succeed(() => hide('offline'))
 
                 fail(({ status, content, preventDefault }) => {
+                    clearTimeout(timer)
+
                     /*
                      | Livewire reports a request whose answer never came back
                      | as a 503 with no content at all; a real 503 from the
@@ -161,7 +294,37 @@
                      | the message asks to check before trying again.
                      */
                     if (content === null) {
+                        uploads.forEach(failTile)
                         show('offline', words.offline_title, words.offline_body)
+
+                        return
+                    }
+
+                    /*
+                     | T-440 — a 419 on the request that CLOSES an upload is not
+                     | an expired page: the same page opened the upload a moment
+                     | before. It is the code Livewire gives, in production, to
+                     | an error it does not show. Said as a server error, with
+                     | its code, and not as «reload the page».
+                     */
+                    if (status === 419 && ! uploads.some((call) => call.method !== '_startUpload')) {
+                        preventDefault()
+                        uploads.forEach(failTile)
+
+                        if (window.confirm(words.expired)) {
+                            window.location.reload()
+                        }
+
+                        return
+                    }
+
+                    // Any other answer to an upload's own request: in place of
+                    // Livewire's window holding the server's page, the tile
+                    // turns to error and the screen says so, in Arabic.
+                    if (uploads.length > 0) {
+                        preventDefault()
+                        uploads.forEach(failTile)
+                        serverFailed(status)
 
                         return
                     }
@@ -175,6 +338,71 @@
                     }
                 })
             })
+        }
+
+        /*
+         | T-440 — and the file itself. Livewire sends it with an
+         | XMLHttpRequest of its own and reads the answer with JSON.parse,
+         | unguarded: an answer of 200 that is not the list of stored files
+         | (a PHP warning printed ahead of it, a page put there by something
+         | between the browser and Laravel) throws inside Livewire, and the
+         | tile stays at 100% for ever — measured. So is an answer that never
+         | comes once the whole file has left the device.
+         |
+         | Both are turned into what Livewire already handles: the request's
+         | own «error», after which Livewire tells the server the upload
+         | failed and the tile shows it. This listener is added when the
+         | request is opened, so it runs before Livewire's, which is added
+         | after; only an upload to this application's own route is watched.
+         */
+        const stored = (text) => {
+            try {
+                const paths = JSON.parse(text).paths
+
+                return Array.isArray(paths) && paths.length > 0 && paths.every((path) => typeof path === 'string')
+            } catch (error) {
+                return false
+            }
+        }
+
+        const watchUpload = (request) => {
+            let timer = null
+
+            const giveUp = () => request.dispatchEvent(new ProgressEvent('error'))
+
+            // The whole file has left the device; from here the server answers
+            // in a moment or not at all.
+            request.upload.addEventListener('load', () => {
+                timer = setTimeout(() => {
+                    request.abort()
+                    show('no_answer', words.no_answer_title, words.no_answer_body)
+                    giveUp()
+                }, watchdogMs)
+            })
+
+            request.addEventListener('loadend', () => clearTimeout(timer))
+
+            request.addEventListener('load', (event) => {
+                clearTimeout(timer)
+
+                if (String(request.status)[0] !== '2' || stored(request.response)) {
+                    return
+                }
+
+                event.stopImmediatePropagation()
+                serverFailed(request.status)
+                giveUp()
+            })
+        }
+
+        const open = XMLHttpRequest.prototype.open
+
+        XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+            if (String(url).includes('/livewire/upload-file')) {
+                watchUpload(this)
+            }
+
+            return open.call(this, method, url, ...rest)
         }
 
         if (window.Livewire) {
