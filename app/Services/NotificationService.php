@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\AppNotification;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * In-app and email only (docs/07-decisions.md). Payloads carry a file number,
@@ -50,6 +53,60 @@ class NotificationService
                 'status' => 'queued',
             ]);
         }
+    }
+
+    /**
+     * Sends one row, and records what happened to it.
+     *
+     * T-425 — «فشل الإرسال يظهر ويعاد حسب سياسة Retry». A refused send used
+     * to throw out of the command, stopping the rest of the batch and leaving
+     * the row `queued` to be tried every minute with nothing written down.
+     *
+     * Now a refusal is counted on the row, with the kind of error only and a
+     * time to try again: the wait grows with each try, and once the policy's
+     * tries are spent the row is `failed` and waits for a person. Nothing is
+     * reported or logged, because a transport's message names the address it
+     * refused (rule 10).
+     */
+    public function deliver(AppNotification $notification): bool
+    {
+        $attempts = $notification->attempts + 1;
+
+        try {
+            $rendered = $this->render($notification);
+
+            if ($notification->channel === 'email' && $notification->recipient?->email) {
+                // The body carries a file number and a link — never personal data.
+                Mail::raw(
+                    $rendered['body']."\n\n".$rendered['url'],
+                    fn ($message) => $message
+                        ->to($notification->recipient->email)
+                        ->subject($rendered['subject'])
+                );
+            }
+        } catch (Throwable $e) {
+            $max = (int) Setting::value('notification_retry_max_attempts', config('sanabel.setting_defaults.notification_retry_max_attempts'));
+            $backoff = (int) Setting::value('notification_retry_backoff_minutes', config('sanabel.setting_defaults.notification_retry_backoff_minutes'));
+            $spent = $attempts >= $max;
+
+            $notification->forceFill([
+                'status' => $spent ? 'failed' : 'retrying',
+                'attempts' => $attempts,
+                'last_error' => substr(class_basename($e), 0, 120),
+                'next_attempt_at' => $spent ? null : now()->addMinutes($backoff * $attempts),
+            ])->save();
+
+            return false;
+        }
+
+        $notification->forceFill([
+            'status' => 'sent',
+            'sent_at' => now(),
+            'attempts' => $attempts,
+            'next_attempt_at' => null,
+        ])->save();
+
+        return true;
     }
 
     public function render(AppNotification $notification): array

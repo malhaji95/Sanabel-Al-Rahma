@@ -797,6 +797,15 @@ return [
         'risk_edit_density_hours' => 24,
         'risk_address_decimals' => 4,
 
+        /*
+         | T-425 — «فشل الإرسال يظهر ويعاد حسب سياسة Retry». How many times a
+         | notification is tried in all, the first send included, and the wait
+         | before the next try, which grows with each one (10, 20, 30 …). Not
+         | given by the association; settings so they move without a deploy.
+         */
+        'notification_retry_max_attempts' => 3,
+        'notification_retry_backoff_minutes' => 10,
+
         'anonymise_admin_allowed' => false,
         /*
          | T-78 — the share of a family's monthly need the donor is asked for.

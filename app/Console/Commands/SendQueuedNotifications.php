@@ -5,43 +5,43 @@ namespace App\Console\Commands;
 use App\Models\AppNotification;
 use App\Services\NotificationService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * T-34 — in-app and email only. In-app notifications are already readable the
  * moment they are queued; this command sends the email copies.
+ *
+ * T-425 — it also takes the rows a refused send left `retrying` once their
+ * wait is over. One refusal no longer stops the batch: the service records
+ * it on the row and the loop moves on.
  */
 class SendQueuedNotifications extends Command
 {
     protected $signature = 'sanabel:send-notifications {--limit=200}';
 
-    protected $description = 'Send queued email notifications and mark in-app ones as delivered';
+    protected $description = 'Send queued email notifications, retry the ones due, and mark in-app ones as delivered';
 
     public function handle(NotificationService $notifications): int
     {
-        $queued = AppNotification::query()
-            ->where('status', 'queued')
+        $due = AppNotification::query()
+            ->where(fn ($q) => $q
+                ->where('status', 'queued')
+                ->orWhere(fn ($q) => $q->where('status', 'retrying')->where('next_attempt_at', '<=', now())))
             ->with('recipient')
+            ->orderBy('id')
             ->limit((int) $this->option('limit'))
             ->get();
 
-        foreach ($queued as $notification) {
-            $rendered = $notifications->render($notification);
+        $failed = 0;
 
-            if ($notification->channel === 'email' && $notification->recipient?->email) {
-                // The body carries a file number and a link — never personal data.
-                Mail::raw(
-                    $rendered['body']."\n\n".$rendered['url'],
-                    fn ($message) => $message
-                        ->to($notification->recipient->email)
-                        ->subject($rendered['subject'])
-                );
+        foreach ($due as $notification) {
+            if (! $notifications->deliver($notification)) {
+                $failed++;
             }
-
-            $notification->forceFill(['status' => 'sent', 'sent_at' => now()])->save();
         }
 
-        $this->info("Delivered {$queued->count()} notification(s).");
+        $delivered = $due->count() - $failed;
+
+        $this->info("Delivered {$delivered} notification(s), {$failed} refused.");
 
         return self::SUCCESS;
     }

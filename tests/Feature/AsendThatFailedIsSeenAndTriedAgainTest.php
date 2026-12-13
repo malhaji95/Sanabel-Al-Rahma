@@ -1,0 +1,156 @@
+<?php
+
+/*
+ | T-425 — «مركز الإشعارات متعدد القنوات»: «قوالب، تفضيلات، جدولة، إعادة
+ | محاولة، بريد/داخل المنصة … مع عدم إرسال بيانات حساسة في نص الإشعار.»
+ |
+ | Acceptance: «فشل الإرسال يظهر ويعاد حسب سياسة Retry.»
+ */
+
+use App\Filament\Resources\AppNotificationResource;
+use App\Filament\Resources\AppNotificationResource\Pages\ListAppNotifications;
+use App\Models\AppNotification;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\NotificationService;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Livewire\Livewire;
+use Symfony\Component\Mailer\Exception\TransportException;
+
+beforeEach(function () {
+    seedCore();
+    Carbon\Carbon::setTestNow('2026-12-13 10:00:00');
+    $this->recipient = userWithRole('donor', ['email' => 'x@example.test']);
+});
+
+function queuedEmailFor(User $user, array $channels = ['email']): AppNotification
+{
+    app(NotificationService::class)->send($user->id, 'donation_verified', ['ref' => 'D-1'], $channels);
+
+    return AppNotification::query()->latest('id')->firstOrFail();
+}
+
+function transportRefuses(): void
+{
+    Mail::shouldReceive('raw')->andThrow(new TransportException('550 rejected for x@example.test D-1'));
+}
+
+function aRowThat(User $user, string $status, int $attempts = 0): AppNotification
+{
+    $row = queuedEmailFor($user);
+    $row->forceFill(['status' => $status, 'attempts' => $attempts, 'last_error' => 'TransportException'])->save();
+
+    return $row;
+}
+
+it('keeps a send the transport refused as retrying, counted, with only the kind of error', function () {
+    Log::spy();
+    transportRefuses();
+    $row = queuedEmailFor($this->recipient);
+
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+
+    $row->refresh();
+    expect($row->status)->toBe('retrying')
+        ->and($row->attempts)->toBe(1)
+        ->and($row->last_error)->toBe('TransportException')
+        ->and($row->last_error)->not->toContain('@')->not->toContain('D-1')
+        ->and($row->next_attempt_at->equalTo(now()->addMinutes(10)))->toBeTrue();
+
+    Log::shouldNotHaveReceived('error');
+    Log::shouldNotHaveReceived('log');
+});
+
+it('does not stop the rest of the batch at the first failure', function () {
+    transportRefuses();
+    $email = queuedEmailFor($this->recipient, ['email']);
+    $inApp = queuedEmailFor($this->recipient, ['in_app']);
+
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+
+    expect($email->refresh()->status)->toBe('retrying')
+        ->and($inApp->refresh()->status)->toBe('sent');
+});
+
+it('tries again only after the backoff and gives up after the policy\'s attempts', function () {
+    Setting::put('notification_retry_max_attempts', 2);
+    Setting::put('notification_retry_backoff_minutes', 5);
+    Setting::forgetLoaded();
+    transportRefuses();
+    $row = queuedEmailFor($this->recipient);
+
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    expect($row->refresh()->attempts)->toBe(1);
+
+    // Not due yet.
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    expect($row->refresh()->attempts)->toBe(1);
+
+    Carbon\Carbon::setTestNow(now()->addMinutes(6));
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    $row->refresh();
+    expect($row->attempts)->toBe(2)
+        ->and($row->status)->toBe('failed')
+        ->and($row->next_attempt_at)->toBeNull();
+
+    Carbon\Carbon::setTestNow(now()->addDay());
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    expect($row->refresh()->attempts)->toBe(2);
+});
+
+it('sends on the retry once the transport recovers', function () {
+    Mail::shouldReceive('raw')->once()->andThrow(new TransportException('550'));
+    Mail::shouldReceive('raw')->once()->andReturnNull();
+    $row = queuedEmailFor($this->recipient);
+
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+    expect($row->refresh()->status)->toBe('retrying');
+
+    Carbon\Carbon::setTestNow(now()->addMinutes(11));
+    $this->artisan('sanabel:send-notifications')->assertSuccessful();
+
+    $row->refresh();
+    expect($row->status)->toBe('sent')
+        ->and($row->sent_at)->not->toBeNull()
+        ->and($row->attempts)->toBe(2)
+        ->and($row->next_attempt_at)->toBeNull();
+});
+
+it('lists failed and retrying sends for the administrator, and keeps everyone else out', function () {
+    $failed = aRowThat($this->recipient, 'failed', 3);
+    $retrying = aRowThat($this->recipient, 'retrying', 1);
+    $sent = aRowThat($this->recipient, 'sent', 1);
+
+    passTwoFactor();
+    $this->actingAs(userWithRole('admin'));
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(ListAppNotifications::class)
+        ->assertCanSeeTableRecords([$failed, $retrying])
+        ->assertCanNotSeeTableRecords([$sent]);
+
+    $this->actingAs(userWithRole('case_officer'));
+    $this->get(AppNotificationResource::getUrl('index'))->assertForbidden();
+});
+
+it('retries now from the list, and a read-only overseer cannot', function () {
+    Mail::fake();
+    $failed = aRowThat($this->recipient, 'failed', 3);
+
+    passTwoFactor();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $this->actingAs(userWithRole('council'));
+    Livewire::test(ListAppNotifications::class)
+        ->assertCanSeeTableRecords([$failed])
+        ->assertTableActionHidden('retry_now', $failed);
+
+    $this->actingAs(userWithRole('admin'));
+    Livewire::test(ListAppNotifications::class)->callTableAction('retry_now', $failed);
+
+    $failed->refresh();
+    expect($failed->status)->toBe('sent')
+        ->and($failed->attempts)->toBe(4);
+});

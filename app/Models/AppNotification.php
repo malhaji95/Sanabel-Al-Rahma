@@ -16,7 +16,14 @@ class AppNotification extends Model
         'channel', 'recipient_id', 'template_key', 'payload_json', 'status', 'sent_at', 'read_at',
     ];
 
-    protected $casts = ['payload_json' => 'array', 'sent_at' => 'datetime', 'read_at' => 'datetime'];
+    protected $casts = [
+        'payload_json' => 'array',
+        'sent_at' => 'datetime',
+        'read_at' => 'datetime',
+        // T-425 — a refused send is counted and tried again later.
+        'attempts' => 'integer',
+        'next_attempt_at' => 'datetime',
+    ];
 
     public function recipient(): BelongsTo
     {
