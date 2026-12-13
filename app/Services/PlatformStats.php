@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Filament\Pages\ImpactReport;
 use App\Models\Beneficiary;
+use App\Models\Campaign;
+use App\Models\Disbursement;
 use App\Models\Donation;
 use App\Models\Region;
 use Illuminate\Support\Facades\Cache;
@@ -84,6 +87,22 @@ class PlatformStats
          */
         $verified = Donation::where('status', 'verified')->whereNull('reversal_of_id');
 
+        /*
+         | T-441 — «إجمالي المساعدات المصروفة» و«الأسر المستفيدة»، 13 كانون
+         | الأول. ما خرج فعلاً: دفعةٌ نُفِّذت أو أكّدت الأسرةُ وصولَها أو
+         | طوبِقت، وهي المجموعةُ نفسُها التي يعدّها تقريرُ الأثر والتقاريرُ
+         | التشغيلية «مصروفاً فعلياً». وما لم يُنفَّذ بعدُ، أو فشل، أو رُفض، أو
+         | تنازعت فيه الأسرة، لا يدخل. مجموعٌ وعدٌّ لا غير: لا اسمَ ولا رقم.
+         */
+        $paidOut = Disbursement::whereIn('status', ImpactReport::DISBURSED_STATUSES);
+
+        /*
+         | T-441 — «فزعة» و«فزعات مكتملة». المنشورة وحدها؛ و«مكتملة» هي التي
+         | بلغت هدفها ثم ما بعده: مكتملة التمويل، وبانتظار التنفيذ، ومنجزة.
+         | الملغاة والمنتهية دون بلوغ الهدف ليستا مكتملتين.
+         */
+        $campaigns = Campaign::where('is_published', true);
+
         return [
             'families' => $families,
             'regions' => Region::where('is_active', true)->where('type', '!=', 'governorate')->count(),
@@ -97,6 +116,12 @@ class PlatformStats
             // matched. A count beside the sum, so the page says both «how
             // much» and «from how many hands».
             'donations' => (clone $verified)->count(),
+            'disbursed' => (int) (clone $paidOut)->sum('amount'),
+            'beneficiaries' => (clone $paidOut)->distinct()->count('beneficiary_id'),
+            'campaigns' => (clone $campaigns)->count(),
+            'campaigns_completed' => (clone $campaigns)
+                ->whereIn('status', ['funded', 'awaiting_execution', 'completed'])
+                ->count(),
         ];
     }
 }

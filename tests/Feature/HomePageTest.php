@@ -134,6 +134,11 @@ it('never puts a family photograph on the page, whatever the design shows', func
 it('counts the five figures the design asks for, and counts them right', function () {
     $case = publishedCase($this->region);
 
+    // T-441 — both are off since the strip follows the association's mockup;
+    // switched on, they are still counted right.
+    Setting::put('stat_families', true);
+    Setting::put('stat_bands', true);
+
     $response = $this->get('/');
 
     $response->assertOk()
@@ -365,7 +370,7 @@ it('lets the association switch any single counter off', function () {
 
     // One off, the rest standing.
     expect($html)->not->toContain(__('sanabel.public.stat_donated'))
-        ->and($html)->toContain(__('sanabel.public.stat_families'));
+        ->and($html)->toContain(__('sanabel.public.stat_beneficiaries'));
 })->group('APP-06');
 
 it('no longer draws a partners band on the front page', function () {

@@ -745,11 +745,23 @@ return [
          | a counter reading zero on a launch day says the wrong thing, and so
          | does a money total before there is money.
          */
-        'stat_families' => true,
-        'stat_covered' => true,
-        'stat_bands' => true,
+        /*
+         | T-441 — «مثل الصورة ولكن نحتاج أعتماد أضافية ولكن بدون تفعيلهم»,
+         | 13 December. Their mockup's six on; «فزعات مكتملة» and «الأسر
+         | المنشورة» kept within reach but off, and the priority bands, which
+         | the mockup does not draw, off with them. A database that already
+         | holds the old switches is brought to this by the migration
+         | 2026_12_14_040000_the_numbers_strip_as_their_mockup_draws_it.
+         */
         'stat_donated' => true,
+        'stat_disbursed' => true,
+        'stat_beneficiaries' => true,
         'stat_donations' => true,
+        'stat_campaigns' => true,
+        'stat_covered' => true,
+        'stat_campaigns_completed' => false,
+        'stat_families' => false,
+        'stat_bands' => false,
 
         /*
          | T-431 — the campaigns band on the home page. «أقترح الحركة التلقائية
