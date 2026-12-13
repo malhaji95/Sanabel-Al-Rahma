@@ -21,10 +21,15 @@ use Illuminate\Support\Facades\Auth;
  * logged at all: opening a family's own file in full, and a read that was
  * refused.
  *
- * «ضوابط تصدير وطباعة» has nothing here to attach to, and that is said rather
- * than built around: this system has no screen that exports a table and none
- * that prints one. The day one is built it writes a line here, and a logger
- * for an export that does not exist is a logger nobody would have tested.
+ * T-426 — the exports now exist and write a line here: the audit screen's
+ * own extract, and the template sheets of the reference screens. Opening the
+ * edit screen of a file is a read like the view screen, and opening a family
+ * paper goes through a door that writes it down (FamilyDocumentController).
+ *
+ * Printing still has nothing to attach to: no panel has a print view or a
+ * PDF. The one print button is the donor's own public receipt, which carries
+ * no family's details, and logging it would take a script in the browser.
+ * The day a print view is built it writes `exported` here.
  *
  * What is deliberately still NOT logged: every masked card a donor scrolls
  * past, every list a desk opens, every glance at the staff handbook. T-291
@@ -43,6 +48,22 @@ class AuditTrail
     }
 
     /**
+     * T-426 — something carried out of the system as a file.
+     *
+     * The entity is what the file was about: the record, when it was about
+     * one, or else the class of what it held, with no id — the way the
+     * national-number search writes a lookup that found nothing. The column
+     * is required. The context says which sheet and how many rows, never
+     * what was in them.
+     *
+     * @param  Model|class-string<Model>  $entity
+     */
+    public static function exported(Model|string $entity, ?User $actor = null, array $context = []): AuditLog
+    {
+        return self::write('exported', $entity, $actor, $context);
+    }
+
+    /**
      * And the ones that were refused.
      *
      * T-291 learnt this on the governance documents: «a read by the right
@@ -55,7 +76,7 @@ class AuditTrail
 
     private static function write(
         string $action,
-        ?Model $entity,
+        Model|string|null $entity,
         ?User $actor,
         array $context,
         string $result = 'allowed',
@@ -67,8 +88,8 @@ class AuditTrail
             'actor_id' => $actor?->getKey(),
             'actor_role' => $actor?->role?->key,
             'action' => $action,
-            'entity_type' => $entity ? $entity::class : null,
-            'entity_id' => $entity?->getKey(),
+            'entity_type' => $entity instanceof Model ? $entity::class : $entity,
+            'entity_id' => $entity instanceof Model ? $entity->getKey() : null,
             'before_json' => null,
             'after_json' => $context === [] ? null : $context,
             'result' => $result,

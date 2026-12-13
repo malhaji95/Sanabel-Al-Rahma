@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -67,6 +68,57 @@ class AuditLog extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    /*
+     | T-426 — «تسلسل كامل لملف»: what a family's file is made of, for the log.
+     |
+     | Every model that writes audit rows and carries `beneficiary_id`, checked
+     | against the tables. Wider than AnonymiseService's lists, which are what
+     | an erasure blanks, not what a file's story is. Left out on purpose: the
+     | donation rows (the donor's record; the allocation to the family is in),
+     | the papers that hang off a child record rather than the file, and the
+     | complaints, which reach a family only through an account.
+     */
+    public const FILE_PARTS = [
+        HouseholdMember::class, Housing::class, HealthRecord::class, Debt::class,
+        SupportSource::class, Caregiver::class, Asset::class, Livestock::class,
+        Income::class, Visit::class, Assessment::class, NeedAddition::class,
+        Delivery::class, Disbursement::class, DonationAllocation::class,
+        Sponsorship::class, Referral::class, ReferralRequest::class, JobProfile::class,
+        ChangeRequest::class, ConflictDisclosure::class, ConflictWaiver::class,
+        GraduationRequest::class, CaseReopenRequest::class, Post::class, Campaign::class,
+    ];
+
+    /**
+     * Every row about one family's file, its parts and its own papers.
+     *
+     * One statement, and it only reads. The parts are found without their
+     * global scopes, so an archived member or an anonymised visit still
+     * brings its rows with it.
+     */
+    public function scopeOfFile(Builder $query, Beneficiary $file): Builder
+    {
+        return $query->where(function (Builder $q) use ($file) {
+            $q->where(fn (Builder $x) => $x
+                ->where('entity_type', Beneficiary::class)
+                ->where('entity_id', $file->getKey()));
+
+            $q->orWhere(fn (Builder $x) => $x
+                ->where('entity_type', Media::class)
+                ->whereIn('entity_id', Media::withoutGlobalScopes()
+                    ->where('owner_type', Beneficiary::class)
+                    ->where('owner_id', $file->getKey())
+                    ->select('id')));
+
+            foreach (self::FILE_PARTS as $part) {
+                $q->orWhere(fn (Builder $x) => $x
+                    ->where('entity_type', $part)
+                    ->whereIn('entity_id', $part::withoutGlobalScopes()
+                        ->where('beneficiary_id', $file->getKey())
+                        ->select('id')));
+            }
+        });
     }
 
     protected static function booted(): void

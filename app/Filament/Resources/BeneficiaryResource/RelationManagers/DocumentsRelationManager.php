@@ -138,7 +138,10 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('sanabel.document.open'))
                     ->icon('heroicon-o-eye')
                     ->visible(fn (Media $record) => $record->isServable())
-                    ->url(fn (Media $record) => app(MediaService::class)->temporaryUrl($record))
+                    // T-426 — through a door that writes the opening down;
+                    // the store's own link is made there, not when the table
+                    // is drawn.
+                    ->url(fn (Media $record) => route('family.document', $record))
                     ->openUrlInNewTab(),
 
                 /*

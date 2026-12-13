@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BeneficiaryResource\Pages;
 
 use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Beneficiary;
+use App\Services\AuditTrail;
 use Filament\Resources\Pages\EditRecord;
 
 class EditBeneficiary extends EditRecord
@@ -13,6 +14,23 @@ class EditBeneficiary extends EditRecord
     use Concerns\KeepsAHalfFilledStudy;
 
     protected static string $resource = BeneficiaryResource::class;
+
+    /**
+     * T-426 — the edit screen opens the same file the view screen does: the
+     * national number, the telephone, the wallet, the whole household. T-360
+     * wrote down who opened it to look and not who opened it to edit, which
+     * is the door the people who hold a file use most.
+     *
+     * The same row the view screen writes, once per opening.
+     */
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        AuditTrail::read($this->record, auth()->user(), [
+            'file_number' => $this->record->file_number,
+        ]);
+    }
 
     /**
      * `$hidden` keeps the encrypted columns out of `attributesToArray()`, which

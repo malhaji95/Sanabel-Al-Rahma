@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\RegionRateResource\Pages;
 use App\Models\RegionRate;
+use App\Services\AuditTrail;
 use App\Services\Money;
 use App\Services\ReferenceImporter;
 use Filament\Forms;
@@ -100,11 +101,16 @@ class RegionRateResource extends Resource
                     ->label(__('sanabel.actions.download_template'))
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('gray')
-                    ->action(fn () => response()->streamDownload(
-                        fn () => print (app(ReferenceImporter::class)->rateTemplate()),
-                        'region-rates-template.csv',
-                        ['Content-Type' => 'text/csv; charset=UTF-8'],
-                    )),
+                    ->action(function () {
+                        // T-426 — a sheet carried out of the system is written down.
+                        AuditTrail::exported(RegionRate::class, auth()->user(), ['sheet' => 'region_rates_template']);
+
+                        return response()->streamDownload(
+                            fn () => print (app(ReferenceImporter::class)->rateTemplate()),
+                            'region-rates-template.csv',
+                            ['Content-Type' => 'text/csv; charset=UTF-8'],
+                        );
+                    }),
 
                 Tables\Actions\Action::make('import')
                     ->label(__('sanabel.actions.import'))

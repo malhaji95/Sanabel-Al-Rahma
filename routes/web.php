@@ -3,10 +3,12 @@
 use App\Http\Controllers\AmbassadorLinkController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\FamilyDocumentController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\GovernanceDocumentController;
 use App\Http\Controllers\PublicController;
 use App\Http\Middleware\KeepFamiliesOutOfTheDonorPortal;
+use App\Http\Middleware\RequireTwoFactor;
 use App\Livewire\BrowseCases;
 use App\Livewire\BrowseSponsorships;
 use App\Livewire\ContactDesk;
@@ -192,6 +194,15 @@ Route::get('/field/manifest.webmanifest', [FieldController::class, 'manifest'])-
 Route::middleware('auth')
     ->get('/governance/documents/{version}', [GovernanceDocumentController::class, 'show'])
     ->name('governance.document');
+
+/*
+ | T-426 — a family's own paper is opened through the application, so the
+ | opening is written down. Outside the panel, so the second factor the panel
+ | asks of admin and council is asked here too.
+ */
+Route::middleware(['auth', RequireTwoFactor::class])
+    ->get('/documents/{media}', [FamilyDocumentController::class, 'show'])
+    ->name('family.document');
 
 /*
  | T-364 — «الرابط الشخصي الثابت» للسفير. Two segments, so it is matched

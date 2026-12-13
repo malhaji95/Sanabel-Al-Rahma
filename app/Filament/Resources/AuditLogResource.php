@@ -4,10 +4,12 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AuditLogResource\Pages;
 use App\Models\AuditLog;
+use App\Models\Beneficiary;
 use App\Models\Complaint;
 use App\Models\Role;
 use App\Models\User;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists;
 use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
@@ -80,6 +82,12 @@ class AuditLogResource extends Resource
             ->orWhereNotIn('entity_id', $closed));
     }
 
+    /** T-426 — the file a number names, archived or not. */
+    public static function fileNumbered(string $number): ?Beneficiary
+    {
+        return Beneficiary::withTrashed()->where('file_number', trim($number))->first();
+    }
+
     /** @return array<string,string> role key => Arabic name, read once. */
     public static function roleNames(): array
     {
@@ -129,6 +137,12 @@ class AuditLogResource extends Resource
                     ->formatStateUsing(fn (?string $state) => static::entityLabel($state)),
                 Tables\Columns\TextColumn::make('entity_id')
                     ->label(__('sanabel.audit.entity_id')),
+                // T-426 — so an auditor can pick up an act's id and ask for
+                // every row it wrote.
+                Tables\Columns\TextColumn::make('request_id')
+                    ->label(__('sanabel.audit.request_id'))
+                    ->copyable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('action')
@@ -142,7 +156,37 @@ class AuditLogResource extends Resource
                         // auditor will want to single out: a hundred lookups
                         // in a morning is the shape of somebody fishing.
                         'read_by_national_id' => __('sanabel.audit.actions.read_by_national_id'),
+                        // T-426 — a file or a paper opened, and a file taken out.
+                        'read' => __('sanabel.audit.actions.read'),
+                        'exported' => __('sanabel.audit.actions.exported'),
                     ]),
+
+                /*
+                 | T-426 — «تسلسل كامل لملف أو عملية».
+                 |
+                 | A file by its number, with every part of it and its own
+                 | papers (AuditLog::scopeOfFile); an act by the id every row
+                 | it wrote shares. Archived files included: their story is
+                 | the one most often asked for.
+                 */
+                Tables\Filters\Filter::make('file')
+                    ->form([TextInput::make('file_number')->label(__('sanabel.audit.file_number'))])
+                    ->query(function (Builder $query, array $data) {
+                        $number = trim((string) ($data['file_number'] ?? ''));
+
+                        if ($number === '') {
+                            return $query;
+                        }
+
+                        $file = static::fileNumbered($number);
+
+                        return $file ? $query->ofFile($file) : $query->whereRaw('1 = 0');
+                    }),
+
+                Tables\Filters\Filter::make('request_id')
+                    ->form([TextInput::make('request_id')->label(__('sanabel.audit.request_id'))])
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when(trim((string) ($data['request_id'] ?? '')), fn ($q, $id) => $q->where('request_id', $id))),
 
                 Tables\Filters\SelectFilter::make('entity_type')
                     ->label(__('sanabel.audit.entity'))
