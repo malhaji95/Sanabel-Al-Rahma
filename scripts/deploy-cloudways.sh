@@ -137,6 +137,12 @@ $PHP artisan queue:restart
 find storage bootstrap/cache -type d -exec chmod 775 {} +
 find storage bootstrap/cache -type f -exec chmod 664 {} +
 
+# T-413 — the public disk (campaign, banner and news pictures) is served
+# through public/storage, and nothing in this script ever made that link: a
+# picture saved from the panel was stored and then never shown. Made once,
+# never replaced — an existing link or folder is left exactly as it is.
+[ -e public/storage ] || $PHP artisan storage:link
+
 $PHP artisan up
 trap - ERR
 

@@ -75,11 +75,10 @@ class SectionsRelationManager extends RelationManager
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.page_section.image'))
                 ->helperText(__('sanabel.page_section.image_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('people')
-                ->maxSize(4096)
                 ->visible(fn (Forms\Get $get) => in_array($get('kind'), self::WITH_IMAGE, true))
                 ->columnSpanFull(),
 

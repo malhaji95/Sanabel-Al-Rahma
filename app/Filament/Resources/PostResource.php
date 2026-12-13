@@ -51,11 +51,10 @@ class PostResource extends Resource
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.post.image'))
                 ->helperText(__('sanabel.post.image_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('news')
-                ->maxSize(4096)
                 ->columnSpanFull(),
 
             // Pictures dropped inside the article land on the same disk. The

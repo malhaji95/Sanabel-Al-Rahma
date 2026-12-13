@@ -66,11 +66,10 @@ class GiftCardResource extends Resource
             // The public disk, like the banners: artwork, not a family's papers.
             Forms\Components\FileUpload::make('image_path')
                 ->label(__('sanabel.gift.design_image'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('gift-cards')
-                ->maxSize(4096)
                 ->columnSpanFull(),
 
             /*
@@ -82,11 +81,10 @@ class GiftCardResource extends Resource
             Forms\Components\FileUpload::make('image_path_alt')
                 ->label(__('sanabel.gift.image_alt'))
                 ->helperText(__('sanabel.gift.image_alt_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('gift-cards')
-                ->maxSize(4096)
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('variant_ar')

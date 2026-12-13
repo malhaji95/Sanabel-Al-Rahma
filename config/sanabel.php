@@ -210,6 +210,41 @@ return [
          */
         'artwork_types' => ['image/jpeg', 'image/png', 'image/webp'],
 
+        /*
+         | T-413 — «عندنا مشكله مانقدر نرفع صور للحملات», 13 December, over a
+         | screenshot of the campaign form stuck on «جاري رفع الملف...».
+         |
+         | A picture is shrunk in the browser before it leaves the telephone:
+         | its long edge brought down to this many pixels, never up. A phone
+         | photograph is three to eight megabytes; at that edge an ordinary
+         | photograph is well under one (measured: a 5.5 MB 4000x3000 file
+         | arrived at 1920x1440; random noise, the worst case for JPEG, still
+         | came to 1.7 MB). 1920 is the widest artwork the site draws (the
+         | hero), so nothing on the page loses sharpness.
+         |
+         | The ceiling is on the ORIGINAL file the phone hands over, before it
+         | is shrunk. It was 4 MB, which turned away an ordinary phone
+         | photograph before it was ever shrunk. It sits 2 MB under Livewire's
+         | own temporary-upload ceiling (12 MB) on purpose: the browser
+         | re-encodes a PNG even when it need not shrink it, and that can make
+         | the file larger (measured: 10.56 MB in, 12.10 MB out), so a PNG just
+         | under a 12 MB ceiling would pass the browser and be refused by the
+         | server. Ten leaves room for that growth.
+         */
+        'artwork_long_edge' => (int) env('SANABEL_ARTWORK_LONG_EDGE', 1920),
+        'artwork_max_kb' => (int) env('SANABEL_ARTWORK_MAX_KB', 10240),
+
+        /*
+         | T-413 — how long a panel upload may run before the screen says so.
+         |
+         | Livewire's upload request has no timeout of its own, so a stalled
+         | 4G link leaves «جاري رفع الملف...» on the button for ever with no
+         | message at all — the screenshot. After this many seconds the panel
+         | tells the user, in Arabic, what to do. It claims nothing it cannot
+         | know: a slow upload that is still moving is told to wait.
+         */
+        'upload_watchdog_seconds' => (int) env('SANABEL_UPLOAD_WATCHDOG_SECONDS', 60),
+
         'allowed' => [
             'image/jpeg' => 'jpg',
             'image/png' => 'png',

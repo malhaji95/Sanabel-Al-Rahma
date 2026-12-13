@@ -13,6 +13,9 @@ use App\Services\TransferRouting;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Filament\Tables\Table;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -90,6 +93,46 @@ class AppServiceProvider extends ServiceProvider
         Table::configureUsing(fn (Table $table) => $table
             ->paginated([25, 50, 100])
             ->defaultPaginationPageOption(25));
+
+        /*
+         | T-413 — one definition of a picture the association uploads for the
+         | public site: a campaign, a banner, a news item, a content card, a
+         | gift card, the media kit, a page section.
+         |
+         | Eight fields carried the same three lines and the same 4 MB
+         | ceiling, which turned away an ordinary phone photograph before
+         | anything was sent, and sent the ones it let through at full size
+         | over 4G. Here the picture is shrunk in the browser first — its long
+         | edge brought down, never up — so what crosses the network is a
+         | fraction of the original (see config/sanabel.php for the figures
+         | measured, and for why the ceiling is ten megabytes and not twelve).
+         | The types stay the three rasters T-249 named.
+         */
+        FileUpload::macro('artwork', function (): FileUpload {
+            /** @var FileUpload $this */
+            $edge = (string) config('sanabel.media.artwork_long_edge');
+
+            return $this
+                ->image()
+                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                ->maxSize((int) config('sanabel.media.artwork_max_kb'))
+                ->imageResizeMode('contain')
+                ->imageResizeTargetWidth($edge)
+                ->imageResizeTargetHeight($edge)
+                ->imageResizeUpscale(false);
+        });
+
+        /*
+         | T-413 — «لازم يظهر رسائل خطأ بكل خطأ ظهر», 13 December.
+         |
+         | Every panel, every page: the script that keeps an upload, or any
+         | other request, from failing in silence. See the view for what it
+         | catches and why each case was silent before.
+         */
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            fn (): ViewView => view('filament.components.upload-guard'),
+        );
 
         $this->registerRateLimits();
 

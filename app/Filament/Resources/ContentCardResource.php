@@ -93,11 +93,10 @@ class ContentCardResource extends Resource
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.content_card.image'))
                 ->helperText(__('sanabel.content_card.image_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('home')
-                ->maxSize(4096)
                 ->columnSpanFull()
                 ->visible(fn (Forms\Get $get) => ! in_array($get('block'), ['footer_link', 'nav_link'], true)),
 

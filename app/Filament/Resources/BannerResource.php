@@ -48,11 +48,10 @@ class BannerResource extends Resource
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.banner.image'))
                 ->helperText(__('sanabel.banner.image_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('banners')
-                ->maxSize(4096)
                 ->columnSpanFull(),
 
             // Chosen by name so the editor never builds a URL by hand, and the

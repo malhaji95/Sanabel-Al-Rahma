@@ -46,11 +46,10 @@ class CampaignResource extends Resource
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.campaign.image'))
                 ->helperText(__('sanabel.campaign.image_help'))
-                ->image()
-                ->acceptedFileTypes(config('sanabel.media.artwork_types'))
+                // T-413 — shrunk on the telephone before it is sent; see the macro.
+                ->artwork()
                 ->disk('public')
                 ->directory('campaigns')
-                ->maxSize(4096)
                 ->columnSpanFull(),
             Forms\Components\TextInput::make('goal_amount')->label(__('sanabel.campaign.goal'))->numeric()->minValue(0)->required()->suffix(Money::short()),
             Forms\Components\Select::make('beneficiary_id')->label(__('sanabel.campaign.case'))->relationship('beneficiary', 'file_number')->searchable()->preload(),
