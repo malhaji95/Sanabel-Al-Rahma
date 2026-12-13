@@ -53,8 +53,18 @@ class ComplaintEscalation
             ->whereIn('status', self::OWED_BY_THE_DESK)
             ->whereNull('alerted_at')
             ->get()
-            ->filter(fn (Complaint $complaint) => $complaint->created_at
-                && $this->windows->dueAt($complaint->created_at, static::dueWorkingDays())->isPast());
+            /*
+             | T-421 — measured from the appeal when there is one. An appeal is
+             | a new question to a new desk, and measuring it from the day the
+             | first complaint was filed made it overdue the moment it was
+             | lodged — the new desk chased before it could read the ticket.
+             */
+            ->filter(function (Complaint $complaint) {
+                $from = $complaint->appealed_at ?? $complaint->created_at;
+
+                return $from
+                    && $this->windows->dueAt($from, static::dueWorkingDays())->isPast();
+            });
     }
 
     /** Sends what is due, stamps it, records it. Returns how many. */

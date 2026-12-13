@@ -155,6 +155,12 @@ class ComplaintService
                 // Back to the front of the queue rather than to «assigned»:
                 // nobody holds it yet, and that is the point.
                 'status' => 'new',
+                /*
+                 | T-421 — and its clock starts again. The escalation skips a
+                 | ticket already chased, so an appeal on one that had been
+                 | chased once was never chased again however long it sat.
+                 */
+                'alerted_at' => null,
             ])->save();
 
             return $complaint->refresh();
