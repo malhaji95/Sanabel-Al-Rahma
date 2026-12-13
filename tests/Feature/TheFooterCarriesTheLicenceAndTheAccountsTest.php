@@ -19,13 +19,17 @@ beforeEach(function () {
     seedCore();
 });
 
+// T-439 — the values sit in <bdi> inside the sentence, so it is read as
+// text, the way a person reads it.
 it('closes the page with the licence the association was granted', function () {
-    $html = $this->get('/')->assertOk()->getContent();
+    $text = strip_tags($this->get('/')->assertOk()->getContent());
 
-    expect($html)
+    expect($text)
         ->toContain(Setting::value('association_legal_name', config('sanabel.setting_defaults.association_legal_name')))
         ->toContain(__('sanabel.public.licence_line', [
+            'name' => config('sanabel.setting_defaults.association_legal_name'),
             'licence' => config('sanabel.setting_defaults.association_licence_no'),
+            'date' => config('sanabel.setting_defaults.association_licence_date'),
         ]));
 });
 
@@ -33,10 +37,14 @@ it('reads the name and the number from the settings screen, not from the page', 
     Setting::put('association_legal_name', 'جمعية أخرى');
     Setting::put('association_licence_no', '999/س');
 
-    $html = $this->get('/')->assertOk()->getContent();
+    $text = strip_tags($this->get('/')->assertOk()->getContent());
 
-    expect($html)->toContain('جمعية أخرى')
-        ->toContain(__('sanabel.public.licence_line', ['licence' => '999/س']));
+    expect($text)->toContain('جمعية أخرى')
+        ->toContain(__('sanabel.public.licence_line', [
+            'name' => 'جمعية أخرى',
+            'licence' => '999/س',
+            'date' => config('sanabel.setting_defaults.association_licence_date'),
+        ]));
 });
 
 it('draws a circle for every account that exists, leading where it says', function () {

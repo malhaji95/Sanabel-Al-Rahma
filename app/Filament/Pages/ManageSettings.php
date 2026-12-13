@@ -204,6 +204,11 @@ class ManageSettings extends Page implements HasForms
                     ->label(__('sanabel.settings.keys.association_licence_no'))
                     ->helperText(__('sanabel.settings.help.association_licence_no')),
 
+                // T-439 — the decision's date, printed in the footer's licence line.
+                Forms\Components\TextInput::make('association_licence_date')
+                    ->label(__('sanabel.settings.keys.association_licence_date'))
+                    ->helperText(__('sanabel.settings.help.association_licence_date')),
+
                 Forms\Components\TextInput::make('association_website')
                     ->label(__('sanabel.settings.keys.association_website'))
                     ->helperText(__('sanabel.settings.help.association_website'))
@@ -363,7 +368,7 @@ class ManageSettings extends Page implements HasForms
 
         // T-251 — two free-text strings, trimmed and stored as typed.
         foreach ([
-            'association_legal_name', 'association_licence_no', 'association_website',
+            'association_legal_name', 'association_licence_no', 'association_licence_date', 'association_website',
             'association_email', 'association_phone', 'association_social',
             // T-408 — one row per platform, saved as typed and trimmed.
             ...array_map(fn (string $platform) => 'social_'.$platform, SocialLinks::PLATFORMS),

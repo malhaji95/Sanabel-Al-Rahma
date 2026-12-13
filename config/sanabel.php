@@ -662,23 +662,25 @@ return [
          */
         /*
          | T-408 — on 12 December they sent the footer text they want, and it
-         | spells both of these differently: «مؤسسة سنابل الوفاء» without
-         | «الخيرية», and «(3100/ت/ر/ق)» with the parts in the other order.
+         | spelt the number «(3100/ت/ر/ق)», the parts in the other order. The
+         | number stayed as T-254 had read it, because a message typed at
+         | midnight was weaker evidence than the decision itself.
          |
-         | These two stay as they are, and deliberately. They were not
-         | guessed: T-254 and T-255 read them off the ministry's own decision
-         | of 30 October, and they are printed on the gift card and on the
-         | receipt, where a licence number is a legal claim and not a caption.
-         | A message typed at midnight is weaker evidence than the decision
-         | itself, and the association is one line on the settings screen away
-         | from their own spelling if they want it — which is what a setting
-         | is for.
+         | T-439 — that is now settled by the association itself: they
+         | approved, word for word, «مؤسسة سنابل الوفاء
+         | الخيرية، مرخّصة بموجب قرار الإشهار رقم (3100/ت/ر/ق) بتاريخ
+         | 30/10/2026، الصادر عن وزارة الشؤون الاجتماعية والعمل في الجمهورية
+         | العربية السورية.» So the number is spelt their way, on the footer,
+         | the gift card and the receipt alike, and the decision's date is a
+         | row of its own beside it. A database that still holds the old
+         | spelling is moved by the migration of 14 December; one where the
+         | association already typed something else is left as they typed it.
          |
-         | The sentence that binds them in the footer is theirs, word for
-         | word; it is `sanabel.public.licence_line`.
+         | The sentence that binds the three is `sanabel.public.licence_line`.
          */
         'association_legal_name' => 'مؤسسة سنابل الوفاء الخيرية',
-        'association_licence_no' => 'ت ر/ق/3100',
+        'association_licence_no' => '3100/ت/ر/ق',
+        'association_licence_date' => '30/10/2026',
         'association_website' => '',
 
         /*

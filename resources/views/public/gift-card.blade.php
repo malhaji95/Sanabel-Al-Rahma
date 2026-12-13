@@ -81,7 +81,10 @@
                     @endif
                     @if ($licenceNo !== '')
                         <p>{{ __('sanabel.gift.licence_no') }}</p>
-                        <p dir="ltr" class="tabular">{{ $licenceNo }}</p>
+                        {{-- T-439 — dir="auto": the first letter of «3100/ت/ر/ق» is Arabic, so it reads
+                             right to left as the association spells it; forced LTR showed its
+                             letters reversed. A number typed in Latin still reads left to right. --}}
+                        <p dir="auto" class="tabular">{{ $licenceNo }}</p>
                     @endif
                 </div>
 

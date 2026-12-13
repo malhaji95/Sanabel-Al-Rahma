@@ -211,6 +211,11 @@ class AppServiceProvider extends ServiceProvider
                     'association_licence_no',
                     config('sanabel.setting_defaults.association_licence_no')
                 )),
+                // T-439 — the decision's date, the third part of the sentence.
+                'licenceDate' => trim((string) Setting::value(
+                    'association_licence_date',
+                    config('sanabel.setting_defaults.association_licence_date')
+                )),
             ]);
         });
 

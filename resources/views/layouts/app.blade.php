@@ -320,17 +320,27 @@
             <div class="rule-gold my-6"></div>
 
             {{-- T-408 — «حبيبنا نحتاج أضافة أسفل الصفحة: ترخيص سنابل الوفاء»,
-                 12 December, with the wording they sent. The name and the
-                 number are rows the association edits; the sentence that
-                 binds them is theirs too, and it is one string. --}}
-            @if ($legalName !== '')
-                <p class="text-sm font-semibold" style="color: #eaf5ee;">{{ $legalName }}</p>
-            @endif
+                 12 December.
 
-            @if ($licenceNo !== '')
-                <p class="mt-1 text-xs leading-relaxed" style="color: #cfe6d8;">
-                    {{ __('sanabel.public.licence_line', ['licence' => $licenceNo]) }}
+                 T-439 — and the sentence they then approved word for word.
+                 It opens with the legal name, so the name is no longer a line
+                 of its own above it. The name, the number and the date are
+                 rows the association edits; the sentence that binds them is
+                 one string. Each value is escaped and isolated in <bdi>, so a
+                 number like «3100/ت/ر/ق» keeps its own reading order inside
+                 the Arabic sentence and cannot reorder the words around it;
+                 the number is also kept on one line, since a phone otherwise
+                 broke it at a slash. --}}
+            @if ($legalName !== '' && $licenceNo !== '' && $licenceDate !== '')
+                <p class="text-xs leading-relaxed" style="color: #cfe6d8;">
+                    {!! __('sanabel.public.licence_line', [
+                        'name' => '<bdi>'.e($legalName).'</bdi>',
+                        'licence' => '<bdi class="whitespace-nowrap">'.e($licenceNo).'</bdi>',
+                        'date' => '<bdi>'.e($licenceDate).'</bdi>',
+                    ]) !!}
                 </p>
+            @elseif ($legalName !== '')
+                <p class="text-sm font-semibold" style="color: #eaf5ee;">{{ $legalName }}</p>
             @endif
 
             <p class="mt-3 text-xs" style="color: #b7d4c3;">

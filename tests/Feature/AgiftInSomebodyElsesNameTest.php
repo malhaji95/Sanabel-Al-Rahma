@@ -380,10 +380,11 @@ it('prints the licence off the ministry’s own decision', function () {
 
     // T-254 — the number on the decision of 30 October 2026, which we have
     // read. It stays a setting: if it changes, it changes on a screen.
+    // T-439 — spelt as the association approved it.
     $this->get(route('gift.card', ['token' => $gift->token]))
         ->assertOk()
         ->assertSee(__('sanabel.gift.licence_no'))
-        ->assertSee('ت ر/ق/3100')
+        ->assertSee('3100/ت/ر/ق')
         // T-255 — and the name on that decision beside it. The brand name
         // keeps its own place in the middle of the strip.
         ->assertSee('مؤسسة سنابل الوفاء الخيرية')
