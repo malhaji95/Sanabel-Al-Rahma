@@ -11,6 +11,7 @@ use App\Services\AssessmentService;
 use App\Services\CaseService;
 use App\Services\ConflictOfInterest;
 use App\Services\CoverageService;
+use App\Services\DuplicateService;
 use App\Services\GraduationService;
 use Filament\Actions;
 use Filament\Forms;
@@ -184,12 +185,52 @@ trait CaseDecisionActions
             });
     }
 
+    /**
+     * T-424 — «الإشارة لا تعني إدانة وتذهب للمراجعة».
+     *
+     * The review a flag goes to. Closing it says «looked, and it is not what
+     * the rule feared», in a sentence the reviewer writes; it merges nothing
+     * and changes nothing else on the file.
+     */
+    protected function riskFlagReviewAction(): Actions\Action
+    {
+        return Actions\Action::make('close_risk_flag')
+            ->label(__('sanabel.risk_review.close'))
+            ->icon('heroicon-o-shield-check')
+            ->color('warning')
+            ->visible(fn (Beneficiary $record) => $record->duplicate_review_flag
+                && auth()->user()?->can('reviewRiskFlag', $record))
+            ->modalDescription(fn (Beneficiary $record) => collect($record->risk_reasons_json ?? [])
+                ->map(fn (string $key) => __('sanabel.risk_reason.'.$key))
+                ->implode('، ').' — '.__('sanabel.risk_reason.note'))
+            ->form([
+                Textarea::make('reason_ar')
+                    ->label(__('sanabel.risk_review.reason'))
+                    ->helperText(__('sanabel.risk_review.reason_help'))
+                    ->rows(3)
+                    ->required(),
+            ])
+            ->action(function (Beneficiary $record, array $data) {
+                try {
+                    app(DuplicateService::class)->closeFlag($record, auth()->user(), (string) $data['reason_ar']);
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                Notification::make()->title(__('sanabel.risk_review.closed'))->success()->send();
+            });
+    }
+
     protected function caseDecisionActions(): array
     {
         return [
             // T-305 — before the decisions, because it stands in front of them.
             $this->conflictDisclosureAction(),
             $this->conflictWaiverAction(),
+            // T-424
+            $this->riskFlagReviewAction(),
             /*
              | T-133 — «ضمن الحاجة الشهرية المحتسبة ونسبة التغطية … في حال
              | تعديل البيانات والضغط على حساب تقييم جديد كيف تتم العملية وهل

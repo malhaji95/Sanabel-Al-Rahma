@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToRegion;
 use App\Models\Concerns\TracksCreator;
 use App\Services\DependencyRules;
+use App\Services\DuplicateService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -728,6 +729,15 @@ class Beneficiary extends Model
                 $case->works = $case->work_status === 'yes';
             }
         });
+
+        /*
+         | T-424 — «كثافة تعديلات». On the model, so the panel, the API, the
+         | field sync and an applied change request are all counted. After
+         | the write, and after the Auditable trait's own row for it (trait
+         | listeners register before this one), so the edit being made is
+         | among those counted. It only ever raises a flag.
+         */
+        static::updated(fn (self $case) => app(DuplicateService::class)->flagEditDensity($case));
     }
 
     /** sha256 of the normalised national id — rule 11, exact match blocks a second file. */

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Beneficiary;
 use App\Models\Media;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -72,7 +73,7 @@ class MediaService
          */
         $held = (bool) $config['require_external_scan'];
 
-        return Media::create([
+        $media = Media::create([
             'owner_type' => $owner::class,
             'owner_id' => $owner->getKey(),
             'kind' => $kind,
@@ -90,6 +91,17 @@ class MediaService
             'scanned_at' => $held ? null : now(),
             'uploaded_by' => $uploader?->getKey(),
         ]);
+
+        /*
+         | T-424 — «إثبات مكرر». The one place every family upload passes —
+         | the desk, the documents tab and the field app — so the one place
+         | to compare it. It holds the file for review; the upload stands.
+         */
+        if ($owner instanceof Beneficiary) {
+            app(DuplicateService::class)->flagSameDocument($owner);
+        }
+
+        return $media;
     }
 
     /** Short-lived by design; the default is five minutes. */

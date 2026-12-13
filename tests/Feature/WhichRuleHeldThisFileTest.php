@@ -58,9 +58,13 @@ it('obeys the switch the association holds', function () {
     $second->update(['wallet_encrypted' => '9876543210']);
 
     // Both rules start on, which is how they have always behaved.
+    // T-424 added three more, on in the same way.
     expect(DuplicateService::riskRules())->toBe([
         'same_wallet' => true,
         'same_phone_region' => true,
+        'same_address' => true,
+        'same_document' => true,
+        'edit_density' => true,
     ]);
 
     expect($this->duplicates->flagIfSuspicious($second->refresh()))->toBe(['same_wallet']);

@@ -104,6 +104,15 @@ class BeneficiaryPolicy
         return $this->canWrite($user, 'merge_duplicates');
     }
 
+    /**
+     * T-424 — closing a risk flag after review. The people who already decide
+     * whether two files are one family, inside their own scope.
+     */
+    public function reviewRiskFlag(User $user, Beneficiary $case): bool
+    {
+        return $this->canWrite($user, 'merge_duplicates') && $this->inScope($user, $case);
+    }
+
     public function recordVisit(User $user, Beneficiary $case): bool
     {
         return $this->canWrite($user, 'record_visit') && $this->inScope($user, $case);

@@ -12,6 +12,7 @@ use App\Models\DonationAllocation;
 use App\Models\HealthRecord;
 use App\Models\HouseholdMember;
 use App\Models\Income;
+use App\Models\Media;
 use App\Models\Referral;
 use App\Models\Region;
 use App\Models\Setting;
@@ -23,6 +24,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * docs/03-rules.md §11. Exact national-ID match blocks a second file.
  * A similar phone or wallet only raises a review flag — never an auto-merge.
+ *
+ * T-424 — and so does every other rule here: an address, a document, too
+ * many edits. The rules raise a review flag; nothing here rejects, deletes
+ * or merges a file because one fired, and the flag is closed by a person
+ * with a written reason.
  */
 class DuplicateService
 {
@@ -60,6 +66,19 @@ class DuplicateService
                 'risk_rule_same_phone_region',
                 config('sanabel.setting_defaults.risk_rule_same_phone_region')
             ),
+            // T-424
+            'same_address' => (bool) Setting::value(
+                'risk_rule_same_address',
+                config('sanabel.setting_defaults.risk_rule_same_address')
+            ),
+            'same_document' => (bool) Setting::value(
+                'risk_rule_same_document',
+                config('sanabel.setting_defaults.risk_rule_same_document')
+            ),
+            'edit_density' => (bool) Setting::value(
+                'risk_rule_edit_density',
+                config('sanabel.setting_defaults.risk_rule_edit_density')
+            ),
         ];
     }
 
@@ -87,6 +106,11 @@ class DuplicateService
 
         $fired = [];
 
+        $decimals = (int) Setting::value(
+            'risk_address_decimals',
+            config('sanabel.setting_defaults.risk_address_decimals')
+        );
+
         foreach ($candidates as $other) {
             if ($rules['same_wallet']
                 && $case->wallet_encrypted
@@ -100,23 +124,197 @@ class DuplicateService
                 && $other->region_id === $case->region_id) {
                 $fired['same_phone_region'] = true;
             }
+
+            /*
+             | T-424 — «عنوان مكرر». The pin, in the same region, rounded to
+             | the setting's decimals. A file with no pin is not a file at the
+             | same pin as another one with no pin.
+             */
+            if ($rules['same_address']
+                && $case->latitude !== null && $case->longitude !== null
+                && $other->latitude !== null && $other->longitude !== null
+                && $other->region_id === $case->region_id
+                && round((float) $other->latitude, $decimals) === round((float) $case->latitude, $decimals)
+                && round((float) $other->longitude, $decimals) === round((float) $case->longitude, $decimals)) {
+                $fired['same_address'] = true;
+            }
         }
 
         $fired = array_keys($fired);
 
-        if ($fired !== []) {
-            /*
-             | The flag and the reasons, and nothing else. Not the status, not
-             | a rejection, not the other file's number: the reviewer searches
-             | by the rule's own criterion, which is what the rule names.
-             */
-            $case->forceFill([
-                'duplicate_review_flag' => true,
-                'risk_reasons_json' => $fired,
-            ])->save();
-        }
+        $this->raise($case, $fired);
 
         return $fired;
+    }
+
+    /**
+     * T-424 — «إثبات مكرر»: the same paper uploaded to two families.
+     *
+     * Compared by the hash of its bytes (T-344), never by its name. Only the
+     * file that just received the upload is held, as the other rules hold
+     * the newer file.
+     */
+    public function flagSameDocument(Beneficiary $case): bool
+    {
+        if (! static::riskRules()['same_document']) {
+            return false;
+        }
+
+        $shared = Media::where('owner_type', Beneficiary::class)
+            ->where('owner_id', '<>', $case->getKey())
+            ->whereIn('content_hash', Media::where('owner_type', Beneficiary::class)
+                ->where('owner_id', $case->getKey())
+                ->whereNotNull('content_hash')
+                ->select('content_hash'))
+            ->exists();
+
+        if ($shared) {
+            $this->raise($case, ['same_document']);
+        }
+
+        return $shared;
+    }
+
+    /**
+     * T-424 — «كثافة تعديلات»: many edits to one live file in a short time.
+     *
+     * Counted from the audit log, which already holds a row for every write.
+     * Three things are left out on purpose:
+     *
+     *  - a draft. The study wizard saves on every step, so a family being
+     *    filled in would trip this on its first afternoon;
+     *  - writes with no person behind them — an import, a nightly job. An
+     *    edit is something somebody did;
+     *  - anything before the last time a reviewer closed the flag. Otherwise
+     *    the next single edit would raise it again.
+     */
+    public function flagEditDensity(Beneficiary $case): bool
+    {
+        if (! static::riskRules()['edit_density'] || $case->status === 'draft') {
+            return false;
+        }
+
+        if ($case->duplicate_review_flag && in_array('edit_density', $case->risk_reasons_json ?? [], true)) {
+            return false;
+        }
+
+        $threshold = (int) Setting::value(
+            'risk_edit_density_count',
+            config('sanabel.setting_defaults.risk_edit_density_count')
+        );
+        $hours = (int) Setting::value(
+            'risk_edit_density_hours',
+            config('sanabel.setting_defaults.risk_edit_density_hours')
+        );
+
+        // By the row's id rather than its time: a close and an edit made in
+        // the same second must still fall on the right sides of each other.
+        $closedAt = AuditLog::where('entity_type', Beneficiary::class)
+            ->where('entity_id', $case->getKey())
+            ->where('action', 'risk_flag_closed')
+            ->max('id');
+
+        $count = AuditLog::where('entity_type', Beneficiary::class)
+            ->where('entity_id', $case->getKey())
+            ->where('action', 'updated')
+            ->whereNotNull('actor_id')
+            ->where('created_at', '>=', now()->subHours($hours))
+            ->when($closedAt, fn ($q) => $q->where('id', '>', $closedAt))
+            ->count();
+
+        if ($threshold < 1 || $count < $threshold) {
+            return false;
+        }
+
+        $this->raise($case, ['edit_density']);
+
+        return true;
+    }
+
+    /**
+     * The flag and the reasons, and nothing else. Not the status, not a
+     * rejection, not the other file's number: the reviewer searches by the
+     * rule's own criterion, which is what the rule names.
+     *
+     * T-424 — the reasons add up. With more than one place raising, writing
+     * only this call's reasons would erase the ones already standing.
+     *
+     * Quietly, with its own line in the log: the raise can happen inside
+     * the `updated` event of somebody else's save, where an ordinary save
+     * would log their change twice and run the guards of a write nobody made.
+     * A flag must never be the thing that refuses a save.
+     */
+    private function raise(Beneficiary $case, array $fired): void
+    {
+        if ($fired === []) {
+            return;
+        }
+
+        $open = $case->duplicate_review_flag ? ($case->risk_reasons_json ?? []) : [];
+        $reasons = array_values(array_unique([...$open, ...$fired]));
+
+        if ($case->duplicate_review_flag && $reasons === $open) {
+            return;
+        }
+
+        $case->forceFill([
+            'duplicate_review_flag' => true,
+            'risk_reasons_json' => $reasons,
+        ])->saveQuietly();
+
+        $actor = auth()->user();
+
+        AuditLog::create([
+            'actor_id' => $actor?->getKey(),
+            'actor_role' => $actor?->role?->key,
+            'action' => 'risk_flag_raised',
+            'entity_type' => Beneficiary::class,
+            'entity_id' => $case->getKey(),
+            'before_json' => ['risk_reasons' => $open],
+            'after_json' => ['risk_reasons' => $reasons],
+        ]);
+    }
+
+    /**
+     * T-424 — «الإشارة لا تعني إدانة وتذهب للمراجعة».
+     *
+     * The review's other answer: «looked at it, not a duplicate». Until now
+     * the only thing that cleared a flag was merge(), which is the opposite
+     * verdict. This clears the flag and nothing else — not the status, not
+     * the other file — and the reasons it cleared go into the log beside the
+     * reviewer's own sentence, which is required.
+     */
+    public function closeFlag(Beneficiary $case, User $actor, string $reasonAr): void
+    {
+        if (! $actor->can('reviewRiskFlag', $case)) {
+            throw new \RuntimeException(__('sanabel.risk_review.not_allowed'));
+        }
+
+        if (trim($reasonAr) === '') {
+            throw new \RuntimeException(__('sanabel.risk_review.reason_required'));
+        }
+
+        if (! $case->duplicate_review_flag) {
+            return;
+        }
+
+        $reasons = $case->risk_reasons_json ?? [];
+
+        $case->forceFill([
+            'duplicate_review_flag' => false,
+            'risk_reasons_json' => null,
+        ])->saveQuietly();
+
+        AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'actor_role' => $actor->role?->key,
+            'action' => 'risk_flag_closed',
+            'entity_type' => Beneficiary::class,
+            'entity_id' => $case->getKey(),
+            'before_json' => ['risk_reasons' => $reasons],
+            'after_json' => null,
+            'reason_ar' => trim($reasonAr),
+        ]);
     }
 
     /**

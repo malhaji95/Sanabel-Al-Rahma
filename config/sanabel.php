@@ -780,6 +780,22 @@ return [
          */
         'risk_rule_same_wallet' => true,
         'risk_rule_same_phone_region' => true,
+        /*
+         | T-424 — the rest of «هوية/هاتف/محفظة/عنوان/إثبات/عملية مالية مكررة،
+         | كثافة تعديلات». Same shape as the two above: a switch each, on, and
+         | none of them ever rejects. The numbers were not given by the
+         | association; they are settings so they move without a deploy.
+         |
+         | The address is the pin «حدّد الموقع» drops, compared after rounding
+         | to this many decimals (4 is about eleven metres). There is no
+         | house-number column to compare instead.
+         */
+        'risk_rule_same_address' => true,
+        'risk_rule_same_document' => true,
+        'risk_rule_edit_density' => true,
+        'risk_edit_density_count' => 10,
+        'risk_edit_density_hours' => 24,
+        'risk_address_decimals' => 4,
 
         'anonymise_admin_allowed' => false,
         /*
