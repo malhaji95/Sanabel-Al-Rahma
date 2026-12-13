@@ -41,6 +41,18 @@ class CaseReopenRequestResource extends Resource
         return __('sanabel.reopen.plural');
     }
 
+    /*
+     | T-432 — the screen had no policy and no gate, so every account in the
+     | panel read family file numbers and the reasons they were reopened. The
+     | accounts that ask for a reopen and decide one all hold this key; the
+     | complaints desk, the sharia committee and the data protection officer
+     | — and before them finance and content — never had a reason to read it.
+     */
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->can_('view_full_case');
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $pending = static::getModel()::where('status', 'pending')->count();

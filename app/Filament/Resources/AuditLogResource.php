@@ -255,6 +255,10 @@ class AuditLogResource extends Resource
                         // T-426 — a file or a paper opened, and a file taken out.
                         'read' => __('sanabel.audit.actions.read'),
                         'exported' => __('sanabel.audit.actions.exported'),
+                        // T-432 — the risk flags (T-424) as a list: the file
+                        // and the reasons, without opening the family file.
+                        'risk_flag_raised' => __('sanabel.audit.actions.risk_flag_raised'),
+                        'risk_flag_closed' => __('sanabel.audit.actions.risk_flag_closed'),
                     ]),
 
                 /*

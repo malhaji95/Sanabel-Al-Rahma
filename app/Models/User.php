@@ -291,6 +291,10 @@ class User extends Authenticatable implements FilamentUser
                 // T-312 — he follows up the held files, so he needs the panel
                 // they are held in. He writes nothing once inside it.
                 'operations_officer',
+                // T-432 — the complaints desk, the sharia committee and the
+                // data protection officer work in this panel. The integration
+                // account is not here: it reaches no panel at all.
+                'complaints_officer', 'sharia_committee', 'data_protection_officer',
             ),
             'association' => $this->hasRole('association', 'admin'),
             'provider' => $this->hasRole('service_provider', 'admin'),

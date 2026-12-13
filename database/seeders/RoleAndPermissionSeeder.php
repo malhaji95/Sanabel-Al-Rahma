@@ -187,6 +187,10 @@ class RoleAndPermissionSeeder extends Seeder
              */
             'edit_config' => 'all',
             'waive_conflict' => 'all',
+            // T-432 — a question for the sharia committee is put by the two
+            // directors, their deputies, and the chairman with his deputy
+            // (who hold it through 'all').
+            'refer_to_sharia' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -208,6 +212,8 @@ class RoleAndPermissionSeeder extends Seeder
             // the same reason: a deputy is an account, not a shared login.
             'edit_config' => 'all',
             'waive_conflict' => 'all',
+            // T-432
+            'refer_to_sharia' => 'all',
         ],
 
         'deputy_area_supervisor' => [
@@ -300,28 +306,40 @@ class RoleAndPermissionSeeder extends Seeder
             'view_masked_case' => 'all', 'search_by_national_id' => 'all',
             'approve_change' => 'all', 'file_complaint' => 'own', 'view_reports' => 'all',
         ],
+
+        /*
+         | T-432 — item 17. «موافقين على إضافة الأدوار الأربعة … مع عدم منح هذه
+         | الأدوار صلاحيات تعديل ملفات الأسر أو تنفيذ العمليات المالية».
+         | PermissionService::WRITE_CEILING holds that line in code, so these
+         | rows are what each role does and the ceiling is what none of them
+         | can be given.
+         */
+
+        // Receives a complaint, refers it to an owner, follows it to closed.
+        // The confidential keys stay with the few who hold them (T-257).
+        'complaints_officer' => [
+            'handle_complaint' => 'all',
+        ],
+
+        // Reads what is referred to it and records the opinion. The question
+        // and the file behind it are not theirs to change.
+        'sharia_committee' => [
+            'record_sharia_opinion' => 'all',
+        ],
+
+        // Reads the audit log and the exceptions report, and hears the
+        // security alerts once the association names the role for them. The
+        // reads come from those screens' own policies; the role holds no key
+        // and is read-only, so nothing it is given later can write.
+        'data_protection_officer' => [],
+
+        // One account per provider, created by the administrator. No key and
+        // no panel until an integration is named; its keys arrive with it.
+        'integration' => [],
     ];
 
     /** Roles that may look but never write, whatever the matrix says. */
-    private const READ_ONLY = ['council', 'oversight_director', 'operations_officer'];
-
-    private const NAMES = [
-        'beneficiary' => 'مستفيد', 'delegate' => 'مندوب', 'area_supervisor' => 'مشرف المناديب',
-        'case_officer' => 'مسؤول الحالات', 'association' => 'جمعية', 'donor' => 'متبرع',
-        'service_provider' => 'مزود خدمة', 'admin' => 'مدير النظام', 'council' => 'مجلس الأمناء',
-        'finance' => 'المحاسب', 'content_manager' => 'مدير المحتوى',
-        'board_director' => 'مدير مجلس الأمناء',
-        'deputy_board_director' => 'نائب مدير مجلس الأمناء',
-        'executive_director' => 'المدير التنفيذي',
-        'deputy_executive_director' => 'نائب المدير التنفيذي',
-        'deputy_area_supervisor' => 'نائب مشرف المناديب',
-        'treasurer' => 'أمين الصندوق',
-        'oversight_director' => 'مدير لجنة الرقابة والتدقيق',
-        'operations_officer' => 'مسؤول العمليات',
-        'data_officer' => 'موظف البيانات',
-        'data_supervisor' => 'مسؤول البيانات',
-        'data_manager' => 'مدير البيانات',
-    ];
+    private const READ_ONLY = ['council', 'oversight_director', 'operations_officer', 'data_protection_officer'];
 
     public function run(): void
     {
@@ -339,7 +357,8 @@ class RoleAndPermissionSeeder extends Seeder
         foreach (self::MATRIX as $roleKey => $grants) {
             $role = Role::updateOrCreate(
                 ['key' => $roleKey],
-                ['name_ar' => self::NAMES[$roleKey], 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)],
+                // T-432 — the names live in lang/ar, copied there verbatim.
+                ['name_ar' => __('sanabel.role_names.'.$roleKey), 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)],
             );
 
             $sync = $grants === 'all'

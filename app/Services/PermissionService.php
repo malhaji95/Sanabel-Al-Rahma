@@ -66,6 +66,10 @@ class PermissionService
         // named the holders on 12 October: the chairman of the board of
         // trustees and the executive director.
         'request_anonymise', 'execute_anonymise',
+        // T-432 — a question put to the sharia committee, and the committee's
+        // written answer to it. Two keys for the two hands.
+        'refer_to_sharia',
+        'record_sharia_opinion',
     ];
 
     /**
@@ -88,6 +92,26 @@ class PermissionService
 
     public const SETUP_PERMISSIONS = [
         'manage_users', 'edit_config', 'request_anonymise', 'execute_anonymise',
+    ];
+
+    /**
+     * T-432 — «مع عدم منح هذه الأدوار صلاحيات تعديل ملفات الأسر أو تنفيذ
+     * العمليات المالية».
+     *
+     * Three of the four roles the association added write something, and
+     * each writes exactly one thing. The ceiling is held in code for the
+     * reason SETUP_ONLY_ROLES is: a matrix edit or a break-glass grant could
+     * otherwise hand the complaints desk a family file. The data protection
+     * officer needs no line here — the role is read-only, which refuses every
+     * write already.
+     *
+     * The integration account is capped at nothing until an integration is
+     * named; its keys are added here and in the matrix together.
+     */
+    public const WRITE_CEILING = [
+        'complaints_officer' => ['handle_complaint'],
+        'sharia_committee' => ['record_sharia_opinion'],
+        'integration' => [],
     ];
 
     public const READ_PERMISSIONS = [
@@ -117,6 +141,14 @@ class PermissionService
         if (in_array($user->role->key, self::SETUP_ONLY_ROLES, true)
             && in_array($permissionKey, self::WRITE_PERMISSIONS, true)
             && ! in_array($permissionKey, self::SETUP_PERMISSIONS, true)) {
+            return false;
+        }
+
+        // T-432 — the four roles of item 17 touch no family and no money,
+        // whatever a matrix edit or a break-glass grant says.
+        if (array_key_exists($user->role->key, self::WRITE_CEILING)
+            && in_array($permissionKey, self::WRITE_PERMISSIONS, true)
+            && ! in_array($permissionKey, self::WRITE_CEILING[$user->role->key], true)) {
             return false;
         }
 

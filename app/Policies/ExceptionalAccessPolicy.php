@@ -23,6 +23,9 @@ class ExceptionalAccessPolicy
         return $this->canWrite($user, 'manage_users')
             || $user->isAdmin()
             || $user->hasRole('council', 'board_director', 'oversight_director')
+            // T-432 — «مراقبة الوصول للبيانات ومتابعة مخالفات الخصوصية».
+            // Read only: the role is read-only, so a review stays out of reach.
+            || $user->hasRole('data_protection_officer')
             // T-429 — the report is not region-scoped, so a key handed to a
             // region-limited role must not open the whole association's list.
             || (! RegionScope::limits($user) && $this->canWrite($user, 'review_exception'));

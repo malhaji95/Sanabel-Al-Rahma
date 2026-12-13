@@ -23,7 +23,10 @@ class AuditLogPolicy
     {
         return $this->canWrite($user, 'manage_users')
             || $user->isAdmin()
-            || $user->hasRole('council', 'board_director', 'oversight_director');
+            || $user->hasRole('council', 'board_director', 'oversight_director')
+            // T-432 — «مراقبة الوصول للبيانات ومتابعة مخالفات الخصوصية».
+            // The reads, the extracts and the risk-flag rows are all here.
+            || $user->hasRole('data_protection_officer');
     }
 
     public function view(User $user, AuditLog $model): bool
