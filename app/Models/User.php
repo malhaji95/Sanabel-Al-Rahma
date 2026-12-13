@@ -295,6 +295,8 @@ class User extends Authenticatable implements FilamentUser
                 // data protection officer work in this panel. The integration
                 // account is not here: it reaches no panel at all.
                 'complaints_officer', 'sharia_committee', 'data_protection_officer',
+                // T-433 — the health path reads the files in this panel.
+                'health_path_manager', 'health_path_officer',
             ),
             'association' => $this->hasRole('association', 'admin'),
             'provider' => $this->hasRole('service_provider', 'admin'),

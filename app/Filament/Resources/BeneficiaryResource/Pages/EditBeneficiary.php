@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BeneficiaryResource\Pages;
 use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Beneficiary;
 use App\Services\AuditTrail;
+use App\Services\MedicalAccess;
 use Filament\Resources\Pages\EditRecord;
 
 class EditBeneficiary extends EditRecord
@@ -29,6 +30,9 @@ class EditBeneficiary extends EditRecord
 
         AuditTrail::read($this->record, auth()->user(), [
             'file_number' => $this->record->file_number,
+            // T-433 — and whether the diagnosis, the medicines and the doctor
+            // were on the page: still one row per opening.
+            ...(MedicalAccess::canView(auth()->user(), $this->record) ? ['medical_details' => true] : []),
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Models\Beneficiary;
 use App\Services\AuditTrail;
 use App\Services\CaseService;
 use App\Services\DuplicateService;
+use App\Services\MedicalAccess;
 use App\Services\PermissionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,9 +52,21 @@ class CaseController extends Controller
 
         // The same file, the same read, the same line in the log. A record
         // that depends on which door somebody came through is not a record.
-        AuditTrail::read($case, $request->user(), ['file_number' => $case->file_number]);
+        $medical = MedicalAccess::canView($request->user(), $case);
 
-        return response()->json(['data' => $case->load('members', 'incomes', 'housing')]);
+        AuditTrail::read($case, $request->user(), [
+            'file_number' => $case->file_number,
+            ...($medical ? ['medical_details' => true] : []),
+        ]);
+
+        $case->load('members', 'incomes', 'housing');
+
+        // T-433 — which illness a member has is a medical detail.
+        if (! $medical) {
+            $case->members->each->makeHidden(MedicalAccess::MEMBER_DETAIL);
+        }
+
+        return response()->json(['data' => $case]);
     }
 
     public function store(Request $request): JsonResponse

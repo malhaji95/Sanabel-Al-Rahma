@@ -119,7 +119,7 @@ class FieldFamilySync
             throw new \RuntimeException(__('sanabel.field.file_number_taken', ['file' => $wanted]));
         }
 
-        $schema = $this->schema();
+        $schema = $this->schema($delegate);
         $own = $this->allowed($schema, 'beneficiaries');
         $values = Arr::only((array) ($payload['values']['beneficiaries'] ?? []), $own);
 
@@ -222,10 +222,15 @@ class FieldFamilySync
         });
     }
 
-    /** @return array<string,mixed> */
-    private function schema(): array
+    /**
+     * T-433 — the form as this sender was given it: a column for a medical
+     * detail they may not type is not accepted from them either.
+     *
+     * @return array<string,mixed>
+     */
+    private function schema(User $delegate): array
     {
-        return (array) config('field-form', []);
+        return MedicalAccess::fieldForm($delegate);
     }
 
     /**

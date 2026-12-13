@@ -30,6 +30,8 @@ class RoleAndPermissionSeeder extends Seeder
             // transfer, and not the receipt that closes a case.
             'publish_job_profile' => 'area',
             'file_complaint' => 'own', 'view_reports' => 'own',
+            // T-433 — the files they studied, or that wait on them.
+            'view_medical_details' => 'own', 'edit_medical_details' => 'own',
         ],
         'area_supervisor' => [
             'create_case' => 'area', 'edit_draft' => 'area', 'upload_media' => 'area',
@@ -44,6 +46,8 @@ class RoleAndPermissionSeeder extends Seeder
              | put the screen in the delegate's panel as well.
              */
             'recommend_graduation' => 'area',
+            // T-433 — the files they reviewed, or that wait on them.
+            'view_medical_details' => 'own', 'edit_medical_details' => 'own',
         ],
         'case_officer' => [
             'confirm_disbursement' => 'all',
@@ -53,6 +57,8 @@ class RoleAndPermissionSeeder extends Seeder
             // T-145 — the health path's cards, which no account held.
             'issue_referral' => 'all',
             'file_complaint' => 'own', 'view_reports' => 'all',
+            // T-433 — «ضمن نطاق اختصاصهم»: every file the officer may open.
+            'view_medical_details' => 'area', 'edit_medical_details' => 'area',
         ],
         // A partner association stands in for the delegate on the files it
         // raises: it enters the data and signs the field step off itself, and
@@ -223,6 +229,8 @@ class RoleAndPermissionSeeder extends Seeder
             'confirm_delivery' => 'area', 'file_complaint' => 'own', 'view_reports' => 'area',
             // T-250 — the deputy holds the role, so the deputy holds the step.
             'recommend_graduation' => 'area',
+            // T-433 — and the medical details of the files they reviewed.
+            'view_medical_details' => 'own', 'edit_medical_details' => 'own',
         ],
 
         // Money out: raises the disbursement and executes it once approved.
@@ -336,7 +344,28 @@ class RoleAndPermissionSeeder extends Seeder
         // One account per provider, created by the administrator. No key and
         // no panel until an integration is named; its keys arrive with it.
         'integration' => [],
+
+        /*
+         | T-433 — item 20 names «مدير ومسؤولي المسار الصحي», and neither the
+         | matrix nor the spec had them. Each opens a file in full, which is
+         | the one key that opens one at all, and reads its medical details.
+         | Nothing else: no edit, no referral card, no money.
+         */
+        'health_path_manager' => [
+            'view_full_case' => 'all', 'view_medical_details' => 'area',
+        ],
+        'health_path_officer' => [
+            'view_full_case' => 'all', 'view_medical_details' => 'area',
+        ],
     ];
+
+    /*
+     | T-433 — the keys an 'all' role does not pick up by being 'all'. The
+     | chairman and his deputy read the file in full (13 October), and item
+     | 20, later and particular, names who reads its medical details; they
+     | are not among them. Break glass still opens it, with a written reason.
+     */
+    private const NOT_GRANTED_BY_ALL = ['view_medical_details', 'edit_medical_details'];
 
     /** Roles that may look but never write, whatever the matrix says. */
     private const READ_ONLY = ['council', 'oversight_director', 'operations_officer', 'data_protection_officer'];
@@ -362,7 +391,7 @@ class RoleAndPermissionSeeder extends Seeder
             );
 
             $sync = $grants === 'all'
-                ? $permissions->mapWithKeys(fn ($id) => [$id => ['scope' => 'all']])->all()
+                ? $permissions->except(self::NOT_GRANTED_BY_ALL)->mapWithKeys(fn ($id) => [$id => ['scope' => 'all']])->all()
                 : collect($grants)
                     ->mapWithKeys(fn ($scope, $key) => [$permissions[$key] => ['scope' => $scope]])
                     ->all();

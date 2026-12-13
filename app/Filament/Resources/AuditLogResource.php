@@ -6,9 +6,12 @@ use App\Filament\Resources\AuditLogResource\Pages;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Complaint;
+use App\Models\HealthRecord;
+use App\Models\HouseholdMember;
 use App\Models\Media;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\MedicalAccess;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists;
@@ -164,17 +167,57 @@ class AuditLogResource extends Resource
 
     public static function shownPayload(AuditLog $row, ?array $payload): ?array
     {
-        if ($payload === null || ! static::hidesReporter($row)) {
+        if ($payload === null) {
             return $payload;
         }
 
-        foreach (['submitted_by', 'created_by', 'uploaded_by'] as $key) {
-            if (array_key_exists($key, $payload)) {
-                $payload[$key] = __('sanabel.audit.reporter_hidden');
+        if (static::hidesReporter($row)) {
+            foreach (['submitted_by', 'created_by', 'uploaded_by'] as $key) {
+                if (array_key_exists($key, $payload)) {
+                    $payload[$key] = __('sanabel.audit.reporter_hidden');
+                }
+            }
+        }
+
+        $medical = match ($row->entity_type) {
+            HealthRecord::class => MedicalAccess::HEALTH_DETAIL,
+            HouseholdMember::class => MedicalAccess::MEMBER_DETAIL,
+            default => [],
+        };
+
+        if ($medical !== [] && static::hidesMedical($row)) {
+            foreach ($medical as $key) {
+                if (array_key_exists($key, $payload)) {
+                    $payload[$key] = __('sanabel.audit.medical_hidden');
+                }
             }
         }
 
         return $payload;
+    }
+
+    /*
+     | T-433 — «مع فصل صلاحيات الاطلاع ... وتوثيقها ضمن السجل الرقابي». The
+     | log keeps a health record's before and after in full, so the log was a
+     | second door to the diagnosis, the medicines and the doctor. A reader
+     | who may not see them on the file does not see them here either.
+     | Display only: the stored row is never rewritten.
+     */
+    public static function hidesMedical(AuditLog $row): bool
+    {
+        $type = $row->entity_type;
+        $id = $row->entity_id;
+        $userId = auth()->id();
+
+        // Asked once per record and reader, as hidesReporter is.
+        return once(function () use ($type, $id, $userId) {
+            $user = $userId === null ? null : auth()->user();
+
+            $fileId = $type::withTrashed()->withoutGlobalScopes()->whereKey($id)->value('beneficiary_id');
+            $file = $fileId ? Beneficiary::withTrashed()->withoutGlobalScopes()->find($fileId) : null;
+
+            return ! ($file && MedicalAccess::canView($user, $file));
+        });
     }
 
     /** T-426 — the file a number names, archived or not. */

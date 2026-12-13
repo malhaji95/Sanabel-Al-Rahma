@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Beneficiary;
 use App\Models\Media;
 use App\Services\AuditTrail;
+use App\Services\MedicalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -47,6 +48,17 @@ class FamilyDocumentController extends Controller
             AuditTrail::refused('read', $media, $user, __('sanabel.permissions.denied'));
 
             abort(403, __('sanabel.permissions.denied'));
+        }
+
+        /*
+         | T-433 — a medical paper is a medical detail: it carries the
+         | diagnosis and the doctor. Refused, and the refusal written down,
+         | for a reader of the file who may not see them.
+         */
+        if ($media->kind === MedicalAccess::MEDIA_KIND && ! MedicalAccess::canView($user, $media->owner)) {
+            AuditTrail::refused('read', $media, $user, __('sanabel.health.details_restricted'));
+
+            abort(403, __('sanabel.health.details_restricted'));
         }
 
         // Nothing that has not cleared its checks is served, whoever asks.

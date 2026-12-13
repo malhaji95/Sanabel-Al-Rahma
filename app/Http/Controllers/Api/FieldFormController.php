@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Region;
 use App\Models\Scopes\RegionScope;
 use App\Models\User;
+use App\Services\MedicalAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -45,8 +46,8 @@ class FieldFormController extends Controller
         abort_if(RegionScope::unplaced($request->user()), 403, __('sanabel.region.unassigned_body'));
 
         return response()->json([
-            'version' => $this->version(),
-            'steps' => $this->steps(),
+            'version' => $this->version($request->user()),
+            'steps' => $this->steps($request->user()),
             'lists' => $this->lists(),
             'regions' => $this->regions($request->user()),
             'limits' => [
@@ -72,17 +73,22 @@ class FieldFormController extends Controller
      * form knows to ask for this month's rather than filling in fields the
      * server no longer takes.
      */
-    private function version(): string
+    private function version(User $user): string
     {
-        return substr(hash('sha256', serialize(config('field-form'))), 0, 16);
+        return substr(hash('sha256', serialize(MedicalAccess::fieldForm($user))), 0, 16);
     }
 
     /** @return array<int,array<string,mixed>> */
-    private function steps(): array
+    private function steps(User $user): array
     {
         $steps = [];
 
-        foreach (config('field-form') as $key => $groups) {
+        /*
+         | T-433 — the shape this account may fill in. One without the key to
+         | type medical details is not offered the boxes for them, and the
+         | server would not keep what it sent in them (FieldFamilySync).
+         */
+        foreach (MedicalAccess::fieldForm($user) as $key => $groups) {
             $steps[] = [
                 'key' => $key,
                 'label' => __('sanabel.'.$key),

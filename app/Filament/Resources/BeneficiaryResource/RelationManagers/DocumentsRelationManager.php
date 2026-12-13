@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BeneficiaryResource\RelationManagers;
 
 use App\Models\Media;
 use App\Services\MediaService;
+use App\Services\MedicalAccess;
 use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -137,7 +138,11 @@ class DocumentsRelationManager extends RelationManager
                 Tables\Actions\Action::make('open')
                     ->label(__('sanabel.document.open'))
                     ->icon('heroicon-o-eye')
-                    ->visible(fn (Media $record) => $record->isServable())
+                    // T-433 — a medical paper opens only for a reader of
+                    // the medical details; its row still says it exists.
+                    ->visible(fn (Media $record) => $record->isServable()
+                        && ($record->kind !== MedicalAccess::MEDIA_KIND
+                            || MedicalAccess::canView(auth()->user(), $this->getOwnerRecord())))
                     // T-426 — through a door that writes the opening down;
                     // the store's own link is made there, not when the table
                     // is drawn.

@@ -70,6 +70,12 @@ class PermissionService
         // written answer to it. Two keys for the two hands.
         'refer_to_sharia',
         'record_sharia_opinion',
+        /*
+         | T-433 — typing the diagnosis, the medicines and the doctor. A write,
+         | so a read-only role given it by a matrix edit still types nothing.
+         | Reading them is `view_medical_details`, below.
+         */
+        'edit_medical_details',
     ];
 
     /**
@@ -123,6 +129,14 @@ class PermissionService
          | Acting on one is `handle_confidential_complaint`, which is.
          */
         'read_confidential_complaint',
+        /*
+         | T-433 — «تظهر التفاصيل الطبية لمسؤول الحالة ومدير ومسؤولي المسار
+         | الصحي ضمن نطاق اختصاصهم، وللمندوب ومشرف المنطقة بالنسبة للحالات
+         | التي قاموا بدراستها أو مراجعتها». The diagnosis, the medicines and
+         | the doctor; whether there is a condition and its bands stay with
+         | everyone who opens the file. MedicalAccess reads the scope.
+         */
+        'view_medical_details',
     ];
 
     public function has(?User $user, string $permissionKey): bool

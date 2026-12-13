@@ -17,6 +17,7 @@ use App\Services\DependencyRules;
 use App\Services\FamilyAges;
 use App\Services\FamilyNames;
 use App\Services\IdentityFormat;
+use App\Services\MedicalAccess;
 use App\Services\Money;
 use App\Services\RankingService;
 use App\Services\ScoreService;
@@ -28,6 +29,7 @@ use Filament\Support\Exceptions\Halt;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
@@ -668,6 +670,11 @@ class BeneficiaryResource extends Resource
                             $query,
                             ['national_id_encrypted', 'spouse_national_id_encrypted', 'doctor_phone_encrypted'],
                         ))
+                        // T-433 — a member's illness and doctor never reach the
+                        // page of a reader who may not see them, hidden or not.
+                        ->mutateRelationshipDataBeforeFillUsing(fn (array $data, $livewire) => self::seesMedical($livewire)
+                            ? $data
+                            : Arr::except($data, MedicalAccess::MEMBER_DETAIL))
                         ->label(__('sanabel.beneficiary.members'))
                         // T-130 — a repeater that opens with a blank row asks a
                         // question the family may not have an answer to, and then
@@ -1097,7 +1104,8 @@ class BeneficiaryResource extends Resource
                                 ->helperText(__('sanabel.household_member.condition_evidence_help'))
                                 ->rows(2)
                                 ->columnSpanFull()
-                                ->visible(fn (Forms\Get $get) => $get('occupation') === 'unable'),
+                                ->visible(fn (Forms\Get $get, $livewire) => $get('occupation') === 'unable' && self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             Forms\Components\TextInput::make('doctor_phone_encrypted')
                                 ->label(__('sanabel.household_member.doctor_phone'))
@@ -1108,7 +1116,8 @@ class BeneficiaryResource extends Resource
                                     __('sanabel.cases.phone_digits'),
                                 ))
                                 ->dehydrateStateUsing(fn (?string $state) => IdentityFormat::digits($state))
-                                ->visible(fn (Forms\Get $get) => $get('occupation') === 'unable'),
+                                ->visible(fn (Forms\Get $get, $livewire) => $get('occupation') === 'unable' && self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             Forms\Components\Toggle::make('smokes')
                                 ->label(__('sanabel.household_member.smokes')),
@@ -1147,7 +1156,10 @@ class BeneficiaryResource extends Resource
                             Forms\Components\TextInput::make('chronic_illness_ar')
                                 ->label(__('sanabel.household_member.chronic_illness_ar'))
                                 ->required()
-                                ->visible(fn (Forms\Get $get) => (bool) $get('has_chronic_illness')),
+                                // T-433 — «هل يوجد مرض مزمن؟» stays with everyone
+                                // who opens the file; which illness does not.
+                                ->visible(fn (Forms\Get $get, $livewire) => (bool) $get('has_chronic_illness') && self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             Forms\Components\Toggle::make('has_documented_condition')
                                 ->label(__('sanabel.household_member.has_documented_condition'))
@@ -1615,6 +1627,16 @@ class BeneficiaryResource extends Resource
                             $query,
                             ['description_ar', 'doctor_phone_encrypted'],
                         ))
+                        /*
+                         | T-433 — the diagnosis, the medicines and the doctor
+                         | are taken out before the row is filled, not merely
+                         | hidden: a hidden field's value still travels to the
+                         | browser in the page's state. A field that is hidden
+                         | or locked is not saved, so the stored value stays.
+                         */
+                        ->mutateRelationshipDataBeforeFillUsing(fn (array $data, $livewire) => self::seesMedical($livewire)
+                            ? $data
+                            : Arr::except($data, MedicalAccess::HEALTH_DETAIL))
                         ->label(__('sanabel.beneficiary.health'))
                         // T-130 — a repeater that opens with a blank row asks a
                         // question the family may not have an answer to, and then
@@ -1630,7 +1652,9 @@ class BeneficiaryResource extends Resource
                                 ->label(__('sanabel.health.condition'))
                                 ->helperText(__('sanabel.health.condition_help'))
                                 ->options(__('sanabel.health.conditions'))
-                                ->searchable(),
+                                ->searchable()
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
                             Forms\Components\Select::make('severity_band')->label(__('sanabel.health.severity'))->options(__('sanabel.bands.severity'))->default(0)->required(),
                             Forms\Components\Select::make('economic_impact_band')->label(__('sanabel.health.economic_impact'))->options(__('sanabel.bands.economic_impact'))->default(0)->required(),
                             Forms\Components\Select::make('care_burden_band')->label(__('sanabel.health.care_burden'))->options(__('sanabel.bands.care_burden'))->default(0)->required(),
@@ -1645,10 +1669,13 @@ class BeneficiaryResource extends Resource
 
                             Forms\Components\TextInput::make('treatment_place_ar')
                                 ->label(__('sanabel.health.treatment_place_ar'))
-                                ->visible(fn (Forms\Get $get) => (bool) $get('ongoing_treatment')),
+                                ->visible(fn (Forms\Get $get, $livewire) => (bool) $get('ongoing_treatment') && self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             Forms\Components\TextInput::make('doctor_name_ar')
-                                ->label(__('sanabel.health.doctor_name_ar')),
+                                ->label(__('sanabel.health.doctor_name_ar'))
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             // A doctor's number is a telephone number too.
                             Forms\Components\TextInput::make('doctor_phone_encrypted')
@@ -1659,12 +1686,16 @@ class BeneficiaryResource extends Resource
                                     IdentityFormat::PHONE_DIGITS,
                                     __('sanabel.cases.phone_digits'),
                                 ))
-                                ->dehydrateStateUsing(fn (?string $state) => IdentityFormat::digits($state)),
+                                ->dehydrateStateUsing(fn (?string $state) => IdentityFormat::digits($state))
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             Forms\Components\Textarea::make('medicines_ar')
                                 ->label(__('sanabel.health.medicines_ar'))
                                 ->rows(2)
-                                ->columnSpanFull(),
+                                ->columnSpanFull()
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             /*
                              | T-164 — «نوع الأدوية» out of a list, which is
@@ -1678,19 +1709,34 @@ class BeneficiaryResource extends Resource
                                 ->options(__('sanabel.medicine_kinds'))
                                 ->live()
                                 ->columns(2)
-                                ->columnSpanFull(),
+                                ->columnSpanFull()
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
 
                             // T-222 — the way out of a closed list, on the
                             // same pattern housing already carries (T-169).
                             Forms\Components\TextInput::make('medicine_kinds_other_ar')
                                 ->label(__('sanabel.health.medicine_kinds_other_ar'))
                                 ->helperText(__('sanabel.health.medicine_kinds_other_help'))
-                                ->visible(fn (Forms\Get $get) => in_array('other', (array) $get('medicine_kinds'), true))
+                                ->visible(fn (Forms\Get $get, $livewire) => in_array('other', (array) $get('medicine_kinds'), true) && self::seesMedical($livewire))
                                 ->required(fn (Forms\Get $get) => in_array('other', (array) $get('medicine_kinds'), true))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire))
                                 ->columnSpanFull(),
 
-                            Forms\Components\Textarea::make('description_ar')->label(__('sanabel.health.description'))->columnSpanFull(),
+                            Forms\Components\Textarea::make('description_ar')
+                                ->label(__('sanabel.health.description'))
+                                ->columnSpanFull()
+                                ->visible(fn ($livewire) => self::seesMedical($livewire))
+                                ->disabled(fn ($livewire) => ! self::editsMedical($livewire)),
                         ])->columns(2),
+
+                    // T-433 — said once, so a reader who sees bands and no
+                    // diagnosis knows the rest was withheld, not left blank.
+                    Forms\Components\Placeholder::make('medical_restricted')
+                        ->hiddenLabel()
+                        ->content(__('sanabel.health.details_restricted'))
+                        ->visible(fn (Forms\Get $get, $livewire) => $get('has_health') === 'yes' && ! self::seesMedical($livewire))
+                        ->columnSpanFull(),
 
                     /*
                      | T-154 — «في حال اختيار حالة تمنع العمل لازم يتم تفعيل
@@ -3404,6 +3450,33 @@ class BeneficiaryResource extends Resource
     private static function unhide($query, array $columns)
     {
         return $query->afterQuery(fn ($records) => $records->each->makeVisible($columns));
+    }
+
+    /**
+     * T-433 — whether the page's reader is shown the medical details of the
+     * file on it. On the registration screen there is no file yet, and the
+     * one typing it is the one tied to it: the key to type them answers.
+     */
+    public static function seesMedical($livewire): bool
+    {
+        $record = self::medicalFile($livewire);
+
+        return $record
+            ? MedicalAccess::canView(auth()->user(), $record)
+            : MedicalAccess::canEdit(auth()->user(), null);
+    }
+
+    /** T-433 — and whether they may change them. */
+    public static function editsMedical($livewire): bool
+    {
+        return MedicalAccess::canEdit(auth()->user(), self::medicalFile($livewire));
+    }
+
+    private static function medicalFile($livewire): ?Beneficiary
+    {
+        $record = is_object($livewire) && method_exists($livewire, 'getRecord') ? $livewire->getRecord() : null;
+
+        return $record instanceof Beneficiary ? $record : null;
     }
 
     /**

@@ -37,9 +37,14 @@ it('seeds every role the association named, each with an Arabic name', function 
 it('gives the trustees chairman everything, and the technical account no family file', function () {
     $chair = userWithRole('board_director');
 
-    foreach (PermissionService::WRITE_PERMISSIONS as $key) {
+    // T-433 — every key but the medical details, which item 20 gave to the
+    // readers it named and not to the chairman.
+    foreach (array_diff(PermissionService::WRITE_PERMISSIONS, ['edit_medical_details']) as $key) {
         expect($chair->can_($key))->toBeTrue("chairman should hold {$key}");
     }
+
+    expect($chair->can_('edit_medical_details'))->toBeFalse()
+        ->and($chair->can_('view_medical_details'))->toBeFalse();
 
     // Unchanged by the new structure: the system administrator stays technical.
     expect(userWithRole('admin')->can('create', Beneficiary::class))->toBeFalse()
