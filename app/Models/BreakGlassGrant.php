@@ -77,6 +77,18 @@ class BreakGlassGrant extends Model
             if (trim((string) $grant->reason_ar) === '') {
                 throw new \RuntimeException(__('sanabel.break_glass.needs_a_reason'));
             }
+
+            /*
+             | T-418 — nobody opens the glass for themselves. The audit of 13
+             | December found a grantor could pick their own account: emergency
+             | access granted by the person who wanted it is exactly what the
+             | two-hand rule in the phase-two text (الفصل بين الإعداد والاعتماد)
+             | exists to prevent. Here rather than on the screen, because the
+             | screen is not the only way a row is written.
+             */
+            if ($grant->granted_by !== null && (int) $grant->granted_by === (int) $grant->user_id) {
+                throw new \RuntimeException(__('sanabel.break_glass.self_grant'));
+            }
         });
     }
 

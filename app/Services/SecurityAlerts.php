@@ -42,6 +42,12 @@ class SecurityAlerts
         \App\Models\Setting::class => [],
         // What is kept of a family, and what is destroyed of it.
         \App\Models\Media::class => ['deleted_at'],
+        /*
+         | T-418 — emergency access, when it is opened and when it is closed
+         | early. Its use is already written row by row (break_glass_used);
+         | what nobody was told is that the glass had been broken at all.
+         */
+        \App\Models\BreakGlassGrant::class => ['revoked_at'],
     ];
 
     public function __construct(private readonly NotificationService $notifications) {}

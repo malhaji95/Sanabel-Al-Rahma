@@ -54,7 +54,9 @@ class BreakGlassGrantResource extends Resource
         return $form->schema([
             Forms\Components\Select::make('user_id')
                 ->label(__('sanabel.break_glass.user'))
+                // T-418 — not the grantor's own account; the model refuses it too.
                 ->options(fn () => User::query()->where('is_active', true)
+                    ->whereKeyNot(auth()->id())
                     ->orderBy('name')->pluck('name', 'id'))
                 ->searchable()->required(),
 
