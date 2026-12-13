@@ -61,6 +61,30 @@ it('reads the date from the settings screen like the name and the number', funct
         ->not->toContain('بتاريخ 30/10/2026،');
 });
 
+// T-439 review — the sentence is drawn whenever there is a number to state;
+// a blank field changes the sentence, it does not hide it.
+it('states the licence under the brand name when the legal name is blank', function () {
+    Setting::put('association_legal_name', '');
+
+    $text = preg_replace('/\s+/u', ' ', strip_tags($this->get('/')->assertOk()->getContent()));
+
+    expect($text)->toContain(__('sanabel.public.licence_line', [
+        'name' => __('sanabel.app_name'),
+        'licence' => '3100/ت/ر/ق',
+        'date' => '30/10/2026',
+    ]));
+});
+
+it('drops only the date from the sentence when the date is blank', function () {
+    Setting::put('association_licence_date', '');
+
+    $text = preg_replace('/\s+/u', ' ', strip_tags($this->get('/')->assertOk()->getContent()));
+
+    expect($text)
+        ->toContain('مؤسسة سنابل الوفاء الخيرية، مرخّصة بموجب قرار الإشهار رقم (3100/ت/ر/ق)، الصادر عن وزارة الشؤون الاجتماعية والعمل في الجمهورية العربية السورية.')
+        ->not->toContain('بتاريخ');
+});
+
 it('moves a database that still holds the old spelling to the approved one', function () {
     Setting::put('association_licence_no', 'ت ر/ق/3100');
 
@@ -107,10 +131,12 @@ it('prints the approved number on the gift card and on the receipt', function ()
         route('gift.card', ['token' => $gift->token]),
         route('donation.receipt', ['token' => $donation->fresh()->receipt_token]),
     ] as $url) {
+        // T-439 review — in the page's own box, not only in the footer every
+        // page shares, and right to left as the association spells it.
         $this->get($url)
             ->assertOk()
             ->assertSee(__('sanabel.gift.licence_no'))
-            ->assertSee('3100/ت/ر/ق')
+            ->assertSee('<p dir="auto" class="tabular">3100/ت/ر/ق</p>', escape: false)
             ->assertDontSee('ت ر/ق/3100');
     }
 });

@@ -372,7 +372,7 @@ it('prints the reference and the verification code on the card', function () {
         ->assertSee('<svg', escape: false);
 });
 
-it('prints the licence off the ministry’s own decision', function () {
+it('prints the licence number as the association spells it', function () {
     $donation = pendingGiftDonation();
     $gift = app(GiftService::class)->attach($donation, [giftRow()])->first();
 

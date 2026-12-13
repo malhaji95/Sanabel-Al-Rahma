@@ -330,11 +330,16 @@
                  number like «3100/ت/ر/ق» keeps its own reading order inside
                  the Arabic sentence and cannot reorder the words around it;
                  the number is also kept on one line, since a phone otherwise
-                 broke it at a slash. --}}
-            @if ($legalName !== '' && $licenceNo !== '' && $licenceDate !== '')
+                 broke it at a slash.
+
+                 The sentence is drawn whenever there is a number to state. A
+                 blank legal name is read as the brand name, and a blank date
+                 drops only «بتاريخ …» from the sentence. With no number, the
+                 name stands alone as it did before T-439. --}}
+            @if ($licenceNo !== '')
                 <p class="text-xs leading-relaxed" style="color: #cfe6d8;">
-                    {!! __('sanabel.public.licence_line', [
-                        'name' => '<bdi>'.e($legalName).'</bdi>',
+                    {!! __($licenceDate !== '' ? 'sanabel.public.licence_line' : 'sanabel.public.licence_line_undated', [
+                        'name' => '<bdi>'.e($legalName !== '' ? $legalName : __('sanabel.app_name')).'</bdi>',
                         'licence' => '<bdi class="whitespace-nowrap">'.e($licenceNo).'</bdi>',
                         'date' => '<bdi>'.e($licenceDate).'</bdi>',
                     ]) !!}
