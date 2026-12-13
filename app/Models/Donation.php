@@ -144,6 +144,18 @@ class Donation extends Model
         return $this->hasOne(self::class, 'reversal_of_id');
     }
 
+    /** T-434 — the refunds asked for against this donation, live or not. */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(DonationRefund::class);
+    }
+
+    /** T-434 — the one refund that holds this donation, if any. */
+    public function liveRefund()
+    {
+        return $this->hasOne(DonationRefund::class)->whereIn('status', DonationRefund::LIVE);
+    }
+
     public function isVerified(): bool
     {
         return $this->status === 'verified';

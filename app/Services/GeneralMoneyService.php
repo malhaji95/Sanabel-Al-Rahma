@@ -20,17 +20,43 @@ use Illuminate\Support\Facades\DB;
  */
 class GeneralMoneyService
 {
-    /** What remains of one general donation after what has been allocated from it. */
+    /**
+     * What remains of one donation after what has been allocated from it.
+     *
+     * T-434 — and after what was given back to the donor: a refund leaves a
+     * reversal row beside the donation, never a smaller donation (rule 5).
+     */
     public function remaining(Donation $donation): int
     {
-        return max(0, $donation->amount - (int) $donation->allocations()->sum('amount'));
+        $returned = (int) Donation::where('reversal_of_id', $donation->getKey())->sum('amount');
+
+        return max(0, $donation->amount - (int) $donation->allocations()->sum('amount') - $returned);
     }
 
-    /** Every verified general donation that still has money left to place. */
+    /**
+     * T-434 — whether what is left of this donation is the association's to
+     * place.
+     *
+     * General money always was. Earmarked money is the donor's decision and
+     * stays refused — except what a finished or cancelled campaign released
+     * to the general fund («فائضة الحملة لا يرد ... ويبقى بالصندوق العام»).
+     * A verified row's designation is never rewritten (rule 5), so that is
+     * read from the campaign its money was given to.
+     */
+    public function placeable(Donation $donation): bool
+    {
+        return $donation->designation === 'general'
+            || $donation->allocations()
+                ->whereHas('campaign', fn ($q) => $q->whereIn('status', ['completed', 'cancelled']))
+                ->exists();
+    }
+
+    /** Every verified donation that still has money left to place. */
     public function undistributed()
     {
         return Donation::query()
-            ->where('designation', 'general')
+            ->where(fn ($q) => $q->where('designation', 'general')
+                ->orWhereHas('allocations.campaign', fn ($c) => $c->whereIn('status', ['completed', 'cancelled'])))
             ->where('status', 'verified')
             ->whereNull('reversal_of_id')
             ->with('donor')
@@ -61,7 +87,7 @@ class GeneralMoneyService
         return DB::transaction(function () use ($donation, $case, $amount, $month) {
             $locked = Donation::whereKey($donation->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->designation !== 'general' || $locked->status !== 'verified') {
+            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeable($locked)) {
                 throw new \RuntimeException(__('sanabel.general.not_general'));
             }
 
@@ -113,7 +139,7 @@ class GeneralMoneyService
         return DB::transaction(function () use ($donation, $campaign, $amount) {
             $locked = Donation::whereKey($donation->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->designation !== 'general' || $locked->status !== 'verified') {
+            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeable($locked)) {
                 throw new \RuntimeException(__('sanabel.general.not_general'));
             }
 
@@ -143,6 +169,79 @@ class GeneralMoneyService
 
             return $allocation;
         });
+    }
+
+    /*
+     | T-434 — «فائضة الحملة لا يرد», and «ويبقى بالصندوق العام».
+     |
+     | A finished or cancelled campaign's money that nobody drew on is not
+     | given back to its donors: it moves to the general fund, where
+     | «توزيع المال العام» shows it waiting to be placed. Moving it is a
+     | person's decision, from the campaign's own row; nothing does it alone.
+     |
+     | The allocation is cut back to what was drawn, so the campaign's counter
+     | then reads what it actually spent, and the donation's unplaced
+     | remainder — which is what `remaining()` reads — grows by the same
+     | figure. Its fund does not change: zakat stays zakat.
+     */
+
+    /** What a finished or cancelled campaign holds that nobody drew on. */
+    public function campaignSurplus(Campaign $campaign): int
+    {
+        return (int) $this->surplusRows($campaign)->get()->sum(fn (DonationAllocation $a) => $a->undrawn());
+    }
+
+    /** Moves that surplus to the general fund, and says how much moved. */
+    public function releaseCampaignSurplus(Campaign $campaign, User $by): int
+    {
+        if (! in_array($campaign->status, ['completed', 'cancelled'], true)) {
+            throw new \RuntimeException(__('sanabel.campaign.release_not_finished'));
+        }
+
+        return DB::transaction(function () use ($campaign) {
+            $rows = $this->surplusRows($campaign)
+                ->orderBy('donation_allocations.id')
+                ->lockForUpdate()
+                ->get();
+
+            $released = 0;
+
+            foreach ($rows as $row) {
+                $undrawn = $row->undrawn();
+
+                if ($undrawn <= 0) {
+                    continue;
+                }
+
+                // Audited: before and after of the cut are written down.
+                $row->forceFill(['amount' => (int) $row->drawn_amount])->save();
+                $released += $undrawn;
+            }
+
+            $campaign->closeFundingIfMet();
+
+            return $released;
+        });
+    }
+
+    /**
+     * The campaign's allocations from live money, on the campaign's own family
+     * or on nobody. What a door already placed on a family stays the family's.
+     */
+    private function surplusRows(Campaign $campaign)
+    {
+        return DonationAllocation::query()
+            ->select('donation_allocations.*')
+            ->where('donation_allocations.campaign_id', $campaign->getKey())
+            ->where(fn ($q) => $campaign->beneficiary_id
+                ? $q->whereNull('donation_allocations.beneficiary_id')
+                    ->orWhere('donation_allocations.beneficiary_id', $campaign->beneficiary_id)
+                : $q->whereNull('donation_allocations.beneficiary_id'))
+            ->whereColumn('donation_allocations.drawn_amount', '<', 'donation_allocations.amount')
+            ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
+            ->where('donations.status', 'verified')
+            ->whereNull('donations.reversal_of_id')
+            ->whereNull('donations.deleted_at');
     }
 
     /*
@@ -251,6 +350,8 @@ class GeneralMoneyService
         return DonationAllocation::query()
             ->where('donation_allocations.campaign_id', $door->getKey())
             ->whereNull('donation_allocations.beneficiary_id')
+            // T-434 — a row cut back to nothing by a release or a refund.
+            ->where('donation_allocations.amount', '>', 0)
             ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
             ->where('donations.status', 'verified')
             ->whereNull('donations.reversal_of_id')

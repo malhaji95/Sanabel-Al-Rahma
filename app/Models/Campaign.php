@@ -35,6 +35,7 @@ class Campaign extends Model
             'goal_amount' => 'integer',
             'starts_on' => 'date',
             'ends_on' => 'date',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -228,6 +229,11 @@ class Campaign extends Model
         static::saving(function (self $m) {
             if ($m->is_published && blank($m->surplus_policy_text_ar)) {
                 throw new \RuntimeException(__('sanabel.campaigns.surplus_policy_required'));
+            }
+
+            // T-434 — the day a donor's window to ask for their money opens.
+            if ($m->isDirty('status')) {
+                $m->cancelled_at = $m->status === 'cancelled' ? now() : null;
             }
         });
     }

@@ -205,6 +205,8 @@
         <p class="mt-2 leading-relaxed" style="color: var(--text-muted);">
             {{ $campaign->surplus_policy_text_ar }}
         </p>
+        {{-- T-434 — and the platform's own, beside it. --}}
+        <x-refund-policy class="mt-3" />
     </details>
 
     {{--

@@ -4,9 +4,11 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\CampaignResource\Pages;
 use App\Models\Campaign;
+use App\Services\GeneralMoneyService;
 use App\Services\Money;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -127,6 +129,37 @@ class CampaignResource extends Resource
                     ->requiresConfirmation()
                     ->modalDescription(__('sanabel.campaign.complete_help'))
                     ->action(fn (Campaign $record) => $record->forceFill(['status' => 'completed'])->save()),
+
+                /*
+                 | T-434 — «فائضة الحملة لا يرد», and «ويبقى بالصندوق العام».
+                 | What a finished or cancelled campaign holds and nobody drew
+                 | on moves to the general fund, by a person's decision, and
+                 | then waits on «توزيع المال العام» to be placed.
+                 */
+                Tables\Actions\Action::make('releaseSurplus')
+                    ->label(__('sanabel.campaign.release_surplus'))
+                    ->icon('heroicon-o-arrows-right-left')
+                    ->color('gray')
+                    ->visible(fn (Campaign $record) => in_array($record->status, ['completed', 'cancelled'], true)
+                        && (auth()->user()?->can_('manage_distribution') ?? false)
+                        && app(GeneralMoneyService::class)->campaignSurplus($record) > 0)
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (Campaign $record) => __('sanabel.campaign.release_surplus_help', [
+                        'amount' => number_format(app(GeneralMoneyService::class)->campaignSurplus($record)),
+                    ]))
+                    ->action(function (Campaign $record) {
+                        try {
+                            $released = app(GeneralMoneyService::class)->releaseCampaignSurplus($record, auth()->user());
+                        } catch (\RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title(__('sanabel.campaign.surplus_released', ['amount' => number_format($released)]))
+                            ->success()->send();
+                    }),
             ])
             ->defaultSort('id', 'desc')
             ->paginated([25, 50, 100]);

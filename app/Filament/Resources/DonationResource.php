@@ -5,12 +5,16 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\DonationResource\Pages;
 use App\Models\Campaign;
 use App\Models\Donation;
+use App\Models\DonationRefund;
+use App\Models\FeeRule;
 use App\Models\Fund;
 use App\Payments\PaymentGateway;
+use App\Services\DonationRefundService;
 use App\Services\DonationService;
 use App\Services\GeneralMoneyService;
 use App\Services\MediaService;
 use App\Services\Money;
+use App\Services\TransferCost;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -311,6 +315,95 @@ class DonationResource extends Resource
                     }),
 
                 /*
+                 | T-434 — «يرد مبلغ الخطأ. او عند الغاء. ويتحمل المتبرع رسوم
+                 | إعادة المبلغ. ويبقى بالصندوق العام ألا اذا طلب المتبرع رده.»
+                 |
+                 | The first of three hands. The donor asked; this writes the
+                 | request down with its figures frozen. Review and execution
+                 | are on «ردّ المبالغ للمتبرعين», by two other people.
+                 */
+                Tables\Actions\Action::make('prepareRefund')
+                    ->label(__('sanabel.refund.actions.prepare'))
+                    ->icon('heroicon-o-arrow-uturn-down')
+                    ->color('warning')
+                    ->visible(fn (Donation $record) => (auth()->user()?->can('prepare', DonationRefund::class) ?? false)
+                        && app(DonationRefundService::class)->mayPrepare($record))
+                    ->form(fn (Donation $record) => [
+                        Forms\Components\Placeholder::make('unspent')
+                            ->label(__('sanabel.refund.fields.unspent'))
+                            ->content(number_format(app(DonationRefundService::class)->unspent($record))
+                                .' '.Money::short($record->currency)),
+
+                        Forms\Components\Select::make('reason')
+                            ->label(__('sanabel.refund.fields.reason'))
+                            ->options(__('sanabel.refund.reasons'))
+                            ->required(),
+
+                        Forms\Components\DatePicker::make('requested_on')
+                            ->label(__('sanabel.refund.fields.requested_on'))
+                            ->default(now()->toDateString())
+                            ->maxDate(now()->toDateString())
+                            ->minDate($record->verified_at?->toDateString())
+                            ->required(),
+
+                        Forms\Components\TextInput::make('gross')
+                            ->label(__('sanabel.refund.fields.gross'))
+                            ->numeric()
+                            ->minValue(1)
+                            ->maxValue(app(DonationRefundService::class)->unspent($record))
+                            ->default(app(DonationRefundService::class)->unspent($record))
+                            ->suffix(Money::short($record->currency))
+                            ->live(onBlur: true)
+                            ->required(),
+
+                        Forms\Components\TextInput::make('channel')
+                            ->label(__('sanabel.refund.fields.channel'))
+                            ->datalist(fn () => FeeRule::query()->distinct()->orderBy('channel')->pluck('channel')->all())
+                            ->live(onBlur: true)
+                            ->maxLength(32)
+                            ->required(),
+
+                        Forms\Components\TextInput::make('wallet')
+                            ->label(__('sanabel.refund.fields.wallet'))
+                            ->default($record->donor?->wallet_encrypted)
+                            ->required(),
+
+                        Forms\Components\Textarea::make('note_ar')
+                            ->label(__('sanabel.refund.fields.note')),
+
+                        // What the donor receives, the fee being theirs.
+                        Forms\Components\Placeholder::make('fee_and_net')
+                            ->label(__('sanabel.refund.fields.net'))
+                            ->content(function (Forms\Get $get) {
+                                $gross = max(0, (int) $get('gross'));
+                                $fee = app(TransferCost::class)->fee($gross, (string) $get('channel'), now());
+
+                                return __('sanabel.refund.fee_and_net', [
+                                    'fee' => number_format($fee),
+                                    'net' => number_format($gross - $fee),
+                                ]);
+                            }),
+                    ])
+                    ->action(function (Donation $record, array $data) {
+                        try {
+                            app(DonationRefundService::class)->prepare($record, auth()->user(), [
+                                'reason' => $data['reason'],
+                                'requested_on' => $data['requested_on'],
+                                'gross' => (int) $data['gross'],
+                                'channel' => $data['channel'],
+                                'wallet' => $data['wallet'],
+                                'note_ar' => $data['note_ar'] ?? null,
+                            ]);
+                        } catch (\RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title(__('sanabel.refund.actions.prepared'))->success()->send();
+                    }),
+
+                /*
                  | T-371 — where money already in hand reaches the campaign it
                  | was given for.
                  |
@@ -330,8 +423,10 @@ class DonationResource extends Resource
                     ->icon('heroicon-o-megaphone')
                     ->color('info')
                     ->visible(fn (Donation $record) => (auth()->user()?->can_('manage_distribution') ?? false)
-                        && $record->designation === 'general'
+                        // T-434 — general money, or a finished campaign's
+                        // surplus released to the general fund.
                         && $record->status === 'verified'
+                        && app(GeneralMoneyService::class)->placeable($record)
                         && $record->reversal_of_id === null
                         && app(GeneralMoneyService::class)->remaining($record) > 0)
                     ->form(fn (Donation $record) => [

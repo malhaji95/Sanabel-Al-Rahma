@@ -60,7 +60,10 @@ class DonationPolicy
 
     public function reverse(User $user, Donation $donation): bool
     {
-        return $this->canWrite($user, 'verify_payment') && $donation->isVerified();
+        return $this->canWrite($user, 'verify_payment') && $donation->isVerified()
+            // T-434 — once a refund holds it, the full reversal is closed.
+            && ! $donation->reversal()->exists()
+            && ! $donation->liveRefund()->exists();
     }
 
     /** Rule 5 — a verified donation is never edited. */

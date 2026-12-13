@@ -441,6 +441,9 @@
                     <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.transfer.none') }}</p>
                 @endif
 
+                {{-- T-434 — read before the transfer, not after. --}}
+                <x-refund-policy />
+
                 @unless (auth()->user()?->givesAsThemselves())
                     <div>
                         <label class="field-label" for="gift-name">{{ __('sanabel.donation.donor') }}</label>

@@ -156,6 +156,9 @@
                         <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.transfer.none') }}</p>
                     @endif
 
+                    {{-- T-434 — read before the transfer, not after. --}}
+                    <x-refund-policy />
+
                     <div>
                         <label class="field-label" for="transaction-ref">
                             {{ __('sanabel.donation.transaction_ref') }}

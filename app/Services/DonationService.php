@@ -162,6 +162,12 @@ class DonationService
             throw new \RuntimeException('Only a verified donation can be reversed.');
         }
 
+        // T-434 — a donation answers once: not reversed whole after a refund
+        // took part of it, nor while a refund is being prepared against it.
+        if ($donation->reversal()->exists() || $donation->liveRefund()->exists()) {
+            throw new \RuntimeException(__('sanabel.donations.reverse_blocked'));
+        }
+
         return DB::transaction(function () use ($donation, $actorId, $reason) {
             $reversal = Donation::create([
                 'donor_id' => $donation->donor_id,

@@ -109,6 +109,9 @@
                     <p class="text-sm" style="color: var(--text-muted);">{{ __('sanabel.transfer.none') }}</p>
                 @endif
 
+                {{-- T-434 — read before the transfer, not after. --}}
+                <x-refund-policy />
+
                 {{-- T-108 — asked of a guest only. A signed-in donor already
                      has a name and a number on file, and asking again would
                      be the sign-in this page exists to avoid. --}}

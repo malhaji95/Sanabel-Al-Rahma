@@ -559,6 +559,16 @@ return [
         'exception_review_days' => 7,
 
         /*
+         | T-434 — «يرد مبلغ الخطأ. او عند الغاء ... ويبقى بالصندوق العام ألا
+         | اذا طلب المتبرع رده.» Days the donor has to ask for the unspent part
+         | back: from the day the money was confirmed for a wrong amount or a
+         | cancelled donation, from the day the campaign was cancelled for a
+         | cancelled campaign. Thirty was proposed and not objected to; the
+         | association changes it on the settings screen.
+         */
+        'refund_request_days' => 30,
+
+        /*
          | T-239 — «نحتاج قائمة أسباب منظمة» for reopening a file, 3 November.
          |
          | Their words, not ours, and a setting rather than a constant: the
