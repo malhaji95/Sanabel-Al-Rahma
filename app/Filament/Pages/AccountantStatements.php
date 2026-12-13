@@ -3,8 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Models\DonationImport;
+use App\Models\DonationImportRow;
 use App\Services\AccountantStatement;
-use Filament\Actions;
+use Filament\Actions\Action;
 use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -50,7 +51,7 @@ class AccountantStatements extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Actions\Action::make('upload')
+            Action::make('upload')
                 ->label(__('sanabel.statement.upload'))
                 ->icon('heroicon-o-arrow-up-tray')
                 ->form([
@@ -85,10 +86,80 @@ class AccountantStatements extends Page
     /** The statements, newest first, with their rows for the preview. */
     public function statements()
     {
-        return DonationImport::with(['rows' => fn ($q) => $q->orderBy('row_no'), 'uploader', 'approver'])
+        return DonationImport::with([
+            'rows' => fn ($q) => $q->orderBy('row_no'),
+            'rows.unknownProposer',
+            'rows.unknownApprover',
+            'uploader',
+            'approver',
+        ])
             ->latest('id')
             ->limit(20)
             ->get();
+    }
+
+    /**
+     * T-435 — the first hand: a line no donation answers to, proposed as a
+     * general donation from the unknown donor, with a written reason.
+     */
+    public function proposeUnknownAction(): Action
+    {
+        return Action::make('proposeUnknown')
+            ->label(__('sanabel.statement.unknown.propose'))
+            ->size('sm')
+            ->modalDescription(__('sanabel.statement.unknown.propose_help'))
+            ->form([
+                Forms\Components\Textarea::make('reason')
+                    ->label(__('sanabel.statement.unknown.reason'))
+                    ->required(),
+            ])
+            ->action(function (array $data, array $arguments) {
+                try {
+                    app(AccountantStatement::class)->proposeUnknown(
+                        DonationImportRow::findOrFail($arguments['row']),
+                        auth()->user(),
+                        (string) $data['reason'],
+                    );
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                Notification::make()->title(__('sanabel.statement.unknown.proposed'))->success()->send();
+            });
+    }
+
+    /**
+     * T-435 — the second hand, never the first: the line becomes a verified
+     * general donation from the unknown donor.
+     */
+    public function approveUnknownAction(): Action
+    {
+        return Action::make('approveUnknown')
+            ->label(__('sanabel.statement.unknown.approve'))
+            ->size('sm')
+            ->requiresConfirmation()
+            ->modalDescription(__('sanabel.statement.unknown.approve_help'))
+            ->visible(fn (array $arguments) => (int) (DonationImportRow::find($arguments['row'] ?? null)?->unknown_proposed_by)
+                !== (int) auth()->id())
+            ->action(function (array $arguments) {
+                try {
+                    $donation = app(AccountantStatement::class)->approveUnknown(
+                        DonationImportRow::findOrFail($arguments['row']),
+                        auth()->user(),
+                    );
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->persistent()->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title(__('sanabel.statement.unknown.approved', ['ref' => $donation->reference_no]))
+                    ->success()
+                    ->send();
+            });
     }
 
     public function approve(int $id): void

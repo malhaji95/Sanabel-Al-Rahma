@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 class Donor extends Model
 {
@@ -50,7 +52,39 @@ class Donor extends Model
             'phone_encrypted' => 'encrypted',
             'wallet_encrypted' => 'encrypted',
             'donations_count' => 'integer',
+            'is_unknown' => 'boolean',
         ];
+    }
+
+    /**
+     * T-435 — «متبرع غير معروف»: the donor of a statement line nobody claimed.
+     *
+     * One row, marked by `is_unknown` and held to one by a partial unique
+     * index. Created the first time a line is approved rather than seeded.
+     * If two approvals race to create it, the index refuses the second and
+     * it reads the first.
+     */
+    public static function unknown(): self
+    {
+        $existing = static::where('is_unknown', true)->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        try {
+            return DB::transaction(function () {
+                $donor = (new static)->forceFill([
+                    'is_unknown' => true,
+                    'name_ar' => __('sanabel.statement.unknown_donor'),
+                ]);
+                $donor->save();
+
+                return $donor;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return static::where('is_unknown', true)->firstOrFail();
+        }
     }
 
     public function user(): BelongsTo

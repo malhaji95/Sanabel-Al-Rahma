@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Donation;
 use App\Models\DonationImport;
+use App\Models\DonationImportRow;
+use App\Models\Donor;
+use App\Models\Fund;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -24,9 +28,15 @@ use RuntimeException;
  | hand approves. Only then does the matched half walk the verification path
  | that money has always walked.
  |
- | What this never does is create a donation. `donations.donor_id` is
- | required, a bank statement names no donor, and inventing a rule that ties a
- | statement line to a donor is not ours to invent.
+ | Reading and approving a statement never creates a donation.
+ | `donations.donor_id` is required, a bank statement names no donor, and
+ | inventing a rule that ties a statement line to a donor is not ours to invent.
+ |
+ | T-435 — item 22. The association answered that question itself: a line no
+ | donation answers to stays pending, and the accountant may record it as a
+ | general donation from «متبرع غير معروف», with a written reason and a second
+ | person's approval. That is `proposeUnknown` then `approveUnknown`, and it
+ | is the only way a statement line becomes a donation.
  */
 class AccountantStatement
 {
@@ -147,6 +157,132 @@ class AccountantStatement
             ])->save();
 
             return $verified;
+        });
+    }
+
+    /**
+     * T-435 — the first hand: a `no_match` line of an approved statement is
+     * proposed as a general donation from the unknown donor, with a reason.
+     * Writes no money.
+     */
+    public function proposeUnknown(DonationImportRow $row, User $maker, string $reason): DonationImportRow
+    {
+        if (! $maker->can_('verify_payment')) {
+            throw new RuntimeException(__('sanabel.statement.unknown.not_allowed'));
+        }
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException(__('sanabel.statement.unknown.reason_required'));
+        }
+
+        return DB::transaction(function () use ($row, $maker, $reason) {
+            $row = DonationImportRow::lockForUpdate()->findOrFail($row->getKey());
+
+            if ($row->import?->status !== 'approved') {
+                throw new RuntimeException(__('sanabel.statement.unknown.import_not_approved'));
+            }
+
+            if ($row->outcome !== DonationImportRow::NO_MATCH) {
+                throw new RuntimeException(__('sanabel.statement.unknown.not_unmatched'));
+            }
+
+            // The donations table holds one currency and would refuse the row.
+            if ($row->currency !== null && $row->currency !== config('sanabel.currency')) {
+                throw new RuntimeException(__('sanabel.statement.unknown.foreign_currency'));
+            }
+
+            if ((int) $row->amount <= 0) {
+                throw new RuntimeException(__('sanabel.statement.unknown.not_positive'));
+            }
+
+            $row->forceFill([
+                'outcome' => DonationImportRow::UNKNOWN_PROPOSED,
+                'unknown_reason_ar' => $reason,
+                'unknown_proposed_by' => $maker->getKey(),
+                'unknown_proposed_at' => now(),
+            ])->save();
+
+            // The reference and the figure, and nothing about anybody (rule 10).
+            AuditLog::create([
+                'actor_id' => $maker->getKey(),
+                'actor_role' => $maker->role?->key,
+                'action' => 'statement_line_unknown_proposed',
+                'entity_type' => DonationImportRow::class,
+                'entity_id' => $row->getKey(),
+                'before_json' => ['outcome' => DonationImportRow::NO_MATCH],
+                'after_json' => [
+                    'outcome' => $row->outcome,
+                    'transaction_ref' => $row->transaction_ref,
+                    'amount' => $row->amount,
+                ],
+                'reason_ar' => $reason,
+            ]);
+
+            return $row;
+        });
+    }
+
+    /**
+     * T-435 — the second hand: somebody other than the proposer approves, and
+     * the line becomes a general donation from the unknown donor to the
+     * general fund, verified at once and by the approver.
+     *
+     * It walks `DonationService::record` then `verify`, the paths every
+     * donation walks. Rule 1 is the unique index on `transaction_ref`: a
+     * reference already held by another donation is refused with the usual
+     * «review» message, and the whole step rolls back.
+     */
+    public function approveUnknown(DonationImportRow $row, User $checker): Donation
+    {
+        if (! $checker->can_('verify_payment')) {
+            throw new RuntimeException(__('sanabel.statement.unknown.not_allowed'));
+        }
+
+        return DB::transaction(function () use ($row, $checker) {
+            $row = DonationImportRow::lockForUpdate()->findOrFail($row->getKey());
+
+            if ($row->outcome !== DonationImportRow::UNKNOWN_PROPOSED) {
+                throw new RuntimeException(__('sanabel.statement.unknown.not_proposed'));
+            }
+
+            if ((int) $row->unknown_proposed_by === (int) $checker->getKey()) {
+                throw new RuntimeException(__('sanabel.statement.unknown.checker_not_independent'));
+            }
+
+            $donation = $this->donations->record([
+                'donor_id' => Donor::unknown()->getKey(),
+                'amount' => $row->amount,
+                'currency' => config('sanabel.currency'),
+                'transaction_ref' => $row->transaction_ref,
+                'designation' => 'general',
+                'fund_id' => Fund::byKey(Fund::OPERATIONAL)->id,
+            ]);
+
+            $donation = $this->donations->verify($donation, $checker->getKey());
+
+            $row->forceFill([
+                'outcome' => DonationImportRow::RECORDED_UNKNOWN,
+                'donation_id' => $donation->getKey(),
+                'unknown_approved_by' => $checker->getKey(),
+                'unknown_approved_at' => now(),
+            ])->save();
+
+            AuditLog::create([
+                'actor_id' => $checker->getKey(),
+                'actor_role' => $checker->role?->key,
+                'action' => 'statement_line_unknown_approved',
+                'entity_type' => DonationImportRow::class,
+                'entity_id' => $row->getKey(),
+                'before_json' => ['outcome' => DonationImportRow::UNKNOWN_PROPOSED],
+                'after_json' => [
+                    'outcome' => $row->outcome,
+                    'donation_id' => $donation->getKey(),
+                ],
+            ]);
+
+            return $donation;
         });
     }
 

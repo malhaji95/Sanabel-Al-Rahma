@@ -45,6 +45,7 @@
                             <th class="p-2 text-start">{{ __('sanabel.donation.amount') }}</th>
                             <th class="p-2 text-start">{{ __('sanabel.statement.uploaded_at') }}</th>
                             <th class="p-2 text-start">{{ __('sanabel.beneficiary.status') }}</th>
+                            <th class="p-2 text-start">{{ __('sanabel.statement.unknown.action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -58,11 +59,42 @@
                                 </td>
                                 <td class="p-2 tabular-nums">{{ $row->received_on?->format('Y-m-d') ?? '—' }}</td>
                                 <td class="p-2">
-                                    <x-filament::badge
-                                        :color="$row->outcome === 'ready' ? 'success' : ($row->outcome === 'already_verified' ? 'gray' : 'warning')"
-                                    >
+                                    @php
+                                        $badge = match ($row->outcome) {
+                                            'ready', 'recorded_unknown' => 'success',
+                                            'already_verified' => 'gray',
+                                            'unknown_proposed' => 'info',
+                                            default => 'warning',
+                                        };
+                                    @endphp
+                                    <x-filament::badge :color="$badge">
                                         {{ __('sanabel.statement.outcomes.'.$row->outcome) }}
                                     </x-filament::badge>
+                                </td>
+                                {{--
+                                    T-435 — a line no donation answers to: one hand proposes it
+                                    as a general donation from the unknown donor, another approves.
+                                --}}
+                                <td class="p-2 text-xs">
+                                    @if ($row->outcome === 'no_match' && $import->status === 'approved')
+                                        {{ ($this->proposeUnknownAction)(['row' => $row->id]) }}
+                                    @elseif (in_array($row->outcome, ['unknown_proposed', 'recorded_unknown'], true))
+                                        <p>{{ $row->unknown_reason_ar }}</p>
+                                        <p class="text-gray-500 dark:text-gray-400">
+                                            {{ __('sanabel.statement.unknown.proposed_by') }}: {{ $row->unknownProposer?->name ?? '—' }}
+                                            · {{ $row->unknown_proposed_at?->format('Y-m-d H:i') }}
+                                        </p>
+                                        @if ($row->outcome === 'recorded_unknown')
+                                            <p class="text-gray-500 dark:text-gray-400">
+                                                {{ __('sanabel.statement.unknown.approved_by') }}: {{ $row->unknownApprover?->name ?? '—' }}
+                                                · {{ $row->unknown_approved_at?->format('Y-m-d H:i') }}
+                                            </p>
+                                        @elseif ((int) $row->unknown_proposed_by === (int) auth()->id())
+                                            <p class="text-gray-500 dark:text-gray-400">{{ __('sanabel.statement.unknown.awaiting_other') }}</p>
+                                        @else
+                                            {{ ($this->approveUnknownAction)(['row' => $row->id]) }}
+                                        @endif
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach
