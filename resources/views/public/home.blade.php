@@ -233,30 +233,6 @@
         </div>
     @endif
 
-    {{-- ---------- giving, without leaving the page -----------------------
-         T-409 — «موضوع التبرع السريع ممكن تضيفه على الصفحة الرئيسية»,
-         12 December.
-
-         The screen T-108 built — two fields and no sign-in — placed where a
-         visitor already is rather than one click away. It is the same
-         component, so there is one quick donation in this system and not a
-         copy of one on the front page: the wallet, the duplicate-reference
-         refusal and the receipt are whatever that screen's are.
-
-         Its own heading is turned off, because this band carries one and a
-         page has one first heading.
-    --------------------------------------------------------------------- --}}
-    @feature('general_donation')
-        <section id="quick-donate" class="mt-10 scroll-mt-24">
-            <h2 class="text-xl">{{ __('sanabel.public.general_donation') }}</h2>
-            <p class="mb-4 mt-1 text-sm" style="color: var(--text-muted);">
-                {{ __('sanabel.public.general_donation_short') }}
-            </p>
-
-            <livewire:general-donation :show-heading="false" />
-        </section>
-    @endfeature
-
     {{-- ---------- the figures --------------------------------------------
          T-99 — each counter has its own switch on the settings screen, so the
          association turns one off without losing the rest. The money ones read

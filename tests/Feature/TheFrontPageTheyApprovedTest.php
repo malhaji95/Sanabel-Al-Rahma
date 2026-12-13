@@ -125,9 +125,11 @@ it('gives a telephone the bar of five their page gives it', function () {
         expect($this->html)->toContain(__('sanabel.public.tabbar.'.$key));
     }
 
-    // And the sticky donate button steps aside for it rather than landing on
-    // top of it: from `sm` upwards only.
-    expect($this->html)->toContain('hidden print:hidden sm:block');
+    // And the quick-donate tab does not land on it: since T-415 it sits half
+    // way down the screen's edge, which is clear of the bar at the foot.
+    expect($this->html)->toContain('data-quick-donate-tab')
+        ->toContain('top-1/2')
+        ->not->toContain('fixed bottom-5 end-5');
 });
 
 it('opens a drawer of seven doors from the bar', function () {

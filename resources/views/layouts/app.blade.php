@@ -312,30 +312,35 @@
         T-103 — the donate button that follows the page.
 
         Asked for on 15 October: «نحتاج سهم تبع الدفع المباشر يمشي معه في
-        الشاشة لما يطلع في الشاشة أو ينزل». It appears once the visitor has
-        scrolled past the offer at the top, so it is an second chance rather
-        than a thing in the way, and it is not drawn on the page it leads to.
+        الشاشة لما يطلع في الشاشة أو ينزل».
 
-        It is a link, not a script: with Alpine unavailable it still works,
-        it is simply always visible.
+        T-415 — and given its shape on 13 December, with a picture: «التبرع
+        السريع يكون بهالشكل وليس على الواجهة مباشر بل انما زر متل floating
+        button». A tab held to the screen's right edge, half way down, with
+        its name and a plus. It replaces T-409, which had put the whole
+        quick-donation form on the front page; the association wants the door,
+        not the room.
+
+        It used to wait until the visitor had scrolled 400 pixels, and it was
+        hidden on telephones so as not to land on the bar of five at the foot
+        of the screen. Half way down the edge it lands on nothing, so it is
+        there from the first screen and on every size. Still a plain link: it
+        works with no script at all, and it is not drawn on the page it leads
+        to, where it would only reload what the visitor is reading.
     --}}
     @unless (request()->routeIs('donate.general'))
-        <div
-            x-data="{ shown: false }"
-            x-init="shown = window.scrollY > 400; window.addEventListener('scroll', () => shown = window.scrollY > 400, { passive: true })"
-            x-show="shown"
-            x-cloak
-            x-transition.opacity
-            class="fixed bottom-5 end-5 z-40 hidden print:hidden sm:block"
-        >
-            @feature('general_donation')
+        @feature('general_donation')
             <a href="{{ route('donate.general') }}"
-               class="btn-primary inline-flex items-center gap-2 !rounded-full text-sm shadow-lg no-underline sm:text-base">
-                <x-brand.icon name="hand-heart" class="h-4 w-4 sm:h-5 sm:w-5" />
-                {{ __('sanabel.public.donate_sticky') }}
+               data-quick-donate-tab
+               class="fixed start-0 top-1/2 z-40 flex -translate-y-1/2 items-center gap-2 rounded-e-xl border border-s-0 py-1.5 pe-1.5 ps-3 text-sm font-semibold no-underline shadow-lg print:hidden"
+               style="background-color: var(--card); color: var(--text); border-color: var(--border);">
+                <span>{{ __('sanabel.public.donate_sticky') }}</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg"
+                      style="background-color: var(--brand-green-dark, #103a28); color: #ffffff;">
+                    <x-brand.icon name="plus-circle" class="h-5 w-5" />
+                </span>
             </a>
-            @endfeature
-        </div>
+        @endfeature
     @endunless
 
     {{-- T-327 — the bar their page puts at the foot of a telephone: five

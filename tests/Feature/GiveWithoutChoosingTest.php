@@ -178,7 +178,7 @@ it('names the three figures on a project instead of printing a fraction', functi
         ->and($campaign->goal_amount)->toBe(60_000);
 });
 
-it('offers the donate button once the page has been scrolled, and not on the page it leads to', function () {
+it('offers the quick-donate tab on the page, and not on the page it leads to', function () {
     $home = $this->get(route('home'))->assertOk()->getContent();
 
     expect($home)->toContain(route('donate.general'))
@@ -188,11 +188,12 @@ it('offers the donate button once the page has been scrolled, and not on the pag
      | Not drawn on its own destination: a button that reloads the page the
      | visitor is already reading is noise.
      |
-     | Measured on the floating wrapper rather than on its words, because
+     | Measured on the tab's own marker rather than on its words, because
      | T-108 renamed the button to «تبرع سريع» — which is also the heading of
      | the page it leads to, so counting the words would count the heading.
+     | (T-415 moved it from the bottom corner to the edge; the marker stays.)
      */
-    $floating = 'fixed bottom-5 end-5';
+    $floating = 'data-quick-donate-tab';
 
     expect($home)->toContain($floating);
 

@@ -14,12 +14,7 @@
          they transfer rather than after, that the money goes to it. Without
          this the page read as general giving and the campaign's bar stayed at
          zero while the association had the money in hand. --}}
-    {{-- T-409 — the front page draws its own heading over this band, and a
-         page has one first heading. Everything else on the screen is the
-         same screen. --}}
-    @if (! $showHeading)
-        {{-- Nothing: the band above it has already said what this is. --}}
-    @elseif ($campaign)
+    @if ($campaign)
         <h1 class="text-xl">{{ __('sanabel.donate_to.heading', ['campaign' => $campaign->title_ar]) }}</h1>
         <p class="mt-2 text-sm leading-relaxed" style="color: var(--text-muted);">
             {{ __('sanabel.donate_to.help') }}
