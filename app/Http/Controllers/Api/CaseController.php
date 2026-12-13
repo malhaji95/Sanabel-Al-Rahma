@@ -7,8 +7,10 @@ use App\Models\Beneficiary;
 use App\Services\AuditTrail;
 use App\Services\CaseService;
 use App\Services\DuplicateService;
+use App\Services\PermissionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /** Internal, full-case routes. A donor never reaches these — the Policy denies them. */
 class CaseController extends Controller
@@ -67,6 +69,15 @@ class CaseController extends Controller
             'support_type' => ['required', 'in:monthly,one_time'],
             'phone' => ['nullable', 'string', 'max:32'],
         ]);
+
+        /*
+         | T-414 — the region had only to exist. A delegate could file a family
+         | in any village of the governorate, and one with no region could file
+         | anywhere at all. It now has to be one the account covers.
+         */
+        if (! app(PermissionService::class)->coversRegion($request->user(), (int) $validated['region_id'])) {
+            throw ValidationException::withMessages(['region_id' => __('sanabel.region.outside_scope')]);
+        }
 
         app(DuplicateService::class)->guardAgainstDuplicate($validated['national_id']);
 

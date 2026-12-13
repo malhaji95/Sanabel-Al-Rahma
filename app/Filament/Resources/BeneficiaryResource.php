@@ -3054,8 +3054,8 @@ class BeneficiaryResource extends Resource
         $term = trim((string) ($livewire->tableSearch ?? ''));
         $user = auth()->user();
 
-        if ($term === '' || ! $user?->region_id
-            || ! in_array($user->role?->key, RegionScope::SCOPED_ROLES, true)) {
+        // T-414 — with no region every file is outside, so the hint holds too.
+        if ($term === '' || ! RegionScope::limits($user)) {
             return false;
         }
 

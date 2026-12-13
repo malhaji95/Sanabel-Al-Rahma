@@ -134,6 +134,16 @@ class AppServiceProvider extends ServiceProvider
             fn (): ViewView => view('filament.components.upload-guard'),
         );
 
+        /*
+         | T-414 — and on every panel, the reason an account limited to a
+         | region with none chosen sees empty lists. Drawn only for that
+         | account; see the view.
+         */
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::TOPBAR_BEFORE,
+            fn (): ViewView => view('filament.components.region-unassigned'),
+        );
+
         $this->registerRateLimits();
 
         /*

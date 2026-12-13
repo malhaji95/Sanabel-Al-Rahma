@@ -221,8 +221,12 @@ class DonorCaseList
     {
         $user = Auth::user();
 
-        return $user && in_array($user->role?->key, RegionScope::SCOPED_ROLES, true) && $user->region_id
-            ? 'region-'.$user->region_id
-            : 'all';
+        // T-414 — a limited account with no region sees nothing, so it must
+        // not share the entry of the accounts that see everything.
+        if (! RegionScope::limits($user)) {
+            return 'all';
+        }
+
+        return $user->region_id ? 'region-'.$user->region_id : 'region-none';
     }
 }

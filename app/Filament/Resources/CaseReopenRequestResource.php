@@ -53,7 +53,9 @@ class CaseReopenRequestResource extends Resource
     {
         $user = auth()->user();
 
-        if (! in_array($user?->role?->key, RegionScope::SCOPED_ROLES, true) || ! $user->region_id) {
+        // T-414 — a limited account with no region is still limited: it
+        // reaches its files through the family's region, and has none.
+        if (! RegionScope::limits($user)) {
             return parent::getEloquentQuery();
         }
 

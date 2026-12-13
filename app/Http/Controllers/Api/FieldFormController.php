@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Region;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,11 @@ class FieldFormController extends Controller
     public function show(Request $request): JsonResponse
     {
         abort_unless($request->user()->can_('record_visit'), 403, __('sanabel.permissions.denied'));
+
+        // T-414 — an account limited to a region with none chosen used to be
+        // offered every region, and its families were filed wherever the
+        // telephone said. It is refused, with the reason, until it is placed.
+        abort_if(RegionScope::unplaced($request->user()), 403, __('sanabel.region.unassigned_body'));
 
         return response()->json([
             'version' => $this->version(),
