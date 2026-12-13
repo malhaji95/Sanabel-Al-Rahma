@@ -14,7 +14,13 @@ use Illuminate\Database\Seeder;
  */
 class RoleAndPermissionSeeder extends Seeder
 {
-    /** role key => [permission key => scope]. Mirrors the matrix in docs/04-permissions.md. */
+    /**
+     * role key => [permission key => scope]. Mirrors the matrix in docs/04-permissions.md.
+     *
+     * T-443 — read through matrix() below, because two things apply it: this
+     * seeder on a fresh database, and `sanabel:permissions-add-missing` on a
+     * live one. One copy, so the two cannot disagree.
+     */
     private const MATRIX = [
         'beneficiary' => [
             'view_full_case' => 'own',
@@ -401,20 +407,39 @@ class RoleAndPermissionSeeder extends Seeder
 
         $permissions = Permission::pluck('id', 'key');
 
-        foreach (self::MATRIX as $roleKey => $grants) {
-            $role = Role::updateOrCreate(
-                ['key' => $roleKey],
-                // T-432 — the names live in lang/ar, copied there verbatim.
-                ['name_ar' => __('sanabel.role_names.'.$roleKey), 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)],
+        foreach (self::matrix($permissions->keys()->all()) as $roleKey => $grants) {
+            $role = Role::updateOrCreate(['key' => $roleKey], self::roleAttributes($roleKey));
+
+            $role->permissions()->sync(
+                collect($grants)->mapWithKeys(fn ($scope, $key) => [$permissions[$key] => ['scope' => $scope]])->all()
             );
-
-            $sync = $grants === 'all'
-                ? $permissions->except(self::NOT_GRANTED_BY_ALL)->mapWithKeys(fn ($id) => [$id => ['scope' => 'all']])->all()
-                : collect($grants)
-                    ->mapWithKeys(fn ($scope, $key) => [$permissions[$key] => ['scope' => $scope]])
-                    ->all();
-
-            $role->permissions()->sync($sync);
         }
+    }
+
+    /**
+     * T-443 — the matrix as it is applied: role key => [permission key => scope],
+     * with an 'all' role expanded over the keys given, less NOT_GRANTED_BY_ALL.
+     *
+     * @param  array<int,string>  $permissionKeys  the keys that exist
+     * @return array<string,array<string,string>>
+     */
+    public static function matrix(array $permissionKeys): array
+    {
+        $resolved = [];
+
+        foreach (self::MATRIX as $roleKey => $grants) {
+            $resolved[$roleKey] = $grants === 'all'
+                ? array_fill_keys(array_values(array_diff($permissionKeys, self::NOT_GRANTED_BY_ALL)), 'all')
+                : $grants;
+        }
+
+        return $resolved;
+    }
+
+    /** T-443 — the columns a role row is created with. */
+    public static function roleAttributes(string $roleKey): array
+    {
+        // T-432 — the names live in lang/ar, copied there verbatim.
+        return ['name_ar' => __('sanabel.role_names.'.$roleKey), 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)];
     }
 }

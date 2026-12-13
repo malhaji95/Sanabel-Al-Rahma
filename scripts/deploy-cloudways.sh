@@ -124,6 +124,14 @@ trap 'printf "\n\033[1;31m!! failed — bringing the site back up\033[0m\n"; cd 
 $PHP artisan optimize:clear
 $PHP artisan migrate --force
 
+# T-443 — the roles and permission keys this release added, and only those.
+# The seeder would put back every grant the association removed, so it is
+# never run here; this adds what is missing and leaves every existing grant
+# exactly as it is. A failure stops the release, with the site brought back
+# up by the trap, rather than going live with screens nobody can open.
+$PHP artisan sanabel:permissions-add-missing \
+    || { echo "adding the new roles and permission keys failed — the release stopped here" >&2; false; }
+
 say "6/8  Caches"
 $PHP artisan config:cache
 $PHP artisan route:cache
