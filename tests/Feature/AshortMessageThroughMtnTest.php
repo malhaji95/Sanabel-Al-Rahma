@@ -256,8 +256,24 @@ it('never lets the password reach the row, a log or the reply it keeps', functio
         ->and(json_encode($row->getAttributes()))->not->toContain(FAKE_SMS_PASS)
         ->and(MtnSms::clean('x '.urlencode(FAKE_SMS_PASS).' y'))->not->toContain(FAKE_SMS_PASS);
 
+    // A password with characters an HTML page or a query string rewrites.
+    config()->set('services.mtn_sms.pass', 'a&b<c d');
+    foreach (['a&b<c d', 'a%26b%3Cc+d', 'a%26b%3Cc%20d', 'a&amp;b&lt;c d', 'a%26b%3Cc+d'] as $echoed) {
+        expect(MtnSms::clean('echo '.$echoed.' end'))->toBe('echo *** end');
+    }
+
     Log::shouldNotHaveReceived('error');
     Log::shouldNotHaveReceived('log');
+});
+
+it('does not follow a redirect with the password in the address', function () {
+    smsOn();
+    Http::fake(['*' => Http::response('', 302, ['Location' => 'http://elsewhere.example/']), 'elsewhere.example/*' => Http::response('caught', 200)]);
+
+    $result = app(MtnSms::class)->send('963933123456', 'رسالة');
+
+    expect($result['sent'])->toBeFalse()->and($result['error'])->toBe('http_302');
+    Http::assertSentCount(1);
 });
 
 function smsSettingsAs(User $user)

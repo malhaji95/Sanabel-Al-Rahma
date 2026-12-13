@@ -128,8 +128,14 @@ final class MtnSms
         }
 
         try {
+            /*
+             | Redirects are not followed: a 3xx is a reply to record, not an
+             | invitation to send the same address — password and all — on
+             | to wherever the Location header points.
+             */
             $response = Http::timeout(20)
                 ->connectTimeout(10)
+                ->withoutRedirecting()
                 ->get((string) config('services.mtn_sms.url'), [
                     'User' => (string) config('services.mtn_sms.user'),
                     'Pass' => (string) config('services.mtn_sms.pass'),
@@ -171,7 +177,11 @@ final class MtnSms
                 continue;
             }
 
-            $reply = str_ireplace(array_unique([$secret, urlencode($secret), rawurlencode($secret)]), '***', $reply);
+            // As typed, as a query string writes it, and as an HTML page would.
+            $spellings = [$secret, urlencode($secret), rawurlencode($secret)];
+            $spellings = array_merge($spellings, array_map(fn (string $spelling) => e($spelling), $spellings));
+
+            $reply = str_ireplace(array_unique($spellings), '***', $reply);
         }
 
         $reply = (string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $reply);
