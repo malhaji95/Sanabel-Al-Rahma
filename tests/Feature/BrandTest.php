@@ -251,6 +251,31 @@ it('brands every panel with the identity logo, colours and typeface', function (
     }
 });
 
+/*
+ | T-444 — the panels' font stylesheet came out as http:// behind the
+ | platform's https proxy. Its address was built with asset() while the panel
+ | was being configured, which is before TrustProxies has read
+ | X-Forwarded-Proto, so it took the scheme of a plain-http request; the
+ | browser then refused it as mixed content and the panel fell back to
+ | another typeface.
+ */
+it('links the panel typeface over https, or relatively, behind the trusted proxy', function () {
+    foreach (['admin', 'association', 'provider'] as $path) {
+        $html = $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-Port' => '443'])
+            ->get("/{$path}/login")
+            ->assertOk()
+            ->getContent();
+
+        preg_match('~href="([^"]*fonts/ibm-plex-sans-arabic\.css)"~', $html, $match);
+
+        expect($match)->not->toBeEmpty("{$path}: no font stylesheet on the login page")
+            ->and($match[1])->not->toStartWith('http:')
+            ->and($match[1])->not->toStartWith('//')
+            ->and(str_starts_with($match[1], '/') || str_starts_with($match[1], 'https://'))->toBeTrue("{$path}: {$match[1]}");
+    }
+});
+
 it('keeps no hardcoded brand colour outside the brand config and stylesheet', function () {
     $offenders = [];
 

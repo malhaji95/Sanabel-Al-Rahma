@@ -52,9 +52,11 @@ class AssociationPanelProvider extends PanelProvider
                 'warning' => Color::hex(config('brand.colors.gold')),
             ])
             // Self-hosted, so the panels do not depend on an outside font host.
+            // T-444 — a path, not asset(): this runs before TrustProxies, so
+            // asset() here took the scheme of the proxy's plain-http hop.
             ->font(
                 config('brand.font.family'),
-                url: asset('fonts/ibm-plex-sans-arabic.css'),
+                url: '/fonts/ibm-plex-sans-arabic.css',
                 provider: LocalFontProvider::class,
             )
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
