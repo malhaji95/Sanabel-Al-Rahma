@@ -137,6 +137,12 @@ class PermissionService
          | everyone who opens the file. MedicalAccess reads the scope.
          */
         'view_medical_details',
+        /*
+         | T-436 — item 24: the printed impact report for large donors and
+         | partner bodies, aggregate numbers only. A read, so the board's
+         | read-only role can hold it.
+         */
+        'view_impact_report',
     ];
 
     public function has(?User $user, string $permissionKey): bool

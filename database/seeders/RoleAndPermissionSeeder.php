@@ -109,6 +109,8 @@ class RoleAndPermissionSeeder extends Seeder
             'reconcile_disbursement' => 'all',
             'verify_payment' => 'all', 'view_masked_case' => 'all',
             'view_reports' => 'all', 'file_complaint' => 'own',
+            // T-436 — item 24, the impact report: finance.
+            'view_impact_report' => 'all',
         ],
         // Publishes news, pages and banners. Deliberately has no
         // view_full_case and no upload_media: managing content must not open
@@ -125,6 +127,8 @@ class RoleAndPermissionSeeder extends Seeder
         'council' => [
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
+            // T-436 — item 24, the impact report: the board.
+            'view_impact_report' => 'all',
         ],
 
         /*
@@ -197,6 +201,10 @@ class RoleAndPermissionSeeder extends Seeder
             // directors, their deputies, and the chairman with his deputy
             // (who hold it through 'all').
             'refer_to_sharia' => 'all',
+            // T-436 — item 24, the impact report: the director, his deputy,
+            // the board and finance. The chairman and his deputy hold it
+            // through 'all'.
+            'view_impact_report' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -220,6 +228,8 @@ class RoleAndPermissionSeeder extends Seeder
             'waive_conflict' => 'all',
             // T-432
             'refer_to_sharia' => 'all',
+            // T-436
+            'view_impact_report' => 'all',
         ],
 
         'deputy_area_supervisor' => [

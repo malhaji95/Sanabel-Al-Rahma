@@ -26,10 +26,11 @@ use Illuminate\Support\Facades\Auth;
  * edit screen of a file is a read like the view screen, and opening a family
  * paper goes through a door that writes it down (FamilyDocumentController).
  *
- * Printing still has nothing to attach to: no panel has a print view or a
- * PDF. The one print button is the donor's own public receipt, which carries
- * no family's details, and logging it would take a script in the browser.
- * The day a print view is built it writes `exported` here.
+ * T-436 — the first print view is the impact report (item 24), and its print
+ * button writes `exported` here, with the page as the entity and the filters
+ * as the context. The donor's own public receipt is still not logged: it
+ * carries no family's details, and logging it would take a script in the
+ * browser.
  *
  * What is deliberately still NOT logged: every masked card a donor scrolls
  * past, every list a desk opens, every glance at the staff handbook. T-291

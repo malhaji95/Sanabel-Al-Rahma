@@ -934,6 +934,15 @@ return [
          | without a release.
          */
         'story_title' => 'hope',
+
+        /*
+         | T-436 — item 24: the impact report printed for large donors and
+         | partner bodies shows aggregates only, and any count below a
+         | threshold the association sets (default 5) is hidden. A count from
+         | 1 to this number less one is printed as «أقل من 5», and an amount
+         | whose families are hidden is hidden with them.
+         */
+        'impact_report_min_cell' => 5,
     ],
 
     /*

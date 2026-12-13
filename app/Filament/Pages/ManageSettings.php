@@ -35,6 +35,8 @@ class ManageSettings extends Page implements HasForms
         'notification_retry_max_attempts',
         'notification_retry_backoff_minutes',
         'notification_send_lease_minutes',
+        // T-436 — a threshold of zero would print every small count.
+        'impact_report_min_cell',
     ];
 
     /** T-431 — settings that take a range rather than "any number": [min, max]. */
