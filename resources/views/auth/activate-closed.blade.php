@@ -4,6 +4,8 @@
 --}}
 @extends('layouts.app')
 @section('title', __('sanabel.family_activation.closed_title'))
+{{-- The token is the secret: a preview card names the site, not this address. --}}
+@section('share_url', url('/'))
 
 @section('content')
     <div class="mx-auto max-w-md">

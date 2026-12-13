@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ActivationRefused;
 use App\Filament\Resources\BeneficiaryResource\Pages\ViewBeneficiary;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Services\FamilyActivation;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
@@ -107,12 +109,12 @@ it('says so when the family already has an account, and when the file is not liv
         ->assertNotified(__('sanabel.family_activation.refused'));
 
     expect(fn () => t442Issue($this->case->refresh(), $this->delegate))
-        ->toThrow(RuntimeException::class, __('sanabel.family_activation.already_active'));
+        ->toThrow(ActivationRefused::class, __('sanabel.family_activation.already_active'));
 
     $draft = familyOf($this->region, attributes: ['status' => 'pending_visit']);
 
     expect(fn () => t442Issue($draft, $this->delegate))
-        ->toThrow(RuntimeException::class, __('sanabel.family_activation.file_not_live'))
+        ->toThrow(ActivationRefused::class, __('sanabel.family_activation.file_not_live'))
         ->and(FamilyActivationLink::count())->toBe(0);
 });
 
@@ -214,8 +216,9 @@ it('answers an unknown token exactly as it answers a dead one', function () {
     $usedPage = $this->get('/activate/'.$token)->assertNotFound()->getContent();
     $unknownPage = $this->get('/activate/'.$unknown)->assertNotFound()->getContent();
 
-    // The page's own address is printed in its head; apart from that, nothing.
-    expect(str_replace($unknown, '', $unknownPage))->toBe(str_replace($token, '', $usedPage));
+    // Not even its own address: the page is the same, byte for byte.
+    expect($unknownPage)->toBe($usedPage)
+        ->and($usedPage)->not->toContain($token);
 });
 
 it('throttles the address on top of the tries per link', function () {
@@ -223,7 +226,9 @@ it('throttles the address on top of the tries per link', function () {
         $this->get('/activate/'.Str::random(64))->assertNotFound();
     }
 
-    $this->get('/activate/'.Str::random(64))->assertStatus(429);
+    $this->get('/activate/'.Str::random(64))->assertStatus(429)
+        ->assertSee(__('sanabel.errors.429_title'))
+        ->assertSee('dir="rtl"', false);
 });
 
 it('writes neither the token, the digits nor the national number into a log or an audit row', function () {
@@ -258,4 +263,94 @@ it('writes neither the token, the digits nor the national number into a log or a
         expect($audit)->not->toContain($secret)
             ->and(implode("\n", $logged))->not->toContain($secret);
     }
+});
+
+/*
+ | The review of the first commit.
+ */
+
+it('reads Arabic-Indic digits as the digits they are', function () {
+    $token = t442Issue($this->case, $this->delegate);
+
+    t442Answer($token, '٧٣٩١')->assertRedirect(route('family.portal'));
+
+    expect($this->case->refresh()->user_id)->not->toBeNull();
+});
+
+it('reads a national number the field app stored in Arabic-Indic digits', function () {
+    $this->case->forceFill(['national_id_encrypted' => '٠٥٥٥٠٠٠٧٣٩١'])->save();
+
+    $token = t442Issue($this->case, $this->delegate);
+
+    t442Answer($token, T442_LAST4)->assertRedirect(route('family.portal'));
+
+    expect($this->case->refresh()->user_id)->not->toBeNull();
+});
+
+it('closes the page of a link whose file can no longer have one', function () {
+    $token = t442Issue($this->case, $this->delegate);
+    $this->get('/activate/'.$token)->assertOk();
+
+    $this->case->forceFill(['user_id' => userWithRole('beneficiary')->id])->save();
+
+    $this->get('/activate/'.$token)->assertNotFound()->assertSee(__('sanabel.family_activation.closed'));
+});
+
+it('keeps the activation pages out of every cache and out of the preview card', function () {
+    $token = t442Issue($this->case, $this->delegate);
+
+    foreach ([$this->get('/activate/'.$token)->assertOk(), $this->get('/activate/'.str_repeat('b', 64))->assertNotFound()] as $page) {
+        expect($page->headers->get('Cache-Control'))->toContain('no-store');
+
+        preg_match('/<meta property="og:url" content="([^"]*)"/', $page->getContent(), $og);
+        expect($og[1] ?? null)->toBe(url('/'));
+    }
+});
+
+it('shows the issuer a refusal, and nothing of any other failure', function () {
+    $this->actingAs($this->delegate);
+
+    app()->instance(FamilyActivation::class, new class extends FamilyActivation
+    {
+        public function issue(Beneficiary $case, User $by): array
+        {
+            throw new QueryException('pgsql', 'insert into family_activation_links', [], new PDOException('fault'));
+        }
+    });
+
+    expect(fn () => Livewire\Livewire::test(ViewBeneficiary::class, ['record' => $this->case->getRouteKey()])
+        ->callAction('issue_activation_link'))->toThrow(QueryException::class);
+});
+
+it('answers an address taken in the same instant with the usual message, and logs nothing of it', function () {
+    $token = t442Issue($this->case, $this->delegate);
+    $email = 'raced@example.test';
+
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $e) use (&$logged) {
+        $logged[] = $e->message.' '.json_encode($e->context);
+    });
+
+    // Another account takes the address between the check and the insert.
+    User::creating(function (User $user) use ($email) {
+        if ($user->email === $email && ! User::where('email', $email)->exists()) {
+            User::withoutEvents(fn () => User::factory()->role('donor')->create(['email' => $email]));
+        }
+    });
+
+    t442Answer($token, T442_LAST4, $email)
+        ->assertSessionHasErrors(['email' => __('validation.unique', ['attribute' => 'email'])]);
+
+    expect(FamilyActivationLink::sole()->status)->toBe('open')
+        ->and($this->case->refresh()->user_id)->toBeNull()
+        ->and(implode("\n", $logged))->not->toContain($email);
+    $this->assertGuest();
+});
+
+it('gives the same message when the address was already taken', function () {
+    $token = t442Issue($this->case, $this->delegate);
+    userWithRole('donor', ['email' => 'taken@example.test']);
+
+    t442Answer($token, T442_LAST4, 'taken@example.test')
+        ->assertSessionHasErrors(['email' => __('validation.unique', ['attribute' => 'email'])]);
 });

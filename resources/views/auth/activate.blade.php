@@ -4,6 +4,8 @@
 --}}
 @extends('layouts.app')
 @section('title', __('sanabel.family_activation.title'))
+{{-- The token is the secret: a preview card names the site, not this address. --}}
+@section('share_url', url('/'))
 
 @section('content')
     <div class="mx-auto max-w-md">
@@ -25,7 +27,7 @@
 
             <div>
                 <label class="field-label" for="last4">{{ __('sanabel.family_activation.last4') }}</label>
-                <input id="last4" type="text" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
+                <input id="last4" type="text" name="last4" inputmode="numeric" pattern="[0-9٠-٩۰-۹]{4}" maxlength="4"
                        class="field" dir="ltr" required autofocus autocomplete="off">
             </div>
 

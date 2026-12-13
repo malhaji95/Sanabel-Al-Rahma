@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ActivationRefused;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\FamilyActivationLink;
@@ -44,7 +45,7 @@ class FamilyActivation
      * @return array{url: string, expires_at: Carbon}
      *
      * @throws AuthorizationException when the account may not issue for this file
-     * @throws \RuntimeException with the reason, in Arabic, when the file may not have one
+     * @throws ActivationRefused with the reason, in Arabic, when the file may not have one
      */
     public function issue(Beneficiary $case, User $by): array
     {
@@ -60,7 +61,7 @@ class FamilyActivation
             $case = Beneficiary::withoutGlobalScope(RegionScope::class)->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
 
             if ($refusal = self::refusal($case)) {
-                throw new \RuntimeException($refusal);
+                throw new ActivationRefused($refusal);
             }
 
             FamilyActivationLink::query()
@@ -121,12 +122,23 @@ class FamilyActivation
         return null;
     }
 
-    /** The link behind a token, when it can still be used. Null tells nothing about why. */
+    /**
+     * The link behind a token, when it can still be used. Null tells nothing
+     * about why — and a link whose file can no longer have one is as dead as
+     * an expired one, so the page answers it the same way before anybody
+     * types a digit.
+     */
     public function usable(#[\SensitiveParameter] string $token): ?FamilyActivationLink
     {
         $link = FamilyActivationLink::query()->where('token_hash', self::hash($token))->first();
 
-        return $link?->isUsable() ? $link : null;
+        if (! $link?->isUsable()) {
+            return null;
+        }
+
+        $case = Beneficiary::withoutGlobalScope(RegionScope::class)->find($link->beneficiary_id);
+
+        return $case && self::refusal($case) === null ? $link : null;
     }
 
     /**
@@ -215,10 +227,14 @@ class FamilyActivation
         ));
     }
 
-    /** The last four digits of the head of household's national number, or null. */
+    /**
+     * The last four digits of the head of household's national number, or
+     * null. Read as IdentityFormat reads it: the field app stores the number
+     * as typed, Arabic-Indic digits included.
+     */
     private static function lastFour(Beneficiary $case): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $case->national_id_encrypted);
+        $digits = IdentityFormat::digits($case->national_id_encrypted);
 
         return strlen((string) $digits) >= 4 ? substr($digits, -4) : null;
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BeneficiaryResource\Pages;
 
+use App\Exceptions\ActivationRefused;
 use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Beneficiary;
 use App\Services\AuditTrail;
@@ -101,7 +102,7 @@ class ViewBeneficiary extends ViewRecord
             ->action(function (Beneficiary $record) {
                 try {
                     $issued = app(FamilyActivation::class)->issue($record, auth()->user());
-                } catch (\RuntimeException $refused) {
+                } catch (ActivationRefused $refused) {
                     Notification::make()
                         ->title(__('sanabel.family_activation.refused'))
                         ->body($refused->getMessage())

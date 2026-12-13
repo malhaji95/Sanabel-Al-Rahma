@@ -16,7 +16,8 @@
          A page overrides only the title and the line; the image is always ours. --}}
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="{{ __('sanabel.app_name') }}">
-    <meta property="og:url" content="{{ url()->current() }}">
+    {{-- A page whose address is a secret (T-442) names the site instead. --}}
+    <meta property="og:url" content="@yield('share_url', url()->current())">
     <meta property="og:title" content="@yield('share_title', __('sanabel.app_name'))">
     <meta property="og:description" content="@yield('share_description', config('brand.tagline_ar'))">
     <meta property="og:image" content="{{ url(config('brand.logo.full')) }}">

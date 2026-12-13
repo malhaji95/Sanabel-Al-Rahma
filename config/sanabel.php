@@ -417,6 +417,9 @@ return [
                 'admin/login',
                 'association/login',
                 'provider/login',
+                // T-442 — the family's activation link: the token is in the
+                // address, and the page is answered on every door of it.
+                'activate/*',
             ],
         ],
 
