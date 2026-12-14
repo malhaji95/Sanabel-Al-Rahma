@@ -388,3 +388,17 @@ it('keeps the test send to those who may edit the configuration, and to a config
     Http::assertNothingSent();
     expect(AuditLog::query()->where('action', 'sms_test_sent')->exists())->toBeFalse();
 });
+
+it('keeps no telephone number from the gateway\'s answer', function () {
+    // T-456 — the live gateway answers a delivered text with the number itself.
+    smsOn();
+    Http::fake(['*' => Http::sequence()
+        ->push('963933123456', 200)
+        ->push('0933123456 ok', 200)]);
+
+    $result = app(MtnSms::class)->send('963933123456', 'رسالة');
+
+    expect($result['sent'])->toBeTrue()->and($result['reply'])->toBe('***');
+
+    expect(app(MtnSms::class)->send('963933123456', 'رسالة')['reply'])->toBe('*** ok');
+});

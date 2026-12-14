@@ -171,7 +171,9 @@ final class MtnSms
         return self::outcome(
             sent: $sent,
             status: $response->status(),
-            reply: self::clean($where.$response->body()),
+            // T-456 — the gateway answers a delivered text with the number
+            // it went to; a phone number is not kept beside the notice (rule 10).
+            reply: str_replace([$number, '0'.substr($number, 3)], '***', self::clean($where.$response->body())),
             error: $sent ? null : 'http_'.$response->status(),
         );
     }
