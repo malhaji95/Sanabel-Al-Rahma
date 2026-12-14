@@ -55,6 +55,8 @@ class User extends Authenticatable implements FilamentUser
         'delegate' => ['city', 'town', 'village'],
         'area_supervisor' => ['area'],
         'deputy_area_supervisor' => ['area'],
+        // T-448 — an area, like the supervisor's (RegionScope).
+        'health_path_officer' => ['area'],
     ];
 
     protected function casts(): array
@@ -286,6 +288,9 @@ class User extends Authenticatable implements FilamentUser
                 // The structure of 5 October. Each one reaches the association
                 // panel; what they see inside it is the matrix's business.
                 'board_director', 'executive_director', 'deputy_executive_director',
+                // T-448 — the chairman's deputy holds his keys (13 October)
+                // and reached no panel to use them in.
+                'deputy_board_director',
                 'deputy_area_supervisor', 'treasurer', 'oversight_director',
                 'data_officer', 'data_supervisor', 'data_manager',
                 // T-312 — he follows up the held files, so he needs the panel

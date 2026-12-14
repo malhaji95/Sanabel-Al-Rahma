@@ -133,6 +133,13 @@ class BeneficiaryPolicy
      */
     public const FIELD_VERIFIERS = ['delegate', 'area_supervisor', 'deputy_area_supervisor'];
 
+    /**
+     * T-448 — «مدير ومسؤولي المسار الصحي ضمن نطاق اختصاصهم». Their
+     * `view_full_case` is 'all' so that they open a file at all; what they
+     * open is the files on the health path, and nothing else of the families.
+     */
+    public const HEALTH_PATH_ROLES = ['health_path_manager', 'health_path_officer'];
+
     public function verifyInField(User $user, Beneficiary $case): bool
     {
         return in_array($user->role?->key, self::FIELD_VERIFIERS, true)
@@ -248,6 +255,12 @@ class BeneficiaryPolicy
         }
 
         if ($user->hasRole('beneficiary')) {
+            return false;
+        }
+
+        // T-448 — the health path opens the files on the health path, and
+        // its officer only those in their own area (RegionScope).
+        if ($user->hasRole(...self::HEALTH_PATH_ROLES) && ! $case->isOnHealthPath()) {
             return false;
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BeneficiaryResource\Pages\Concerns;
 
+use App\Filament\Resources\BeneficiaryResource;
 use App\Services\MediaService;
 use Filament\Notifications\Notification;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -118,6 +119,12 @@ trait AttachesCaseDocuments
     protected function applyGates(): void
     {
         foreach ($this->pendingGates as $relation => $answer) {
+            // T-448 — the health records are the diagnoses; a hand that may
+            // not change them does not empty them by answering «لا» either.
+            if ($relation === 'healthRecords' && (BeneficiaryResource::medicalRowsHeld($this)['healthRecords'] ?? []) !== []) {
+                continue;
+            }
+
             if ($answer === 'no') {
                 $this->record->{$relation}()->delete();
             }

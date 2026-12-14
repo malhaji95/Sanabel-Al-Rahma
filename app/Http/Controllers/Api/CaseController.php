@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Beneficiary;
+use App\Policies\BeneficiaryPolicy;
 use App\Services\AuditTrail;
 use App\Services\CaseService;
 use App\Services\DuplicateService;
@@ -23,7 +24,10 @@ class CaseController extends Controller
         $this->authorize('viewAny', Beneficiary::class);
 
         // Every list is paginated and filtered by the user's region scope.
-        $cases = Beneficiary::query()->latest('id')->paginate(20);
+        // T-448 — and the health path lists the files on the health path.
+        $cases = Beneficiary::query()
+            ->when($request->user()->hasRole(...BeneficiaryPolicy::HEALTH_PATH_ROLES), fn ($q) => $q->onHealthPath())
+            ->latest('id')->paginate(20);
 
         return response()->json([
             'data' => $cases->getCollection()->map(fn (Beneficiary $c) => [

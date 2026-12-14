@@ -442,6 +442,37 @@ class Beneficiary extends Model
         return $this->hasMany(HealthRecord::class);
     }
 
+    /** T-145 — the household's askings for the health path. */
+    public function referralRequests(): HasMany
+    {
+        return $this->hasMany(ReferralRequest::class);
+    }
+
+    /** The health path's cards issued to the household. */
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(Referral::class);
+    }
+
+    /**
+     * T-448 — a file on the health path: it carries a health record, an
+     * asking for the path, or a card issued from it. What the health path's
+     * own accounts open, and nothing else.
+     */
+    public function scopeOnHealthPath(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereHas('healthRecords')
+            ->orWhereHas('referralRequests')
+            ->orWhereHas('referrals'));
+    }
+
+    public function isOnHealthPath(): bool
+    {
+        return $this->healthRecords()->exists()
+            || $this->referralRequests()->exists()
+            || $this->referrals()->exists();
+    }
+
     public function assessments(): HasMany
     {
         return $this->hasMany(Assessment::class);

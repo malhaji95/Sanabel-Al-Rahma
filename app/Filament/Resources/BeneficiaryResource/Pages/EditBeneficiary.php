@@ -6,6 +6,7 @@ use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Beneficiary;
 use App\Services\AuditTrail;
 use App\Services\MedicalAccess;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 
 class EditBeneficiary extends EditRecord
@@ -78,6 +79,10 @@ class EditBeneficiary extends EditRecord
             return;
         }
 
+        if ($this->refusesToDropMedicalRows()) {
+            return;
+        }
+
         $data = $this->mutateFormDataBeforeSave($this->form->getRawState());
 
         $this->record->forceFill($this->studyColumns($data))->save();
@@ -89,6 +94,29 @@ class EditBeneficiary extends EditRecord
 
         $this->storeDocuments();
         $this->applyGates();
+    }
+
+    /**
+     * T-448 — the screen offers no way to remove a health record, or a member
+     * who carries an illness, to a hand that may not change them; a request
+     * that removes one anyway is refused whole, before any row is written.
+     */
+    protected function beforeSave(): void
+    {
+        if ($this->refusesToDropMedicalRows()) {
+            $this->halt(shouldRollbackDatabaseTransaction: true);
+        }
+    }
+
+    private function refusesToDropMedicalRows(): bool
+    {
+        if (! BeneficiaryResource::dropsHeldMedicalRows($this)) {
+            return false;
+        }
+
+        Notification::make()->title(__('sanabel.health.rows_held'))->danger()->send();
+
+        return true;
     }
 
     protected function afterSave(): void

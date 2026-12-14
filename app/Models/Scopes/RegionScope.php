@@ -23,7 +23,12 @@ class RegionScope implements Scope
      * entry here it listed, opened and edited files in every area. Any role
      * given an 'area' grant belongs on this list.
      */
-    public const SCOPED_ROLES = ['delegate', 'area_supervisor', 'deputy_area_supervisor', 'association'];
+    public const SCOPED_ROLES = [
+        'delegate', 'area_supervisor', 'deputy_area_supervisor', 'association',
+        // T-448 — «مسؤولي المسار الصحي ضمن نطاق اختصاصهم»: the officer works
+        // an area, as the supervisor does. Their manager is the whole path.
+        'health_path_officer',
+    ];
 
     /** Whether this account's view is limited to a region at all. */
     public static function limits(?User $user): bool

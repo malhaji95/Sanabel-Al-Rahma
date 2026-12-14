@@ -9,6 +9,8 @@ use App\Models\Complaint;
 use App\Models\HealthRecord;
 use App\Models\HouseholdMember;
 use App\Models\Media;
+use App\Models\NeedAddition;
+use App\Models\ReferralRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\MedicalAccess;
@@ -182,6 +184,13 @@ class AuditLogResource extends Resource
         $medical = match ($row->entity_type) {
             HealthRecord::class => MedicalAccess::HEALTH_DETAIL,
             HouseholdMember::class => MedicalAccess::MEMBER_DETAIL,
+            // T-448 — what a household wrote asking for the health path, and
+            // the reason on a medical need addition, are medical details too.
+            ReferralRequest::class => ['specialty_ar', 'note_ar'],
+            NeedAddition::class => in_array('medical', [
+                $payload['kind'] ?? null,
+                NeedAddition::withTrashed()->whereKey($row->entity_id)->value('kind'),
+            ], true) ? ['reason_ar'] : [],
             default => [],
         };
 

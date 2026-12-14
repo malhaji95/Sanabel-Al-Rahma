@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Beneficiary;
+use App\Models\NeedAddition;
+use App\Models\ReferralRequest;
 use App\Models\User;
 use App\Policies\BeneficiaryPolicy;
 use WeakMap;
@@ -21,8 +23,12 @@ use WeakMap;
  *    association) sees its medical details.
  *  - 'own' — the same, and the account is tied to the file: it opened it,
  *    verified it in the field, endorsed it, visited it, or the file is
- *    waiting on it right now (in the field queue of its village, or for its
- *    endorsement).
+ *    waiting on it right now (in the field queue of its village, draft
+ *    included, or for its endorsement).
+ *
+ * T-448 — 'area' is the account's region as well as the file's policy, and
+ * the data entry types the details of a file it opened while it is still
+ * being typed (entersOwn).
  *
  * «ولا تزال ضمن مسؤوليتهم» is the file's own policy: a delegate moved to
  * another village no longer opens the files of the old one, medical or not.
@@ -51,11 +57,11 @@ class MedicalAccess
     public const MEDIA_KIND = 'medical';
 
     /**
-     * The statuses in which a file sits in the field queue of its village.
-     * A draft is not one of them: it is still being typed, and handing it to
-     * the field is an act of its own (T-144).
+     * T-448 — the statuses in which the hand that opened a file is still
+     * typing it. Whoever registers a household types its medical details,
+     * whatever their role; once the field has it, it is the field's.
      */
-    public const DIRECTED_TO_FIELD = ['pending_visit', 'returned', 'needs_reassessment'];
+    public const ENTRY_STATUSES = ['draft', 'pending_visit'];
 
     /**
      * One answer per loaded file, account and key. A form asks for every
@@ -69,7 +75,7 @@ class MedicalAccess
 
     public static function canView(?User $user, ?Beneficiary $case): bool
     {
-        return $case !== null && self::reaches($user, $case, self::VIEW);
+        return $case !== null && (self::reaches($user, $case, self::VIEW) || self::entersOwn($user, $case));
     }
 
     /**
@@ -82,7 +88,50 @@ class MedicalAccess
             return (bool) $user?->can_(self::EDIT);
         }
 
-        return self::reaches($user, $case, self::VIEW) && self::reaches($user, $case, self::EDIT);
+        return (self::reaches($user, $case, self::VIEW) && self::reaches($user, $case, self::EDIT))
+            || self::entersOwn($user, $case);
+    }
+
+    /**
+     * T-448 — the data entry lost the medical boxes when T-433 gave the keys
+     * to item 20's readers alone. They are given back here, and only here:
+     * the account holds the edit key, opened this file itself (or its
+     * association did), and the file is still being typed. Somebody else's
+     * file stays closed to them, as does their own once the field has it.
+     */
+    private static function entersOwn(?User $user, Beneficiary $case): bool
+    {
+        if (! $user || ! in_array($case->status, self::ENTRY_STATUSES, true)) {
+            return false;
+        }
+
+        $creator = (int) $case->created_by;
+
+        if ($creator === 0 || ($creator !== (int) $user->getKey() && $creator !== (int) $user->association_id)) {
+            return false;
+        }
+
+        return app(PermissionService::class)->has($user, self::EDIT) && $user->can('view', $case);
+    }
+
+    /**
+     * T-448 — the reason written on a medical need addition names the illness
+     * or the treatment, so it is a medical detail of the file; any other
+     * kind's reason is not. Null when this account may not read it.
+     */
+    public static function additionReason(?User $user, NeedAddition $addition, ?Beneficiary $file = null): ?string
+    {
+        if ($addition->kind !== 'medical') {
+            return $addition->reason_ar;
+        }
+
+        return self::canView($user, $file ?? $addition->beneficiary) ? $addition->reason_ar : null;
+    }
+
+    /** T-448 — and what a household wrote asking for the health path. */
+    public static function referralDetail(?User $user, ReferralRequest $request, string $column): ?string
+    {
+        return self::canView($user, $request->beneficiary) ? $request->{$column} : null;
     }
 
     /**
@@ -146,6 +195,8 @@ class MedicalAccess
 
         if (! array_key_exists($memo, $answers)) {
             $answers[$memo] = $user->can('view', $case)
+                // T-448 — «ضمن نطاق اختصاصهم»: an area grant is the area.
+                && ($scope !== 'area' || $permissions->coversRegion($user, $case->region_id))
                 && ($scope !== 'own' || self::tiedTo($user, $case));
 
             self::$answers[$case] = $answers;
@@ -164,8 +215,10 @@ class MedicalAccess
             }
         }
 
+        // T-448 — the field queue starts at the draft (CaseService): the
+        // delegate who will verify it reads what was typed before going.
         if (in_array($user->role?->key, BeneficiaryPolicy::FIELD_VERIFIERS, true)
-            && in_array($case->status, self::DIRECTED_TO_FIELD, true)) {
+            && in_array($case->status, CaseService::AWAITING_FIELD, true)) {
             return true;
         }
 

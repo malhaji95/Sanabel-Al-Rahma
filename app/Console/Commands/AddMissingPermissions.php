@@ -41,7 +41,7 @@ class AddMissingPermissions extends Command
             $newKeys = array_values(array_diff(PermissionService::permissionKeys(), $existingKeys));
 
             foreach ($newKeys as $key) {
-                Permission::create(['key' => $key, 'name_ar' => __('sanabel.permissions.keys.'.$key)]);
+                Permission::create(['key' => $key, 'name_ar' => __('sanabel.permissions.keys.'.$key, [], 'ar')]);
             }
 
             $permissions = Permission::query()->pluck('id', 'key');

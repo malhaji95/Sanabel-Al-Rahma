@@ -115,6 +115,20 @@ class BreakGlassGrant extends Model
             if (! $grant->exists && in_array($grant->permission_key, self::UNGRANTABLE_KEYS, true)) {
                 throw new \RuntimeException(__('sanabel.break_glass.ungrantable'));
             }
+
+            /*
+             | T-448 — the four roles of item 17 hold their own keys and no
+             | other (PermissionService::ROLE_CEILING). `has()` already refuses
+             | the rest; refused here as well, so a grant nobody could use is
+             | not written down as though it opened something.
+             */
+            if ((! $grant->exists || $grant->isDirty(['user_id', 'permission_key']))
+                && PermissionService::ceilingRefuses(
+                    User::withTrashed()->with('role')->find($grant->user_id)?->role?->key,
+                    (string) $grant->permission_key,
+                )) {
+                throw new \RuntimeException(__('sanabel.break_glass.outside_role_ceiling'));
+            }
         });
     }
 

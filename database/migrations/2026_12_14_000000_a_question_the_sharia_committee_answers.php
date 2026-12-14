@@ -56,7 +56,10 @@ return new class extends Migration
 
         DB::statement('ALTER TABLE sharia_referrals ADD CONSTRAINT sharia_referrals_opinion_is_whole CHECK ('
             ."(status = 'open' AND opinion_ar IS NULL AND opinion_by IS NULL AND opined_at IS NULL)"
-            ." OR (status = 'answered' AND length(btrim(opinion_ar)) > 0 AND opinion_by IS NOT NULL AND opined_at IS NOT NULL))");
+            // T-448 — IS NOT NULL first: length(btrim(NULL)) is NULL, and a
+            // CHECK that comes out NULL passes, so an answer with no text did.
+            ." OR (status = 'answered' AND opinion_ar IS NOT NULL AND length(btrim(opinion_ar)) > 0"
+            .' AND opinion_by IS NOT NULL AND opined_at IS NOT NULL))');
 
         DB::statement('ALTER TABLE sharia_referrals ADD CONSTRAINT sharia_referrals_opinion_is_independent CHECK ('
             .'opinion_by IS NULL OR opinion_by <> referred_by)');

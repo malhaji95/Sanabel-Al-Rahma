@@ -77,6 +77,10 @@ class RoleAndPermissionSeeder extends Seeder
             'view_full_case' => 'own', 'search_by_national_id' => 'own', 'request_change' => 'own',
             'recommend' => 'own', 'confirm_delivery' => 'own', 'publish_job_profile' => 'own',
             'file_complaint' => 'own', 'view_reports' => 'own',
+            // T-448 — the medical boxes of the files it registers, while they
+            // are still being typed (MedicalAccess::ENTRY_STATUSES). No read
+            // key: anybody else's file stays closed to it.
+            'edit_medical_details' => 'own',
         ],
         'donor' => [
             'donate' => 'own', 'view_masked_case' => 'all', 'browse_job_market' => 'all',
@@ -305,6 +309,8 @@ class RoleAndPermissionSeeder extends Seeder
             'edit_draft' => 'all', 'upload_media' => 'all', 'view_full_case' => 'all',
             'search_by_national_id' => 'all', 'request_change' => 'all',
             'file_complaint' => 'own', 'view_reports' => 'own',
+            // T-448 — as the association: its own files, while being typed.
+            'edit_medical_details' => 'own',
         ],
 
         // Checks the entry: completeness, duplicates, sending a file back.
@@ -326,6 +332,8 @@ class RoleAndPermissionSeeder extends Seeder
             'file_complaint' => 'own', 'view_reports' => 'all',
             // T-442 — «مسؤول البيانات» issues the family's activation link.
             'issue_family_activation' => 'all',
+            // T-448 — as the association: its own files, while being typed.
+            'edit_medical_details' => 'own',
         ],
 
         // Over the data system as a whole, and out of the assessment and the money.
@@ -333,12 +341,14 @@ class RoleAndPermissionSeeder extends Seeder
             'confirm_disbursement' => 'all', 'edit_draft' => 'all', 'merge_duplicates' => 'all', 'view_full_case' => 'all',
             'view_masked_case' => 'all', 'search_by_national_id' => 'all',
             'approve_change' => 'all', 'file_complaint' => 'own', 'view_reports' => 'all',
+            // T-448 — as the association: its own files, while being typed.
+            'edit_medical_details' => 'own',
         ],
 
         /*
          | T-432 — item 17. «موافقين على إضافة الأدوار الأربعة … مع عدم منح هذه
          | الأدوار صلاحيات تعديل ملفات الأسر أو تنفيذ العمليات المالية».
-         | PermissionService::WRITE_CEILING holds that line in code, so these
+         | PermissionService::ROLE_CEILING holds that line in code, so these
          | rows are what each role does and the ceiling is what none of them
          | can be given.
          */
@@ -402,7 +412,7 @@ class RoleAndPermissionSeeder extends Seeder
              | its Arabic name existed kept the untranslated placeholder as
              | its name for ever, and the permission matrix printed it.
              */
-            Permission::updateOrCreate(['key' => $key], ['name_ar' => __('sanabel.permissions.keys.'.$key)]);
+            Permission::updateOrCreate(['key' => $key], ['name_ar' => __('sanabel.permissions.keys.'.$key, [], 'ar')]);
         }
 
         $permissions = Permission::pluck('id', 'key');
@@ -440,6 +450,6 @@ class RoleAndPermissionSeeder extends Seeder
     public static function roleAttributes(string $roleKey): array
     {
         // T-432 — the names live in lang/ar, copied there verbatim.
-        return ['name_ar' => __('sanabel.role_names.'.$roleKey), 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)];
+        return ['name_ar' => __('sanabel.role_names.'.$roleKey, [], 'ar'), 'is_read_only' => in_array($roleKey, self::READ_ONLY, true)];
     }
 }

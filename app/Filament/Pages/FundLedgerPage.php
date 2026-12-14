@@ -52,7 +52,9 @@ class FundLedgerPage extends Page
         return (bool) ($user?->can_('reconcile_disbursement')
             || $user?->can_('verify_payment')
             || $user?->isAdmin()
-            || $user?->hasRole('council', 'board_director', 'oversight_director', 'executive_director'));
+            // T-448 — the deputy executive director holds the same keys
+            // under their own name, and was left at the door.
+            || $user?->hasRole('council', 'board_director', 'oversight_director', 'executive_director', 'deputy_executive_director'));
     }
 
     public function mount(): void

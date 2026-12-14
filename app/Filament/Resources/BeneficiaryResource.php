@@ -12,6 +12,7 @@ use App\Models\NeedAddition;
 use App\Models\Region;
 use App\Models\Scopes\RegionScope;
 use App\Models\User;
+use App\Policies\BeneficiaryPolicy;
 use App\Services\CoverageService;
 use App\Services\DependencyRules;
 use App\Services\DuplicateService;
@@ -60,6 +61,21 @@ class BeneficiaryResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('sanabel.beneficiary.plural');
+    }
+
+    /**
+     * T-448 — the health path's accounts list the files on the health path
+     * only, as the policy opens them; the region is RegionScope's.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (auth()->user()?->hasRole(...BeneficiaryPolicy::HEALTH_PATH_ROLES)) {
+            $query->onHealthPath();
+        }
+
+        return $query;
     }
 
     /*
@@ -687,6 +703,11 @@ class BeneficiaryResource extends Resource
                         // refuses the whole file over it. It opens empty: no row
                         // is «لا», and the delete button is how «لا» is said later.
                         ->defaultItems(0)
+                        // T-448 — a member who carries an illness or a doctor
+                        // is not removed by a hand that may not change them.
+                        ->deleteAction(fn (Forms\Components\Actions\Action $action) => $action->hidden(
+                            fn (array $arguments, $livewire) => in_array($arguments['item'] ?? null, self::medicalRowsHeld($livewire)['members'] ?? [], true),
+                        ))
                         ->addActionLabel(__('sanabel.repeater.add_members'))
                         ->schema([
                             Forms\Components\TextInput::make('name_ar')
@@ -1619,6 +1640,10 @@ class BeneficiaryResource extends Resource
                         // «لا» has to empty the table it answers for.
                         ->afterStateHydrated(fn (Forms\Components\Radio $component, ?Beneficiary $record) => $component
                             ->state(self::gateAnswer($record, 'healthRecords')))
+                        // T-448 — «لا» empties the table, and the table holds
+                        // the diagnoses: answered «نعم» for good by a hand
+                        // that may not change them.
+                        ->disabled(fn ($livewire) => (self::medicalRowsHeld($livewire)['healthRecords'] ?? []) !== [])
                         ->afterStateUpdated(function ($state, Forms\Set $set) {
                             if ($state === 'no') {
                                 $set('healthRecords', []);
@@ -1649,6 +1674,12 @@ class BeneficiaryResource extends Resource
                         // refuses the whole file over it. It opens empty: no row
                         // is «لا», and the delete button is how «لا» is said later.
                         ->defaultItems(0)
+                        // T-448 — a saved record is its diagnosis: only a hand
+                        // that may change the details removes it. A row added
+                        // here carries the bands alone, which anyone may type.
+                        ->deleteAction(fn (Forms\Components\Actions\Action $action) => $action->hidden(
+                            fn (array $arguments, $livewire) => in_array($arguments['item'] ?? null, self::medicalRowsHeld($livewire)['healthRecords'] ?? [], true),
+                        ))
                         ->addActionLabel(__('sanabel.repeater.add_health'))
                         ->schema([
                             // T-101 — المرض من قائمة، وهو الحقل الصحي الوحيد
@@ -2228,7 +2259,8 @@ class BeneficiaryResource extends Resource
                                         ->mapWithKeys(fn (NeedAddition $a) => [
                                             $a->getKey() => __('sanabel.need_addition.kinds.'.$a->kind)
                                                 .' — '.number_format((int) $a->amount).' '.Money::short()
-                                                .($a->reason_ar ? ' · '.$a->reason_ar : ''),
+                                                // T-448 — a medical reason only to its readers.
+                                                .(($reason = MedicalAccess::additionReason(auth()->user(), $a, $case)) ? ' · '.$reason : ''),
                                         ]);
                                 })
                                 ->visible(fn (Forms\Get $get) => $get('purpose') === 'earmarked')
@@ -3476,6 +3508,46 @@ class BeneficiaryResource extends Resource
     public static function editsMedical($livewire): bool
     {
         return MedicalAccess::canEdit(auth()->user(), self::medicalFile($livewire));
+    }
+
+    /**
+     * T-448 — the saved rows a reader who may not change the medical details
+     * may not remove either, as relation => repeater item keys: removing a
+     * row removes its diagnosis with it. Every health record, and every member
+     * row that carries an illness, a description or a doctor.
+     *
+     * @return array<string,array<int,string>>
+     */
+    public static function medicalRowsHeld($livewire): array
+    {
+        $record = self::medicalFile($livewire);
+
+        if (! $record?->exists || self::editsMedical($livewire)) {
+            return [];
+        }
+
+        $keys = fn ($rows) => $rows->map(fn ($row) => 'record-'.$row->getKey())->values()->all();
+
+        return [
+            'healthRecords' => $keys($record->healthRecords()->get(['id'])),
+            'members' => $keys($record->members()->get()->filter(
+                fn (HouseholdMember $member) => collect(MedicalAccess::MEMBER_DETAIL)->contains(fn (string $column) => filled($member->{$column})),
+            )),
+        ];
+    }
+
+    /** T-448 — whether the form on this page has let go of a row it must hold. */
+    public static function dropsHeldMedicalRows($livewire): bool
+    {
+        foreach (self::medicalRowsHeld($livewire) as $relation => $keys) {
+            $kept = array_keys((array) data_get($livewire, 'data.'.$relation, []));
+
+            if (array_diff($keys, $kept) !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function medicalFile($livewire): ?Beneficiary

@@ -6,6 +6,7 @@ use App\Filament\Resources\ReferralRequestResource\Pages;
 use App\Models\Provider;
 use App\Models\ReferralRequest;
 use App\Services\HealthPathService;
+use App\Services\MedicalAccess;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -96,8 +97,12 @@ class ReferralRequestResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn (string $state) => __('sanabel.provider_type.'.$state)),
 
+                // T-448 — the specialty asked for names the illness: shown
+                // to whoever may read the file's medical details.
                 Tables\Columns\TextColumn::make('specialty_ar')
-                    ->label(__('sanabel.health_path.specialty'))->placeholder('—'),
+                    ->label(__('sanabel.health_path.specialty'))
+                    ->state(fn (ReferralRequest $record) => MedicalAccess::referralDetail(auth()->user(), $record, 'specialty_ar'))
+                    ->placeholder('—'),
 
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('sanabel.beneficiary.status'))

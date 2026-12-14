@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Pages\FundLedgerPage;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
@@ -129,14 +130,18 @@ it('holds the ceiling against a matrix edit and against a broken glass', functio
 
     Setting::put('break_glass_roles', ['executive_director']);
     Setting::forgetLoaded();
-    BreakGlassGrant::create([
+    $grant = [
         'user_id' => $this->committee->getKey(),
         'permission_key' => 'approve_case',
         'reason_ar' => 'اختبار سقف الدور',
         'granted_by' => $this->executive->getKey(),
         'starts_at' => now(),
         'expires_at' => now()->addHours(2),
-    ]);
+    ];
+
+    // T-448 — refused at the grant, and a row written past it opens nothing.
+    expect(fn () => BreakGlassGrant::create($grant))->toThrow(RuntimeException::class);
+    DB::table('break_glass_grants')->insert($grant + ['created_at' => now(), 'updated_at' => now()]);
 
     expect($this->officer->can_('edit_draft'))->toBeFalse()
         ->and($this->integration->can_('create_case'))->toBeFalse()
@@ -470,4 +475,107 @@ it('hard-deletes nothing and withdraws nothing', function () {
         expect($user->can('delete', $referral))->toBeFalse($role)
             ->and($user->can('forceDelete', $referral))->toBeFalse($role);
     }
+})->group('AUTH-01');
+
+// ── T-448 — the ceiling is every key, not only the writes ───────────────────
+
+it('refuses a broken glass to a family file for each of the four, at the grant and at the door', function () {
+    Setting::put('break_glass_roles', ['executive_director']);
+    Setting::forgetLoaded();
+
+    foreach ([$this->officer, $this->committee, $this->dpo, $this->integration] as $user) {
+        $grant = [
+            'user_id' => $user->getKey(),
+            'permission_key' => 'view_full_case',
+            'reason_ar' => 'اختبار سقف الدور',
+            'granted_by' => $this->executive->getKey(),
+            'starts_at' => now(),
+            'expires_at' => now()->addHours(2),
+        ];
+
+        expect(fn () => BreakGlassGrant::create($grant))
+            ->toThrow(RuntimeException::class, __('sanabel.break_glass.outside_role_ceiling'));
+
+        // A row written past the model still opens nothing.
+        DB::table('break_glass_grants')->insert($grant + ['created_at' => now(), 'updated_at' => now()]);
+
+        expect($user->fresh()->can_('view_full_case'))->toBeFalse($user->role->key)
+            ->and(app(PermissionService::class)->scopeFor($user->fresh(), 'view_full_case'))->toBeNull();
+    }
+
+    // Each role's own key is still grantable: the ceiling is not a wall.
+    expect(BreakGlassGrant::create([
+        'user_id' => $this->officer->getKey(),
+        'permission_key' => 'handle_complaint',
+        'reason_ar' => 'اختبار',
+        'granted_by' => $this->executive->getKey(),
+        'starts_at' => now(),
+        'expires_at' => now()->addHour(),
+    ])->exists)->toBeTrue();
+
+    $family = familyOf($this->region);
+
+    Sanctum::actingAs($this->integration->fresh());
+
+    $this->getJson('/api/cases/'.$family->getKey())->assertForbidden();
+})->group('AUTH-01');
+
+it('holds a read key given by a matrix edit to the ceiling, on the door and on the matrix page', function () {
+    grantPermission($this->officer, 'view_full_case');
+    grantPermission($this->dpo, 'view_reports');
+
+    expect($this->officer->can_('view_full_case'))->toBeFalse()
+        ->and($this->dpo->can_('view_reports'))->toBeFalse()
+        ->and($this->officer->can('view', familyOf($this->region)))->toBeFalse();
+
+    $sheet = app(PermissionService::class)->roleSheet('complaints_officer');
+    $names = collect($sheet['held']['read'])->pluck('name_ar');
+
+    expect($names)->not->toContain(__('sanabel.permissions.keys.view_full_case', [], 'ar'))
+        ->and(collect($sheet['held']['write'])->pluck('name_ar')->all())
+        ->toBe([__('sanabel.permissions.keys.handle_complaint', [], 'ar')])
+        ->and(app(PermissionService::class)->roleSheet('data_protection_officer')['held'])
+        ->toBe(['write' => [], 'read' => []]);
+})->group('AUTH-01');
+
+it('refuses an answer with no text at all, written past the model', function () {
+    $referral = t432Referral($this->executive);
+
+    expect(fn () => DB::transaction(fn () => DB::table('sharia_referrals')->where('id', $referral->id)->update([
+        'status' => 'answered',
+        'opinion_ar' => null,
+        'opinion_by' => $this->committee->id,
+        'opined_at' => now(),
+    ])))->toThrow(QueryException::class);
+
+    expect(fn () => DB::transaction(fn () => DB::table('sharia_referrals')->insert([
+        'subject_ar' => 'موضوع', 'body_ar' => 'نص', 'referred_by' => $this->executive->id,
+        'status' => 'answered', 'opinion_ar' => null, 'opinion_by' => $this->committee->id,
+        'opined_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ])))->toThrow(QueryException::class);
+
+    expect($referral->fresh()->status)->toBe('open');
+})->group('AUTH-01');
+
+it('names the roles and the keys in Arabic whatever the locale the seeder runs under', function () {
+    app('translator')->setFallback('en');
+    app()->setLocale('en');
+
+    (new RoleAndPermissionSeeder)->run();
+
+    expect(Role::where('key', 'complaints_officer')->value('name_ar'))->toBe(__('sanabel.role_names.complaints_officer', [], 'ar'))
+        ->and(Role::where('key', 'complaints_officer')->value('name_ar'))->not->toBe('sanabel.role_names.complaints_officer')
+        ->and(Permission::where('key', 'view_full_case')->value('name_ar'))->toBe(__('sanabel.permissions.keys.view_full_case', [], 'ar'))
+        ->and(Permission::where('key', 'view_full_case')->value('name_ar'))->not->toBe('sanabel.permissions.keys.view_full_case');
+})->group('AUTH-01');
+
+it('lets the chairman\'s deputy into the staff panel, and the deputy executive director into the fund ledger', function () {
+    $deputyChair = userWithRole('deputy_board_director');
+    $deputyExec = userWithRole('deputy_executive_director');
+
+    expect($deputyChair->canAccessPanel(Filament::getPanel('admin')))->toBeTrue();
+
+    $this->actingAs($deputyExec);
+
+    expect(FundLedgerPage::canAccess())->toBeTrue();
 })->group('AUTH-01');

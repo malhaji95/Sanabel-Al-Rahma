@@ -110,21 +110,33 @@ class PermissionService
      * T-432 — «مع عدم منح هذه الأدوار صلاحيات تعديل ملفات الأسر أو تنفيذ
      * العمليات المالية».
      *
-     * Three of the four roles the association added write something, and
-     * each writes exactly one thing. The ceiling is held in code for the
-     * reason SETUP_ONLY_ROLES is: a matrix edit or a break-glass grant could
-     * otherwise hand the complaints desk a family file. The data protection
-     * officer needs no line here — the role is read-only, which refuses every
-     * write already.
+     * Each of the four roles the association added holds exactly the keys
+     * listed for it here and no other — write or read. The ceiling is held in
+     * code for the reason SETUP_ONLY_ROLES is: a matrix edit or a break-glass
+     * grant could otherwise hand the complaints desk a family file.
+     *
+     * T-448 — it was a ceiling on writes only, so a break-glass grant of
+     * `view_full_case` opened every family file to all four, the integration
+     * token included. A read is a family file as surely as a write is. The
+     * data protection officer is here too: his screens (the audit log, the
+     * exceptions) open by role, and he holds no key at all.
      *
      * The integration account is capped at nothing until an integration is
      * named; its keys are added here and in the matrix together.
      */
-    public const WRITE_CEILING = [
+    public const ROLE_CEILING = [
         'complaints_officer' => ['handle_complaint'],
         'sharia_committee' => ['record_sharia_opinion'],
+        'data_protection_officer' => [],
         'integration' => [],
     ];
+
+    /** T-448 — true when the role's ceiling leaves this key out, whatever grants it. */
+    public static function ceilingRefuses(?string $roleKey, string $permissionKey): bool
+    {
+        return array_key_exists((string) $roleKey, self::ROLE_CEILING)
+            && ! in_array($permissionKey, self::ROLE_CEILING[$roleKey], true);
+    }
 
     public const READ_PERMISSIONS = [
         'view_full_case', 'view_masked_case', 'search_by_national_id', 'browse_job_market', 'view_reports',
@@ -171,10 +183,9 @@ class PermissionService
         }
 
         // T-432 — the four roles of item 17 touch no family and no money,
-        // whatever a matrix edit or a break-glass grant says.
-        if (array_key_exists($user->role->key, self::WRITE_CEILING)
-            && in_array($permissionKey, self::WRITE_PERMISSIONS, true)
-            && ! in_array($permissionKey, self::WRITE_CEILING[$user->role->key], true)) {
+        // whatever a matrix edit or a break-glass grant says. T-448 — and
+        // read nothing past their own keys either.
+        if (self::ceilingRefuses($user->role->key, $permissionKey)) {
             return false;
         }
 
@@ -266,7 +277,7 @@ class PermissionService
 
     public function scopeFor(?User $user, string $permissionKey): ?string
     {
-        if (! $user?->role) {
+        if (! $user?->role || self::ceilingRefuses($user->role->key, $permissionKey)) {
             return null;
         }
 
@@ -346,6 +357,11 @@ class PermissionService
             return null;
         }
 
+        // T-448 — and after the ceiling, for the same reason.
+        if (self::ceilingRefuses($role->key, $permission->key)) {
+            return null;
+        }
+
         return $role->permissions->firstWhere('key', $permission->key)?->pivot?->scope;
     }
 
@@ -394,7 +410,7 @@ class PermissionService
     public static function ensureSeeded(): void
     {
         foreach (self::permissionKeys() as $key) {
-            Permission::firstOrCreate(['key' => $key], ['name_ar' => __('sanabel.permissions.keys.'.$key)]);
+            Permission::firstOrCreate(['key' => $key], ['name_ar' => __('sanabel.permissions.keys.'.$key, [], 'ar')]);
         }
     }
 }

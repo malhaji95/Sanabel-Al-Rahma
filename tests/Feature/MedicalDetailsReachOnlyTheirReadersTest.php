@@ -3,15 +3,21 @@
 use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
 use App\Filament\Resources\BeneficiaryResource\Pages\EditBeneficiary;
+use App\Filament\Resources\BeneficiaryResource\Pages\ListBeneficiaries;
 use App\Filament\Resources\BeneficiaryResource\Pages\ViewBeneficiary;
 use App\Filament\Resources\BeneficiaryResource\RelationManagers\DocumentsRelationManager;
+use App\Filament\Resources\BeneficiaryResource\RelationManagers\NeedAdditionsRelationManager;
+use App\Filament\Resources\ReferralRequestResource\Pages\ListReferralRequests;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\HealthRecord;
 use App\Models\HouseholdMember;
 use App\Models\Media;
+use App\Models\NeedAddition;
 use App\Models\Permission;
+use App\Models\ReferralRequest;
 use App\Models\Role;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use App\Models\Visit;
 use App\Services\FieldFamilySync;
@@ -89,9 +95,16 @@ it('gives the medical keys to the readers item 20 names, and to nobody through �
         expect(t433Grants($key))->toHaveKey('view_medical_details');
     }
 
-    foreach (['board_director', 'deputy_board_director', 'executive_director', 'data_supervisor', 'oversight_director', 'council', 'admin'] as $key) {
+    foreach (['board_director', 'deputy_board_director', 'executive_director', 'oversight_director', 'council', 'admin'] as $key) {
         expect(t433Grants($key))->not->toHaveKey('view_medical_details', "{$key} must not read medical details")
             ->and(t433Grants($key))->not->toHaveKey('edit_medical_details');
+    }
+
+    // T-448 — the data entry types the details of its own files and reads
+    // nobody else's: the edit key, scoped to its own, and no read key.
+    foreach (['association', 'data_officer', 'data_supervisor', 'data_manager'] as $key) {
+        expect(t433Grants($key))->not->toHaveKey('view_medical_details', "{$key} must not read medical details")
+            ->and(t433Grants($key)['edit_medical_details'] ?? null)->toBe('own');
     }
 
     expect(t433Grants('health_path_manager'))->toBe(['view_full_case' => 'all', 'view_medical_details' => 'area'])
@@ -139,7 +152,7 @@ it('keeps the edit key a write, so the read-only board types nothing even when g
 
 it('shows the case officer and the health path every file they open, and edits only for the officer', function () {
     $family = t433Family(['status' => 'published']);
-    $health = userWithRole('health_path_officer');
+    $health = userWithRole('health_path_officer', ['region_id' => placeIn($this->region, 'area')->id]);
 
     expect(MedicalAccess::canView($this->officer, $family))->toBeTrue()
         ->and(MedicalAccess::canEdit($this->officer, $family))->toBeTrue()
@@ -160,8 +173,9 @@ it('shows a delegate only the files they studied or that wait on them, while sti
     $waiting = t433Family(['status' => 'pending_visit']);
     expect(MedicalAccess::canView($delegate, $waiting))->toBeTrue();
 
-    // A draft is not handed over yet.
-    expect(MedicalAccess::canView($delegate, t433Family(['status' => 'draft'])))->toBeFalse();
+    // T-448 — a draft is in the field queue too (CaseService::AWAITING_FIELD):
+    // the delegate who will verify it reads what was typed before going.
+    expect(MedicalAccess::canView($delegate, t433Family(['status' => 'draft'])))->toBeTrue();
 
     // Opened by them.
     expect(MedicalAccess::canView($delegate, t433Family(['status' => 'published', 'created_by' => $delegate->id])))->toBeTrue();
@@ -371,4 +385,193 @@ it('gives the field application no medical boxes for an account without the key,
     expect($stored->severity_band)->toBe(25)
         ->and($stored->medicines_ar)->toBeNull()
         ->and($stored->doctor_name_ar)->toBeNull();
+})->group('AUTH-01');
+
+// ── T-448 ───────────────────────────────────────────────────────────────────
+
+it('keeps every health record and every ill member when a hand without the edit key saves the file without them', function () {
+    $family = t433Family(['status' => 'approved', 'approved_at' => now()->subDay()]);
+    $record = HealthRecord::where('beneficiary_id', $family->id)->sole();
+    $ill = HouseholdMember::where('beneficiary_id', $family->id)->where('has_chronic_illness', true)->sole();
+    $this->actingAs(userWithRole('data_supervisor'));
+
+    $page = livewire(EditBeneficiary::class, ['record' => $family->getRouteKey()])->assertSuccessful();
+
+    // The question that empties the table is answered «نعم» for good.
+    $page->assertFormFieldIsDisabled('has_health');
+
+    $members = $page->get('data.members');
+    unset($members['record-'.$ill->id]);
+
+    $page->set('data.healthRecords', [])
+        ->set('data.members', $members)
+        ->call('save');
+
+    expect(HealthRecord::find($record->id))->not->toBeNull()
+        ->and(HouseholdMember::find($ill->id))->not->toBeNull()
+        ->and(HouseholdMember::find($ill->id)->chronic_illness_ar)->toBe(T433_ILLNESS);
+
+    // Answering «لا» does not empty it either.
+    livewire(EditBeneficiary::class, ['record' => $family->getRouteKey()])
+        ->set('data.has_health', 'no')
+        ->call('save');
+
+    expect(HealthRecord::find($record->id))->not->toBeNull();
+
+    // The case officer, who may change them, still removes a record.
+    $draft = t433Family(['status' => 'draft']);
+    $draftRecord = HealthRecord::where('beneficiary_id', $draft->id)->sole();
+    $this->actingAs($this->officer);
+
+    livewire(EditBeneficiary::class, ['record' => $draft->getRouteKey()])
+        ->assertSuccessful()
+        ->assertFormFieldIsEnabled('has_health')
+        ->set('data.healthRecords', [])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(HealthRecord::find($draftRecord->id))->toBeNull();
+})->group('AUTH-01');
+
+it('lets the data entry type the details of a file it opened while it is still being typed, and read nobody else\'s', function () {
+    $entry = userWithRole('data_supervisor');
+
+    foreach (['draft' => true, 'pending_visit' => true, 'verified' => false, 'published' => false] as $status => $expected) {
+        $own = t433Family(['status' => $status, 'created_by' => $entry->id]);
+
+        expect(MedicalAccess::canView($entry, $own))->toBe($expected, $status)
+            ->and(MedicalAccess::canEdit($entry, $own))->toBe($expected, $status);
+    }
+
+    $others = t433Family(['status' => 'draft', 'created_by' => $this->officer->id]);
+
+    expect(MedicalAccess::canView($entry, $others))->toBeFalse()
+        ->and(MedicalAccess::canEdit($entry, $others))->toBeFalse()
+        // The registration screen: whoever registers the household types them.
+        ->and(MedicalAccess::canEdit(userWithRole('data_officer'), null))->toBeTrue()
+        ->and(MedicalAccess::canEdit(userWithRole('association'), null))->toBeTrue();
+
+    // And on the screen itself.
+    $draft = t433Family(['status' => 'draft', 'created_by' => $entry->id]);
+    $this->actingAs($entry);
+
+    $page = livewire(EditBeneficiary::class, ['record' => $draft->getRouteKey()])->assertSuccessful();
+
+    expect(json_encode($page->get('data'), JSON_UNESCAPED_UNICODE))->toContain(T433_MEDICINE);
+})->group('AUTH-01');
+
+it('opens to the health path the files on the health path only, and to its officer only those of their area', function () {
+    $manager = userWithRole('health_path_manager');
+    $area = placeIn($this->region, 'area');
+    $officer = userWithRole('health_path_officer', ['region_id' => $area->id]);
+
+    auth()->logout();
+    $healthy = familyOf($this->region, attributes: ['status' => 'published']);
+    $asked = familyOf($this->region, attributes: ['status' => 'published']);
+    ReferralRequest::create(['beneficiary_id' => $asked->id, 'provider_type' => 'doctor', 'status' => 'open']);
+    $ill = t433Family(['status' => 'published']);
+
+    $elsewhere = regionWithRates();
+    $farAway = familyOf($elsewhere, attributes: ['status' => 'published']);
+    HealthRecord::factory()->create(['beneficiary_id' => $farAway->id]);
+
+    foreach ([$manager, $officer] as $user) {
+        expect($user->can('view', $healthy))->toBeFalse($user->role->key)
+            ->and(MedicalAccess::canView($user, $healthy))->toBeFalse()
+            ->and($user->can('view', $asked->fresh()))->toBeTrue()
+            ->and($user->can('view', $ill))->toBeTrue()
+            ->and(MedicalAccess::canView($user, $ill))->toBeTrue();
+    }
+
+    expect($manager->can('view', $farAway->fresh()))->toBeTrue()
+        ->and($officer->can('view', $farAway->fresh()))->toBeFalse()
+        ->and(MedicalAccess::canView($officer, $farAway->fresh()))->toBeFalse()
+        ->and(in_array('health_path_officer', RegionScope::SCOPED_ROLES, true))->toBeTrue();
+
+    // The lists say the same.
+    $this->actingAs($manager);
+    livewire(ListBeneficiaries::class)
+        ->assertCanSeeTableRecords([$asked, $ill, $farAway])
+        ->assertCanNotSeeTableRecords([$healthy]);
+
+    $ids = collect($this->actingAs($officer, 'sanctum')->getJson('/api/cases')->assertOk()->json('data'))->pluck('id');
+
+    expect($ids)->toContain($asked->id, $ill->id)
+        ->and($ids)->not->toContain($healthy->id)
+        ->and($ids)->not->toContain($farAway->id);
+})->group('AUTH-01');
+
+it('holds an area grant of the medical details to the account\'s own area', function () {
+    // A partner association opens the files it raised wherever they are;
+    // an area grant of the details is still its own area.
+    $home = placeIn($this->region, 'area');
+    $partner = userWithRole('association', ['region_id' => $home->id]);
+    grantPermission($partner, 'view_medical_details', 'area');
+
+    $near = t433Family(['status' => 'published', 'created_by' => $partner->id]);
+    $far = familyOf(regionWithRates(), attributes: ['status' => 'published', 'created_by' => $partner->id]);
+    $far = Beneficiary::withoutGlobalScopes()->find($far->id);
+
+    expect($partner->can('view', $far))->toBeTrue()
+        ->and(MedicalAccess::canView($partner, $near))->toBeTrue()
+        ->and(MedicalAccess::canView($partner, $far))->toBeFalse();
+})->group('AUTH-01');
+
+it('keeps the specialty asked for and a medical addition\'s reason from a reader without the key', function () {
+    $family = t433Family(['status' => 'published']);
+    $request = ReferralRequest::create([
+        'beneficiary_id' => $family->id, 'provider_type' => 'doctor', 'status' => 'open',
+        'specialty_ar' => 'أمراض الرئة التحسسية', 'note_ar' => 'نوبات ربو ليلية',
+    ]);
+    $medical = NeedAddition::create([
+        'beneficiary_id' => $family->id, 'kind' => 'medical', 'amount' => 150000, 'currency' => 'SYP',
+        'reason_ar' => 'بخاخ ربو شهري', 'starts_on' => now()->startOfMonth(),
+    ]);
+    $other = NeedAddition::create([
+        'beneficiary_id' => $family->id, 'kind' => 'other', 'amount' => 50000, 'currency' => 'SYP',
+        'reason_ar' => 'مواصلات المدرسة', 'starts_on' => now()->startOfMonth(),
+    ]);
+
+    $executive = userWithRole('executive_director');
+
+    expect(MedicalAccess::referralDetail($executive, $request, 'specialty_ar'))->toBeNull()
+        ->and(MedicalAccess::referralDetail($executive, $request, 'note_ar'))->toBeNull()
+        ->and(MedicalAccess::referralDetail($this->officer, $request, 'note_ar'))->toBe('نوبات ربو ليلية')
+        ->and(MedicalAccess::additionReason($executive, $medical))->toBeNull()
+        ->and(MedicalAccess::additionReason($executive, $other))->toBe('مواصلات المدرسة')
+        ->and(MedicalAccess::additionReason($this->officer, $medical))->toBe('بخاخ ربو شهري');
+
+    $this->actingAs($executive);
+
+    livewire(ListReferralRequests::class)
+        ->assertCanSeeTableRecords([$request])
+        ->assertDontSee('أمراض الرئة التحسسية');
+
+    livewire(NeedAdditionsRelationManager::class, [
+        'ownerRecord' => $family, 'pageClass' => EditBeneficiary::class,
+    ])
+        ->assertDontSee('بخاخ ربو شهري')
+        ->assertSee('مواصلات المدرسة')
+        ->mountTableAction('edit', $medical)
+        ->assertTableActionDataSet(fn (array $data) => ! array_key_exists('reason_ar', $data))
+        ->setTableActionData(['amount' => 160000])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+
+    expect($medical->fresh()->reason_ar)->toBe('بخاخ ربو شهري')
+        ->and($medical->fresh()->amount)->toBe(160000);
+
+    $row = AuditLog::where('entity_type', ReferralRequest::class)->where('entity_id', $request->id)->where('action', 'created')->sole();
+    $shown = AuditLogResource::shownPayload($row, $row->after_json);
+
+    expect($shown['specialty_ar'])->toBe(__('sanabel.audit.medical_hidden'))
+        ->and($shown['note_ar'])->toBe(__('sanabel.audit.medical_hidden'));
+
+    $this->actingAs($this->officer);
+
+    livewire(ListReferralRequests::class)
+        ->assertSee('أمراض الرئة التحسسية');
+    livewire(NeedAdditionsRelationManager::class, [
+        'ownerRecord' => $family, 'pageClass' => EditBeneficiary::class,
+    ])->assertSee('بخاخ ربو شهري');
 })->group('AUTH-01');

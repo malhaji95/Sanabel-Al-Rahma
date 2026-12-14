@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BeneficiaryResource\RelationManagers;
 
 use App\Models\NeedAddition;
+use App\Services\MedicalAccess;
 use App\Services\Money;
 use Filament\Forms;
 use Filament\Notifications\Notification;
@@ -11,6 +12,7 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 
 /**
  * T-289 — the half that was missing.
@@ -47,6 +49,14 @@ class NeedAdditionsRelationManager extends RelationManager
         return (bool) auth()->user()?->can_('view_full_case');
     }
 
+    /** T-448 — whether this addition's reason is kept from the reader. */
+    private function withholdsReason(?NeedAddition $record): bool
+    {
+        return $record !== null
+            && MedicalAccess::additionReason(auth()->user(), $record, $this->getOwnerRecord()) === null
+            && $record->reason_ar !== null;
+    }
+
     private static function mayApprove(): bool
     {
         return (bool) auth()->user()?->can_('approve_case');
@@ -65,10 +75,14 @@ class NeedAdditionsRelationManager extends RelationManager
                 ->numeric()->minValue(1)->required()
                 ->suffix(Money::short()),
 
+            // T-448 — a medical addition's reason is a medical detail: an
+            // approver who may not read it edits the amount and the months,
+            // and the stored reason stays as it was.
             Forms\Components\Textarea::make('reason_ar')
                 ->label(__('sanabel.need_addition.reason'))
                 ->helperText(__('sanabel.need_addition.reason_help'))
                 ->rows(2)->required()
+                ->visible(fn (?NeedAddition $record) => ! $this->withholdsReason($record))
                 ->columnSpanFull(),
 
             /*
@@ -123,6 +137,8 @@ class NeedAdditionsRelationManager extends RelationManager
 
                 Tables\Columns\TextColumn::make('reason_ar')
                     ->label(__('sanabel.need_addition.reason'))
+                    ->state(fn (NeedAddition $record) => MedicalAccess::additionReason(auth()->user(), $record, $this->getOwnerRecord()))
+                    ->placeholder(__('sanabel.audit.medical_hidden'))
                     ->wrap(),
 
                 Tables\Columns\TextColumn::make('starts_on')
@@ -145,6 +161,9 @@ class NeedAdditionsRelationManager extends RelationManager
             ])
             ->actions([
                 Tables\Actions\EditAction::make()
+                    ->mutateRecordDataUsing(fn (array $data, NeedAddition $record) => $this->withholdsReason($record)
+                        ? Arr::except($data, ['reason_ar'])
+                        : $data)
                     // An approved amount is not edited into another amount:
                     // it is stopped and a new one is approved, so the file
                     // keeps what was decided and when.
