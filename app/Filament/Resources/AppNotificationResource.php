@@ -12,6 +12,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * T-425 — «فشل الإرسال يظهر ويعاد حسب سياسة Retry».
@@ -99,7 +100,12 @@ class AppNotificationResource extends Resource
                 Tables\Columns\TextColumn::make('attempts')
                     ->label(__('sanabel.notification_delivery.attempts')),
                 Tables\Columns\TextColumn::make('last_error')
-                    ->label(__('sanabel.notification_delivery.last_error')),
+                    ->label(__('sanabel.notification_delivery.last_error'))
+                    // T-451 — the reasons the service writes itself are said
+                    // in Arabic; a transport's exception name stays as it is.
+                    ->formatStateUsing(fn (string $state) => Lang::has('sanabel.notification_delivery.errors.'.$state)
+                        ? __('sanabel.notification_delivery.errors.'.$state)
+                        : $state),
                 Tables\Columns\TextColumn::make('next_attempt_at')
                     ->label(__('sanabel.notification_delivery.next_attempt_at'))->dateTime('Y-m-d H:i')
                     ->placeholder('—'),

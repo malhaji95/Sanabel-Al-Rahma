@@ -125,8 +125,9 @@ class ManageSettings extends Page implements HasForms
                 ->minValue(self::RANGES[$key][0] ?? (in_array($key, self::AT_LEAST_ONE, true) ? 1 : null))
                 ->maxValue(self::RANGES[$key][1] ?? null)
                 // T-447 — a range is whole numbers: «4.5» seconds is refused
-                // here rather than cut to 4 where it is read.
-                ->integer(isset(self::RANGES[$key]))
+                // here rather than cut to 4 where it is read. Only a range:
+                // `integer(false)` would take `numeric` off every other field.
+                ->when(isset(self::RANGES[$key]), fn (Forms\Components\TextInput $input) => $input->integer())
                 ->required())
             ->values()
             ->all();

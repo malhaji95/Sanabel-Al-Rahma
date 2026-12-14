@@ -2,6 +2,7 @@
 
 use App\Filament\Pages\AccountantStatements;
 use App\Filament\Resources\DonationResource\Pages\CreateDonation;
+use App\Filament\Resources\DonationResource\Pages\EditDonation;
 use App\Models\Ambassador;
 use App\Models\AuditLog;
 use App\Models\Donation;
@@ -436,4 +437,35 @@ it('does not offer the unknown donor on the donation form', function () {
     $page->fillForm(['donor_id' => $unknown->id])
         ->call('create')
         ->assertHasFormErrors(['donor_id']);
+});
+
+it('does not let the edit screen give a donation to the unknown donor, and keeps one that already has it', function () {
+    // T-451 — the create screen refused it; the edit screen now does too.
+    $unknown = Donor::unknown();
+
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('admin'));
+    passTwoFactor();
+    $this->actingAs($this->treasurer);
+
+    $known = unmatchedDonation('TRX-E1');
+
+    Livewire\Livewire::test(EditDonation::class, ['record' => $known->getKey()])
+        ->fillForm(['donor_id' => $unknown->id])
+        ->call('save')
+        ->assertHasFormErrors(['donor_id']);
+
+    expect($known->refresh()->donor_id)->not->toBe($unknown->id);
+
+    $already = app(DonationService::class)->record([
+        'donor_id' => $unknown->id,
+        'amount' => 50000,
+        'currency' => config('sanabel.currency'),
+        'transaction_ref' => 'TRX-E2',
+    ]);
+
+    Livewire\Livewire::test(EditDonation::class, ['record' => $already->getKey()])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($already->refresh()->donor_id)->toBe($unknown->id);
 });

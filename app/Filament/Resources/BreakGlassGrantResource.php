@@ -58,17 +58,28 @@ class BreakGlassGrantResource extends Resource
                 ->options(fn () => User::query()->where('is_active', true)
                     ->whereKeyNot(auth()->id())
                     ->orderBy('name')->pluck('name', 'id'))
-                ->searchable()->required(),
+                ->searchable()->required()
+                // T-451 — the keys offered below follow the account picked.
+                ->live(),
 
             Forms\Components\Select::make('permission_key')
                 ->label(__('sanabel.break_glass.permission'))
-                ->options(fn () => collect(PermissionService::permissionKeys())
+                ->options(fn (Forms\Get $get) => collect(PermissionService::permissionKeys())
                     // T-429 — the model refuses these too.
                     ->diff(BreakGlassGrant::UNGRANTABLE_KEYS)
+                    // T-451 — and those outside the picked account's role ceiling (T-448).
+                    ->reject(fn (string $key) => self::outsideCeiling($get('user_id'), $key))
                     ->mapWithKeys(fn (string $key) => [$key => __('sanabel.permissions.keys.'.$key)])
                     ->sort()
                     ->all())
-                ->searchable()->required(),
+                ->searchable()->required()
+                // T-451 — a key chosen before the account is refused here with
+                // the model's own sentence, rather than as an error page.
+                ->rule(fn (Forms\Get $get) => function (string $attribute, $value, \Closure $fail) use ($get) {
+                    if (self::outsideCeiling($get('user_id'), (string) $value)) {
+                        $fail(__('sanabel.break_glass.outside_role_ceiling'));
+                    }
+                }),
 
             /*
              | Typed, never chosen from a list. A reason picked from a menu is
@@ -89,6 +100,18 @@ class BreakGlassGrantResource extends Resource
                 ->required()
                 ->dehydrated(false),
         ])->columns(2);
+    }
+
+    private static function outsideCeiling(mixed $userId, string $permissionKey): bool
+    {
+        if (blank($userId)) {
+            return false;
+        }
+
+        return PermissionService::ceilingRefuses(
+            User::query()->with('role')->find($userId)?->role?->key,
+            $permissionKey,
+        );
     }
 
     public static function table(Table $table): Table

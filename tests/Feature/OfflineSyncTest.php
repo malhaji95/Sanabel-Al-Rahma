@@ -225,7 +225,7 @@ it('carries an optional location, and is complete without one', function () {
 });
 
 it('shows a visit location only to the field and the executive line', function () {
-    foreach (['delegate', 'area_supervisor', 'executive_director', 'board_director'] as $role) {
+    foreach (['delegate', 'area_supervisor', 'executive_director', 'board_director', 'deputy_board_director'] as $role) {
         expect(Visit::showsLocationTo(userWithRole($role)))->toBeTrue("{$role} should see it");
     }
 

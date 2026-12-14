@@ -492,7 +492,7 @@ it('refuses a link that is neither a path inside the site nor a web address', fu
     passTwoFactor();
     $this->actingAs(userWithRole('content_manager'));
 
-    foreach (['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'cases'] as $link) {
+    foreach (['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'cases', '//evil.example/x', '//'] as $link) {
         Livewire::test(CreateNavLink::class)
             ->fillForm(['title_ar' => 'بند', 'link' => $link, 'is_published' => true])
             ->call('create')

@@ -36,7 +36,9 @@ class Visit extends Model
      */
     public const LOCATION_ROLES = [
         'delegate', 'area_supervisor', 'deputy_area_supervisor',
-        'executive_director', 'deputy_executive_director', 'board_director', 'admin',
+        'executive_director', 'deputy_executive_director', 'board_director',
+        // T-451 — the deputy has the board director's panel (T-448).
+        'deputy_board_director', 'admin',
     ];
 
     public function hasLocation(): bool

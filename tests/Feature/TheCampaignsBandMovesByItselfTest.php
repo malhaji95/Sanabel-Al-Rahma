@@ -6,6 +6,7 @@ use App\Models\Setting;
 use Database\Seeders\HomePageSeeder;
 use Database\Seeders\PrivacyPolicySeeder;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -186,4 +187,14 @@ it('refuses a fraction of a second for the interval', function () {
         ->fillForm(['campaigns_autoplay_seconds' => '4.5'])
         ->call('save')
         ->assertHasFormErrors(['campaigns_autoplay_seconds' => 'integer']);
+});
+
+it('keeps every other number on the settings screen a number field', function () {
+    $fields = collect(campaignsSettingsScreen()->instance()->form->getFlatComponents())
+        ->filter(fn ($c) => $c instanceof TextInput)
+        ->keyBy(fn ($c) => $c->getName());
+
+    expect($fields['campaigns_autoplay_seconds']->isNumeric())->toBeTrue()
+        ->and($fields['break_glass_max_hours']->isNumeric())->toBeTrue()
+        ->and($fields['refund_request_days']->isNumeric())->toBeTrue();
 });

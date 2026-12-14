@@ -40,6 +40,10 @@
     $isInForce = $assessment
         && $household
         && $assessment->getKey() === $household->currentAssessment()?->getKey();
+
+    // T-451 — a medical addition's reason names the illness or the treatment
+    // (T-448): only a reader of the file's medical details is shown it.
+    $readsMedical = \App\Services\MedicalAccess::canView(auth()->user(), $household);
 @endphp
 
 <div dir="rtl" style="font-size: 0.875rem; line-height: 1.6;">
@@ -94,7 +98,11 @@
                             @endif
 
                             @if ($row['kind'] === 'addition')
-                                <div style="opacity: 0.75;">{{ $row['reason_ar'] }}</div>
+                                <div style="opacity: 0.75;">
+                                    {{ $row['key'] === 'medical' && ! $readsMedical
+                                        ? __('sanabel.audit.medical_hidden')
+                                        : $row['reason_ar'] }}
+                                </div>
                                 @if ($row['approved_by'])
                                     <div style="opacity: 0.75;">
                                         {{ __('sanabel.need_addition.approved_by') }}: {{ $row['approved_by'] }}

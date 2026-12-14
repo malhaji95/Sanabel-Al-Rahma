@@ -99,7 +99,11 @@ class DonationResource extends Resource
                 ->relationship('donor', 'name_ar', fn (Builder $query, ?Donation $record) => $query
                     ->where(fn (Builder $q) => $q->where('is_unknown', false)
                         ->when($record?->donor_id, fn (Builder $q, $id) => $q->orWhere('donors.id', $id))))
-                ->rule(Rule::exists('donors', 'id')->where(fn ($q) => $q->where('is_unknown', false)), fn (?Donation $record) => $record === null)
+                // T-451 — on the edit screen too; a donation that already
+                // carries the unknown donor keeps it.
+                ->rule(fn (?Donation $record) => Rule::exists('donors', 'id')->where(fn ($q) => $q
+                    ->where(fn ($q) => $q->where('is_unknown', false)
+                        ->when($record?->donor_id, fn ($q, $id) => $q->orWhere('id', $id)))))
                 ->label(__('sanabel.donation.donor'))
                 ->searchable()->preload()->required(),
 

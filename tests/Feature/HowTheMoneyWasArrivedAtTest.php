@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Resources\BeneficiaryResource\Pages\ViewBeneficiary;
+use App\Filament\Resources\BeneficiaryResource\RelationManagers\AssessmentsRelationManager;
 use App\Models\Assessment;
 use App\Models\NeedAddition;
 use App\Models\RegionRate;
@@ -231,4 +232,49 @@ it('names every kind of line it can draw, rather than printing a key', function 
 
         expect(__($key))->not->toBe($key, "the {$kind} line has no sentence");
     });
+});
+
+it('keeps a medical addition\'s reason from a reader without the medical key, on the file and in the history', function () {
+    // T-451 — the reason names the illness (T-448); the other kinds' do not.
+    $case = publishedCase($this->region);
+
+    foreach (['medical' => 'بخاخ ربو شهري', 'other' => 'مواصلات المدرسة'] as $kind => $reason) {
+        NeedAddition::create([
+            'beneficiary_id' => $case->getKey(),
+            'kind' => $kind,
+            'amount' => 10_000,
+            'currency' => config('sanabel.currency'),
+            'reason_ar' => $reason,
+            'starts_on' => now()->startOfMonth()->toDateString(),
+            'approved_at' => now(),
+        ]);
+    }
+
+    $assessment = app(AssessmentService::class)->create($case->refresh(), status: 'approved');
+
+    passTwoFactor();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $this->actingAs(userWithRole('executive_director'));
+
+    Livewire\Livewire::test(ViewBeneficiary::class, ['record' => $case->getRouteKey()])
+        ->assertSee(__('sanabel.need_breakdown.title'))
+        ->assertDontSee('بخاخ ربو شهري')
+        ->assertSee('مواصلات المدرسة')
+        ->assertSee(__('sanabel.audit.medical_hidden'));
+
+    Livewire\Livewire::test(AssessmentsRelationManager::class, [
+        'ownerRecord' => $case->refresh(),
+        'pageClass' => ViewBeneficiary::class,
+    ])
+        ->mountTableAction('view', $assessment->getKey())
+        ->assertSee(__('sanabel.need_breakdown.title'))
+        ->assertDontSee('بخاخ ربو شهري')
+        ->assertSee('مواصلات المدرسة');
+
+    $this->actingAs(userWithRole('case_officer'));
+
+    Livewire\Livewire::test(ViewBeneficiary::class, ['record' => $case->refresh()->getRouteKey()])
+        ->assertSee('بخاخ ربو شهري')
+        ->assertSee('مواصلات المدرسة');
 });

@@ -4,6 +4,7 @@ use App\Filament\Resources\BreakGlassGrantResource\Pages\CreateBreakGlassGrant;
 use App\Models\AppNotification;
 use App\Models\BreakGlassGrant;
 use App\Models\Setting;
+use Filament\Forms\Form;
 use Livewire\Livewire;
 
 /*
@@ -64,7 +65,7 @@ it('does not offer the grantor their own account on the screen', function () {
 
     expect($options)->not->toHaveKey($this->director->id)
         ->toHaveKey($this->officer->id);
-})->skip(fn () => ! method_exists(\Filament\Forms\Form::class, 'getComponent'), 'form introspection unavailable');
+})->skip(fn () => ! method_exists(Form::class, 'getComponent'), 'form introspection unavailable');
 
 it('tells the named desk when the glass is opened', function () {
     // Creating the accounts above is itself a watched write and already
@@ -103,4 +104,42 @@ it('still lets a self-grant opened before the rule be closed early', function ()
     $old->update(['revoked_at' => now(), 'revoked_by' => $this->overseer->id]);
 
     expect($old->fresh()->revoked_at)->not->toBeNull();
+});
+
+it('refuses on the screen, not with an error page, a key outside the picked account\'s role ceiling', function () {
+    // T-451 — T-448 refuses it in the model; the screen says so in Arabic.
+    $complaints = userWithRole('complaints_officer');
+    $this->actingAs($this->director);
+
+    Livewire::test(CreateBreakGlassGrant::class)
+        ->fillForm([
+            'permission_key' => 'view_full_case',
+            'user_id' => $complaints->id,
+            'reason_ar' => 'شكوى عاجلة تحتاج ملف الأسرة كاملاً',
+            'hours' => 2,
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['permission_key'])
+        ->assertSee(__('sanabel.break_glass.outside_role_ceiling'));
+
+    expect(BreakGlassGrant::count())->toBe(0);
+
+    $options = Livewire::test(CreateBreakGlassGrant::class)
+        ->fillForm(['user_id' => $complaints->id])
+        ->instance()->form->getComponent('data.permission_key')->getOptions();
+
+    expect($options)->toHaveKey('handle_complaint')
+        ->not->toHaveKey('view_full_case');
+
+    Livewire::test(CreateBreakGlassGrant::class)
+        ->fillForm([
+            'user_id' => $complaints->id,
+            'permission_key' => 'handle_complaint',
+            'reason_ar' => 'شكوى عاجلة في غياب الموظف الآخر',
+            'hours' => 2,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(BreakGlassGrant::where('user_id', $complaints->id)->value('permission_key'))->toBe('handle_complaint');
 });

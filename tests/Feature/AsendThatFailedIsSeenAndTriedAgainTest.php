@@ -284,3 +284,23 @@ it('still holds a row for a while when the lease setting is zero', function () {
         ->and($held)->not->toBeNull()
         ->and($held->isAfter(now()))->toBeTrue();
 });
+
+it('says the reasons the service writes itself in Arabic, and a transport\'s error as it is', function () {
+    // T-451 — «no_address» and «no_phone» were printed raw.
+    $noAddress = aRowThat($this->recipient, 'failed', 1);
+    $noAddress->forceFill(['last_error' => 'no_address'])->save();
+    $noPhone = aRowThat($this->recipient, 'failed', 1);
+    $noPhone->forceFill(['last_error' => 'no_phone'])->save();
+    $transport = aRowThat($this->recipient, 'retrying', 1);
+
+    passTwoFactor();
+    $this->actingAs(userWithRole('admin'));
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(ListAppNotifications::class)
+        ->assertTableColumnFormattedStateSet('last_error', __('sanabel.notification_delivery.errors.no_address'), $noAddress)
+        ->assertTableColumnFormattedStateSet('last_error', __('sanabel.notification_delivery.errors.no_phone'), $noPhone)
+        ->assertTableColumnFormattedStateSet('last_error', 'TransportException', $transport)
+        ->assertDontSee('no_address')
+        ->assertDontSee('no_phone');
+});

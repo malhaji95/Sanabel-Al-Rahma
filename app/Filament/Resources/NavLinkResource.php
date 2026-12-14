@@ -73,7 +73,8 @@ class NavLinkResource extends Resource
                 // T-447 — a path inside the site or a web address, nothing
                 // else: the value is drawn into an href on every page, and a
                 // `javascript:` link there would run in every reader's browser.
-                ->rule('regex:/^(\/|https?:\/\/)/i')
+                // A link starting `//` is another host's, not a path here.
+                ->rule('regex:/^(\/(?!\/)|https?:\/\/)/i')
                 ->validationMessages(['regex' => __('sanabel.nav_link.link_invalid')]),
 
             Forms\Components\Toggle::make('is_published')
