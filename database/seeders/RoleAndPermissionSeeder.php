@@ -112,6 +112,8 @@ class RoleAndPermissionSeeder extends Seeder
             'manage_users' => 'all', 'edit_config' => 'all',
             // T-450 — stopping an account from an alert, as manage_users does.
             'suspend_account' => 'all',
+            // T-457 — the campaigns, as the fundraising desk edits them.
+            'manage_campaigns' => 'all',
             'request_anonymise' => 'all', 'execute_anonymise' => 'all',
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',

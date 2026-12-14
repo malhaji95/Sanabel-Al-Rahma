@@ -113,6 +113,11 @@ class PermissionService
         // T-450 — switching an account off is already the technical
         // account's, through manage_users; from an alert it is the same act.
         'suspend_account',
+        // T-457 — 14 December: the technical account edits the campaigns
+        // (their text, picture, goal and publishing) as the fundraising desk
+        // does. This one key and no other; a family, a payment and an
+        // approval stay outside it.
+        'manage_campaigns',
     ];
 
     /**

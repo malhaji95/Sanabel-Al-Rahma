@@ -45,8 +45,10 @@ it('refuses the administrator every decision there is', function () {
         'approve_case', 'suspend_graduate', 'create_case', 'approve_change',
         'raise_disbursement_order', 'approve_disbursement', 'execute_disbursement',
         'reconcile_disbursement', 'confirm_disbursement', 'verify_payment',
-        'approve_content', 'manage_cms', 'manage_campaigns', 'override_score',
+        'approve_content', 'manage_cms', 'override_score',
         'merge_duplicates', 'handle_complaint', 'manage_distribution',
+        // T-457 — `manage_campaigns` was given to it on 14 December
+        // (TheTechnicalAccountEditsTheCampaignsTest); no other key here was.
     ] as $key) {
         expect($admin->can_($key))->toBeFalse("the administrator still holds {$key}");
     }
