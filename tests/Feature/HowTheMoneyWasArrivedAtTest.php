@@ -1,8 +1,10 @@
 <?php
 
+use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\BeneficiaryResource\Pages\ViewBeneficiary;
 use App\Filament\Resources\BeneficiaryResource\RelationManagers\AssessmentsRelationManager;
 use App\Models\Assessment;
+use App\Models\AuditLog;
 use App\Models\NeedAddition;
 use App\Models\RegionRate;
 use App\Services\AssessmentService;
@@ -277,4 +279,52 @@ it('keeps a medical addition\'s reason from a reader without the medical key, on
     Livewire\Livewire::test(ViewBeneficiary::class, ['record' => $case->refresh()->getRouteKey()])
         ->assertSee('بخاخ ربو شهري')
         ->assertSee('مواصلات المدرسة');
+});
+
+it('keeps a medical addition\'s reason out of the study\'s audit row for a reader without the medical key', function () {
+    // T-452 — the study's own audit row carries snapshot_json whole, and the
+    // snapshot freezes each addition's reason (rule 8).
+    $case = publishedCase($this->region);
+
+    foreach (['medical' => 'بخاخ ربو شهري', 'other' => 'مواصلات المدرسة'] as $kind => $reason) {
+        NeedAddition::create([
+            'beneficiary_id' => $case->getKey(),
+            'kind' => $kind,
+            'amount' => 10_000,
+            'currency' => config('sanabel.currency'),
+            'reason_ar' => $reason,
+            'starts_on' => now()->startOfMonth()->toDateString(),
+            'approved_at' => now(),
+        ]);
+    }
+
+    $assessment = app(AssessmentService::class)->create($case->refresh(), status: 'approved');
+    $row = AuditLog::where('entity_type', Assessment::class)
+        ->where('entity_id', $assessment->getKey())->where('action', 'created')->sole();
+
+    $reasons = function (?array $payload) {
+        $snapshot = $payload['snapshot_json'];
+        $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : $snapshot;
+
+        return collect($snapshot['need_additions'])->pluck('reason_ar', 'kind')->all();
+    };
+    $shown = fn () => [
+        $reasons(AuditLogResource::shownPayload($row, $row->after_json)),
+        $reasons(AuditLogResource::shownPayloadAsText($row, $row->after_json)),
+    ];
+
+    $this->actingAs(userWithRole('executive_director'));
+
+    foreach ($shown() as $seen) {
+        expect($seen)->toBe(['medical' => __('sanabel.audit.medical_hidden'), 'other' => 'مواصلات المدرسة']);
+    }
+
+    $this->actingAs(userWithRole('case_officer'));
+
+    foreach ($shown() as $seen) {
+        expect($seen)->toBe(['medical' => 'بخاخ ربو شهري', 'other' => 'مواصلات المدرسة']);
+    }
+
+    // The stored row is never rewritten.
+    expect($reasons($row->fresh()->after_json)['medical'])->toBe('بخاخ ربو شهري');
 });

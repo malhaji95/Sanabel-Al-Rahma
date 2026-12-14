@@ -304,3 +304,25 @@ it('says the reasons the service writes itself in Arabic, and a transport\'s err
         ->assertDontSee('no_address')
         ->assertDontSee('no_phone');
 });
+
+it('says the short message channel\'s own reasons in Arabic too', function () {
+    // T-452 — sms_off, not_configured, bad_number, too_long and http_<code>.
+    passTwoFactor();
+    $this->actingAs(userWithRole('admin'));
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    foreach (['sms_off', 'not_configured', 'bad_number', 'too_long'] as $code) {
+        $row = aRowThat($this->recipient, 'failed', 1);
+        $row->forceFill(['last_error' => $code])->save();
+        Livewire::test(ListAppNotifications::class)
+            ->assertTableColumnFormattedStateSet('last_error', __('sanabel.notification_delivery.errors.'.$code), $row);
+    }
+
+    $http = aRowThat($this->recipient, 'failed', 1);
+    $http->forceFill(['last_error' => 'http_503'])->save();
+
+    Livewire::test(ListAppNotifications::class)
+        ->assertTableColumnFormattedStateSet('last_error', __('sanabel.notification_delivery.errors.http', ['status' => '503']), $http)
+        ->assertDontSee('http_503')
+        ->assertDontSee('not_configured');
+});

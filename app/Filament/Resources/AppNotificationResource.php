@@ -103,9 +103,12 @@ class AppNotificationResource extends Resource
                     ->label(__('sanabel.notification_delivery.last_error'))
                     // T-451 — the reasons the service writes itself are said
                     // in Arabic; a transport's exception name stays as it is.
-                    ->formatStateUsing(fn (string $state) => Lang::has('sanabel.notification_delivery.errors.'.$state)
-                        ? __('sanabel.notification_delivery.errors.'.$state)
-                        : $state),
+                    ->formatStateUsing(fn (string $state) => match (true) {
+                        Lang::has('sanabel.notification_delivery.errors.'.$state) => __('sanabel.notification_delivery.errors.'.$state),
+                        // T-452 — the gateway's answer code, `http_503`.
+                        (bool) preg_match('/^http_(\d{3})$/', $state, $m) => __('sanabel.notification_delivery.errors.http', ['status' => $m[1]]),
+                        default => $state,
+                    }),
                 Tables\Columns\TextColumn::make('next_attempt_at')
                     ->label(__('sanabel.notification_delivery.next_attempt_at'))->dateTime('Y-m-d H:i')
                     ->placeholder('—'),

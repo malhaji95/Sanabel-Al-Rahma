@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AuditLogResource\Pages;
+use App\Models\Assessment;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Complaint;
@@ -193,6 +194,27 @@ class AuditLogResource extends Resource
             ], true) ? ['reason_ar'] : [],
             default => [],
         };
+
+        // T-452 — a study freezes each need addition, its reason included, in
+        // snapshot_json (rule 8), and the study's audit row carries that
+        // snapshot whole. The reason of a medical addition is hidden there
+        // too from a reader who may not see the file's medical details.
+        if ($row->entity_type === Assessment::class && array_key_exists('snapshot_json', $payload)) {
+            $snapshot = $payload['snapshot_json'];
+            $decoded = is_string($snapshot) ? json_decode($snapshot, true) : $snapshot;
+
+            if (is_array($decoded) && ! empty($decoded['need_additions']) && static::hidesMedical($row)) {
+                foreach ($decoded['need_additions'] as $i => $addition) {
+                    if (is_array($addition) && ($addition['kind'] ?? null) === 'medical' && array_key_exists('reason_ar', $addition)) {
+                        $decoded['need_additions'][$i]['reason_ar'] = __('sanabel.audit.medical_hidden');
+                    }
+                }
+
+                $payload['snapshot_json'] = is_string($snapshot)
+                    ? json_encode($decoded, JSON_UNESCAPED_UNICODE)
+                    : $decoded;
+            }
+        }
 
         if ($medical !== [] && static::hidesMedical($row)) {
             foreach ($medical as $key) {
