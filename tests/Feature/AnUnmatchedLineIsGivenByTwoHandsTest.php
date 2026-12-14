@@ -1,13 +1,17 @@
 <?php
 
 use App\Filament\Pages\AccountantStatements;
+use App\Filament\Resources\DonationResource\Pages\CreateDonation;
+use App\Models\Ambassador;
 use App\Models\AuditLog;
 use App\Models\Donation;
+use App\Models\DonationAssignment;
 use App\Models\DonationImport;
 use App\Models\DonationImportRow;
 use App\Models\Donor;
 use App\Models\Fund;
 use App\Services\AccountantStatement;
+use App\Services\AmbassadorAttribution;
 use App\Services\DonationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -333,3 +337,103 @@ it('is proposed by one hand and approved by another from the screen', function (
         ->and($row->donation->status)->toBe('verified')
         ->and($row->donation->donor->is_unknown)->toBeTrue();
 })->group('AUTH-01');
+
+/*
+ | T-449 — the review of T-435.
+ */
+
+it('credits nobody’s ambassador with a statement line, whatever the approver’s browser remembers', function () {
+    $ambassador = Ambassador::create([
+        'user_id' => userWithRole('donor')->getKey(),
+        'charter_version' => 'v1',
+        'charter_accepted_at' => now(),
+        'privacy_accepted_at' => now(),
+    ]);
+    $ambassador->update(['status' => Ambassador::ACTIVE, 'activated_at' => now()]);
+
+    // A treasurer who also gives, and once followed an ambassador's link.
+    Donor::create(['name_ar' => 'أمين يتبرع', 'user_id' => $this->treasurer->id]);
+    $this->actingAs($this->treasurer->refresh());
+    app(AmbassadorAttribution::class)->remember($ambassador->code);
+
+    $import = approvedStatement([['TRX-U100', '70000', config('sanabel.currency'), '2026-12-01']], $this);
+    $row = lineOf($import, 1);
+    $this->statements->proposeUnknown($row, $this->accountant, 'حوالة بلا اسم');
+
+    $donation = $this->statements->approveUnknown($row, $this->treasurer);
+
+    expect(DonationAssignment::where('donation_id', $donation->id)->count())->toBe(0);
+});
+
+it('keeps a line awaiting its second hand on the screen however many statements came after', function () {
+    $import = approvedStatement([['TRX-U110', '70000', config('sanabel.currency'), '2026-12-01']], $this);
+    $this->statements->proposeUnknown(lineOf($import, 1), $this->accountant, 'حوالة بلا اسم');
+
+    foreach (range(1, 21) as $n) {
+        approvedStatement([['TRX-LATER-'.$n, '1000', config('sanabel.currency'), '2026-12-02']], $this);
+    }
+
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('admin'));
+    passTwoFactor();
+    $this->actingAs($this->treasurer);
+
+    $page = Livewire\Livewire::test(AccountantStatements::class);
+
+    expect($page->html())->toContain('TRX-U110')
+        ->toContain(__('sanabel.statement.unknown.approve'));
+
+    // And the rest are a page away, not gone.
+    expect($page->html())->not->toContain('>TRX-LATER-1<');
+
+    $page->call('nextPage');
+
+    expect($page->html())->toContain('>TRX-LATER-1<');
+});
+
+it('refuses to record a line whose reference is a donation’s but for spaces and letter case', function () {
+    $currency = config('sanabel.currency');
+    unmatchedDonation('TRX-CASE', 70000);
+
+    $import = approvedStatement([['trx-case ', '70000', $currency, '2026-12-01']], $this);
+    $row = lineOf($import, 1);
+
+    expect($row->outcome)->toBe('no_match');
+
+    expect(fn () => $this->statements->proposeUnknown($row, $this->accountant, 'حوالة بلا اسم'))
+        ->toThrow(RuntimeException::class, __('sanabel.statement.unknown.nearly_matched'));
+
+    // Proposed before the donor's own claim arrived: refused at the second hand.
+    $later = lineOf(approvedStatement([['TRX-late', '50000', $currency, '2026-12-01']], $this), 1);
+    $this->statements->proposeUnknown($later, $this->accountant, 'حوالة بلا اسم');
+    unmatchedDonation(' trx-LATE', 50000);
+    $before = Donation::count();
+
+    expect(fn () => $this->statements->approveUnknown($later, $this->treasurer))
+        ->toThrow(RuntimeException::class, __('sanabel.statement.unknown.nearly_matched'));
+
+    expect(Donation::count())->toBe($before)
+        ->and($later->refresh()->outcome)->toBe('unknown_proposed');
+});
+
+it('does not offer the unknown donor on the donation form', function () {
+    $unknown = Donor::unknown();
+    $known = Donor::factory()->create(['name_ar' => 'متبرع معروف']);
+
+    Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('admin'));
+    passTwoFactor();
+    $chair = userWithRole('board_director');
+    $this->actingAs($chair);
+
+    expect($chair->can('create', Donation::class))->toBeTrue();
+
+    $page = Livewire\Livewire::test(CreateDonation::class);
+    $options = $page->instance()->form->getFlatFields(withHidden: true)['donor_id']->getOptions();
+
+    expect($options)->toHaveKey($known->id)
+        ->not->toHaveKey($unknown->id);
+
+    // Nor taken from a request that names it anyway.
+    $page->fillForm(['donor_id' => $unknown->id])
+        ->call('create')
+        ->assertHasFormErrors(['donor_id']);
+});

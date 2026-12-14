@@ -297,7 +297,8 @@ class OverviewStats extends BaseWidget
             ->whereNull('reversal_of_id')
             ->where('designation', $designation)
             ->where('verified_at', '>=', now()->startOfMonth())
-            ->sum('amount');
+            // T-449 — less what a partial refund gave back.
+            ->sum(Donation::heldAmount());
 
         $breaching = Donation::where('status', 'pending')
             ->where('created_at', '<', now()->subHours($targetHours))

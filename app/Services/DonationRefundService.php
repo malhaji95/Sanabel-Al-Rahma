@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\DonationAllocation;
 use App\Models\DonationRefund;
+use App\Models\FeeRule;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -39,6 +40,24 @@ class DonationRefundService
     public static function requestDays(): int
     {
         return (int) Setting::value('refund_request_days', config('sanabel.setting_defaults.refund_request_days', 30));
+    }
+
+    /**
+     * T-449 — the channels a refund may be sent through: those the
+     * association has written a fee rule for, in force today. A channel
+     * typed by hand that matched no rule cost the donor no fee, which the
+     * association then bore.
+     *
+     * @return array<string,string>
+     */
+    public static function channels(): array
+    {
+        return FeeRule::query()
+            ->whereDate('effective_from', '<=', now()->toDateString())
+            ->distinct()
+            ->orderBy('channel')
+            ->pluck('channel', 'channel')
+            ->all();
     }
 
     /**
@@ -100,6 +119,12 @@ class DonationRefundService
             }
 
             $requestedOn = Carbon::parse($data['requested_on'])->startOfDay();
+
+            // T-449 — a request is something the donor already made.
+            if ($requestedOn->gt(now()->startOfDay())) {
+                $this->refuse('requested_in_future');
+            }
+
             $opens = $this->windowOpensAt($donation, $reason);
             $days = self::requestDays();
 
@@ -114,6 +139,11 @@ class DonationRefundService
             }
 
             $channel = trim((string) $data['channel']);
+
+            if (! array_key_exists($channel, self::channels())) {
+                $this->refuse('channel_unknown');
+            }
+
             $fee = $this->cost->fee($gross, $channel, now());
 
             if ($fee >= $gross) {
@@ -145,6 +175,7 @@ class DonationRefundService
         return DB::transaction(function () use ($refund, $by, $noteAr) {
             $refund = DonationRefund::whereKey($refund->getKey())->lockForUpdate()->firstOrFail();
             $this->refuseUnlessAwaitingReview($refund, $by);
+            $this->refuseIfSurplus($refund->donation);
 
             if ($refund->gross_amount > $this->unspent($refund->donation)) {
                 $this->refuse('unspent_changed');
@@ -211,6 +242,8 @@ class DonationRefundService
             if ($donation->status !== 'verified' || $donation->reversal()->exists()) {
                 $this->refuse('already_reversed');
             }
+
+            $this->refuseIfSurplus($donation);
 
             $allocations = DonationAllocation::where('donation_id', $donation->getKey())
                 ->orderBy('id')
@@ -316,6 +349,22 @@ class DonationRefundService
 
         if ($donation->liveRefund()->exists()) {
             $this->refuse('one_live');
+        }
+
+        $this->refuseIfSurplus($donation);
+    }
+
+    /**
+     * T-449 — «فائضة الحملة لا يرد», whatever reason is typed. Money given
+     * to a campaign that completed is that campaign's surplus once nobody
+     * spent it, released or not, so a donation tied to one is not given
+     * back for any reason: a wrong amount or a cancelled donation reached
+     * the same money by another door.
+     */
+    private function refuseIfSurplus(Donation $donation): void
+    {
+        if ($this->linkedCampaigns($donation)->contains('status', 'completed')) {
+            $this->refuse('surplus_never_refunded');
         }
     }
 

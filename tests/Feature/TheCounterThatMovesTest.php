@@ -4,6 +4,7 @@ use App\Livewire\PlatformCounters;
 use App\Models\Donation;
 use App\Models\Donor;
 use App\Models\Setting;
+use App\Services\DonationService;
 use App\Services\PlatformStats;
 use Illuminate\Support\Facades\Cache;
 
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
 beforeEach(function () {
     seedCore();
     $this->region = regionWithRates();
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
 });
 
 /** A transfer in whatever state the test needs it. */
@@ -53,7 +54,7 @@ it('moves without the page being loaded again', function () {
         ->assertSee('0');
 
     transferOf(75_000, 'verified');
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
 
     // The poll is a re-render of the same component, which is what the
     // browser does every fifteen seconds while the strip is on the screen.
@@ -100,13 +101,13 @@ it('takes a reversed transfer back off the front page, and its mirror with it', 
      */
     $original = transferOf(50_000, 'verified');
 
-    app(App\Services\DonationService::class)->reverse(
+    app(DonationService::class)->reverse(
         $original,
         userWithRole('treasurer')->id,
         'تبرع اختباري',
     );
 
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
 
     $stats = app(PlatformStats::class)->all();
 

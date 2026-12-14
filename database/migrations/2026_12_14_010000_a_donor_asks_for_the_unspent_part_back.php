@@ -80,6 +80,18 @@ return new class extends Migration
         DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donation_refunds_one_live ON donation_refunds (donation_id)'
             ." WHERE status IN ('prepared', 'approved', 'executed') AND deleted_at IS NULL");
 
+        // T-449 — rule 9 in the schema, as T-343 put it on every table
+        // that holds an amount: one currency, refused by the database.
+        if (! $this->hasConstraint('chk_donation_refunds_currency')) {
+            DB::statement(sprintf(
+                'ALTER TABLE donation_refunds ADD CONSTRAINT chk_donation_refunds_currency'
+                .' CHECK (currency IS NULL OR currency = %s)',
+                DB::getPdo()->quote((string) config('sanabel.currency', 'SYP')),
+            ));
+        }
+
+        $this->refuseTwoReversalsOfOne();
+
         DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donations_one_reversal_each ON donations (reversal_of_id)'
             .' WHERE reversal_of_id IS NOT NULL');
 
@@ -88,6 +100,36 @@ return new class extends Migration
 
             DB::statement("UPDATE campaigns SET cancelled_at = updated_at WHERE status = 'cancelled' AND cancelled_at IS NULL");
         }
+    }
+
+    /**
+     * T-449 — the old full reversal checked and then wrote with no lock, so a
+     * double submit could have left two reversal rows for one donation. The
+     * index would then fail with a message naming nothing anybody knows;
+     * this says what to look for, and touches no row: which of the two is
+     * the true one is the treasurer's to settle.
+     */
+    private function refuseTwoReversalsOfOne(): void
+    {
+        $twice = DB::table('donations')
+            ->whereNotNull('reversal_of_id')
+            ->groupBy('reversal_of_id')
+            ->havingRaw('count(*) > 1')
+            ->pluck('reversal_of_id');
+
+        if ($twice->isNotEmpty()) {
+            throw new RuntimeException(
+                $twice->count().' donation(s) carry more than one reversal row, and the unique index'
+                .' donations_one_reversal_each would refuse them. Find them with'
+                .' "SELECT reversal_of_id FROM donations WHERE reversal_of_id IS NOT NULL'
+                .' GROUP BY 1 HAVING count(*) > 1", settle each with the treasurer, then run this release again.'
+            );
+        }
+    }
+
+    private function hasConstraint(string $name): bool
+    {
+        return DB::table('pg_constraint')->where('conname', $name)->exists();
     }
 
     public function down(): void

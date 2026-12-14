@@ -197,6 +197,8 @@ class AccountantStatement
                 throw new RuntimeException(__('sanabel.statement.unknown.not_positive'));
             }
 
+            $this->refuseIfNearlyMatched($row);
+
             $row->forceFill([
                 'outcome' => DonationImportRow::UNKNOWN_PROPOSED,
                 'unknown_reason_ar' => $reason,
@@ -251,6 +253,9 @@ class AccountantStatement
                 throw new RuntimeException(__('sanabel.statement.unknown.checker_not_independent'));
             }
 
+            // Again here: the donor's own claim may have arrived since.
+            $this->refuseIfNearlyMatched($row);
+
             $donation = $this->donations->record([
                 'donor_id' => Donor::unknown()->getKey(),
                 'amount' => $row->amount,
@@ -284,6 +289,27 @@ class AccountantStatement
 
             return $donation;
         });
+    }
+
+    /**
+     * T-449 — a line is `no_match` when no reference is the same to the
+     * letter. A donor who typed «TRX-CASE» for a bank line «trx-case » is
+     * the same transfer, and recording the line would count it twice once
+     * the donor's own claim is verified: the unique index sees two refs.
+     * Refused, so the donation the donor recorded is the one reviewed.
+     */
+    private function refuseIfNearlyMatched(DonationImportRow $row): void
+    {
+        $near = Donation::withoutGlobalScopes()
+            ->whereRaw('lower(btrim(transaction_ref)) = lower(btrim(?))', [(string) $row->transaction_ref])
+            // The same to the letter is rule 1's, refused by the unique
+            // index with its own «review» message.
+            ->where('transaction_ref', '!=', (string) $row->transaction_ref)
+            ->exists();
+
+        if ($near) {
+            throw new RuntimeException(__('sanabel.statement.unknown.nearly_matched'));
+        }
     }
 
     /** Set aside, with the reason on the row. Nothing is deleted. */

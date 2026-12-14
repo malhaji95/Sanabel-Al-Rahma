@@ -9,6 +9,7 @@ use Filament\Actions\Action;
 use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Livewire\WithPagination;
 
 /**
  * T-322 — phase two, item 10: «استيراد ملفّات المحاسب».
@@ -19,6 +20,8 @@ use Filament\Pages\Page;
  */
 class AccountantStatements extends Page
 {
+    use WithPagination;
+
     protected static ?string $navigationIcon = 'heroicon-o-document-check';
 
     protected static string $view = 'filament.pages.accountant-statements';
@@ -83,7 +86,13 @@ class AccountantStatements extends Page
         ];
     }
 
-    /** The statements, newest first, with their rows for the preview. */
+    /**
+     * The statements, newest first, with their rows for the preview.
+     *
+     * T-449 — a page at a time, and a statement holding a line that waits
+     * for a second hand (T-435) first: under the old twenty newest such a
+     * line, and the only button that approves it, fell off the screen.
+     */
     public function statements()
     {
         return DonationImport::with([
@@ -93,9 +102,10 @@ class AccountantStatements extends Page
             'uploader',
             'approver',
         ])
+            ->withExists(['rows as awaits_second_hand' => fn ($q) => $q->where('outcome', DonationImportRow::UNKNOWN_PROPOSED)])
+            ->orderByDesc('awaits_second_hand')
             ->latest('id')
-            ->limit(20)
-            ->get();
+            ->paginate(20);
     }
 
     /**

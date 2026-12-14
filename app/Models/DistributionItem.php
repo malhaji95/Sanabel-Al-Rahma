@@ -12,9 +12,10 @@ class DistributionItem extends Model
 
     protected $fillable = [
         'distribution_id', 'beneficiary_id', 'amount', 'currency', 'status', 'failure_reason_ar', 'proof_media_id',
+        'executed_at',
     ];
 
-    protected $casts = ['amount' => 'integer'];
+    protected $casts = ['amount' => 'integer', 'executed_at' => 'datetime'];
 
     public function distribution(): BelongsTo
     {

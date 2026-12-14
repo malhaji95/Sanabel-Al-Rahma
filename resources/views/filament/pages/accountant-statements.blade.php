@@ -4,7 +4,11 @@
         reached, before anything is approved: a reconciliation nobody read is
         a reconciliation nobody checked.
     --}}
-    @forelse ($this->statements() as $import)
+    @php
+        $statements = $this->statements();
+    @endphp
+
+    @forelse ($statements as $import)
         <x-filament::section
             :heading="$import->original_name"
             :description="__('sanabel.statement.statuses.'.$import->status)"
@@ -109,4 +113,9 @@
             </p>
         </x-filament::section>
     @endforelse
+
+    {{-- T-449 — every list is paginated. --}}
+    @if ($statements->hasPages())
+        <x-filament::pagination :paginator="$statements" />
+    @endif
 </x-filament-panels::page>

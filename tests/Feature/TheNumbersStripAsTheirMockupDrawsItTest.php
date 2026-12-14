@@ -19,7 +19,7 @@ const NUMBERS_STRIP_MIGRATION = 'database/migrations/2026_12_14_040000_the_numbe
 beforeEach(function () {
     seedCore();
     $this->region = regionWithRates();
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
 });
 
 /** One payment to one family, in whatever state the test needs it. */
@@ -154,6 +154,8 @@ it('brings a database that holds the old switches to the new layout, once', func
     ])->delete();
     Setting::put('stat_families', true);
     Setting::put('stat_bands', true);
+    // Off before, so the migration is seen turning it on.
+    Setting::put('stat_donated', false);
     Setting::put('platform_wallet_account', 'unchanged');
 
     (require base_path(NUMBERS_STRIP_MIGRATION))->up();
@@ -168,6 +170,17 @@ it('brings a database that holds the old switches to the new layout, once', func
     }
 
     expect(Setting::value('platform_wallet_account'))->toBe('unchanged');
+});
+
+it('keeps its figures under a key of their own shape, so an old cached answer is never read back', function () {
+    // As the cache holds it the moment before a deploy: the old shape.
+    Cache::put('platform.stats', ['families' => 1, 'donated' => 1], 60);
+
+    $stats = app(PlatformStats::class)->all();
+
+    expect($stats)->toHaveKeys(['disbursed', 'beneficiaries', 'campaigns', 'campaigns_completed']);
+
+    expect(Livewire\Livewire::test(PlatformCounters::class)->html())->toContain('data-figure="stat_disbursed"');
 });
 
 it('leaves a database with no switches yet to its seeder', function () {

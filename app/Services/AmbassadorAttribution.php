@@ -78,6 +78,15 @@ class AmbassadorAttribution
             return null;
         }
 
+        /*
+         | T-449 — money from «متبرع غير معروف» is a bank statement line two
+         | staff recorded (T-435). Nobody brought it, whatever the browser
+         | of the staff member who approved it remembers.
+         */
+        if ($donation->donor?->is_unknown) {
+            return null;
+        }
+
         $ambassador = $this->current();
 
         if ($ambassador === null) {

@@ -1,5 +1,9 @@
 <?php
 
+use App\Filament\Pages\ImpactReport;
+use App\Filament\Pages\OperationalReports;
+use App\Filament\Resources\DonationRefundResource\Pages\ListDonationRefunds;
+use App\Filament\Widgets\OverviewStats;
 use App\Livewire\DonorBasket;
 use App\Models\Campaign;
 use App\Models\DisbursementFunding;
@@ -16,8 +20,12 @@ use App\Services\DisbursementService;
 use App\Services\DonationRefundService;
 use App\Services\DonationService;
 use App\Services\GeneralMoneyService;
+use App\Services\PlatformStats;
+use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 
 /*
  | T-434 — item 21. «فائضة الحملة لا يرد. يرد مبلغ الخطأ. او عند الغاء.
@@ -42,7 +50,20 @@ beforeEach(function () {
 
     $this->refunds = app(DonationRefundService::class);
     $this->general = app(GeneralMoneyService::class);
+
+    // T-449 — a refund goes out only through a channel with a fee rule; the
+    // bank charges nothing here.
+    FeeRule::create(['channel' => 'bank', 'percent_bp' => 0, 'fixed_amount' => 0, 'effective_from' => now()->subYear()]);
 });
+
+/** Prepared, reviewed and executed by three people. */
+function refundedInFull(DonationRefund $refund, $test, string $ref): DonationRefund
+{
+    $test->refunds->approve($refund, $test->director);
+    $test->refunds->execute($refund->fresh(), $test->treasurer, $ref, transferProof());
+
+    return $refund->fresh();
+}
 
 function refundCampaign(array $attributes = []): Campaign
 {
@@ -369,7 +390,163 @@ it('shows the policy, with the association’s days, where a donor gives', funct
     $baskets->addItem($basket, $this->case, 5_000);
     $baskets->reserve($basket);
 
-    Livewire\Livewire::actingAs($user->refresh())
+    Livewire::actingAs($user->refresh())
         ->test(DonorBasket::class)
         ->assertSee($policy);
+});
+
+/*
+ | T-449 — the review of T-434.
+ */
+
+it('takes a partial refund off every money total, in the month of the original', function () {
+    Setting::put('impact_report_min_cell', 1);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $donation = givenToFamily($this->case, 60_000);
+    refundedInFull(askBack($donation, $this->finance, ['gross' => 30_000]), $this, 'BACK-T1');
+
+    // The original stays verified at its full amount, as a partial refund leaves it.
+    expect($donation->fresh()->status)->toBe('verified');
+
+    // The public strip.
+    Cache::forget('platform.stats.v2');
+    expect(app(PlatformStats::class)->all()['donated'])->toBe(30_000);
+
+    // The dashboard's money of the month.
+    $this->actingAs($this->director);
+    $money = (new ReflectionMethod(OverviewStats::class, 'money'))->invoke(new OverviewStats);
+    $earmarked = collect($money)->first(fn ($stat) => (string) $stat->getLabel() === __('sanabel.dashboard.earmarked_this_month'));
+    expect($earmarked->getValue())->toBe(number_format(30_000));
+
+    // The operational reports.
+    $operational = new OperationalReports;
+    $operational->month = now()->startOfMonth()->toDateString();
+    $report = $operational->getReport()['money'];
+
+    expect($report['collected'])->toBe(30_000)
+        ->and($report['earmarked'])->toBe(30_000)
+        ->and($report['reversed'])->toBe(30_000);
+
+    // The impact report.
+    $impact = new ImpactReport;
+    $impact->filters = ['from' => now()->startOfMonth()->toDateString(), 'to' => now()->toDateString()];
+
+    expect($impact->getReport()['collected'])->toBe(['value' => 30_000, 'state' => 'shown']);
+
+    // A full refund is taken off once, not twice.
+    $whole = givenToFamily($this->case, 8_000);
+    refundedInFull(askBack($whole, $this->finance), $this, 'BACK-T2');
+
+    Cache::forget('platform.stats.v2');
+    expect(app(PlatformStats::class)->all()['donated'])->toBe(30_000)
+        ->and($operational->getReport()['money']['collected'])->toBe(30_000);
+});
+
+it('shows the hand that sends a refund where to send it, and nobody else, and opens its proof', function () {
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    passTwoFactor();
+
+    $donation = givenToFamily($this->case, 10_000);
+    $refund = askBack($donation, $this->finance, ['wallet' => '0944123456']);
+    $this->refunds->approve($refund, $this->director);
+    $refund->refresh();
+
+    // The director reviewed it and does not send it: no wallet for them.
+    $this->actingAs($this->director);
+    Livewire::test(ListDonationRefunds::class)
+        ->assertTableActionHidden('execute', $refund)
+        ->assertDontSee('0944123456');
+
+    $sender = userWithRole('treasurer');
+    $this->actingAs($sender);
+    Livewire::test(ListDonationRefunds::class)
+        ->mountTableAction('execute', $refund)
+        ->assertSee('0944123456')
+        ->assertSee(__('sanabel.refund.fields.channel'))
+        ->assertSee('bank');
+
+    $this->refunds->execute($refund->fresh(), $sender, 'BACK-T3', transferProof());
+    $refund->refresh();
+
+    Livewire::test(ListDonationRefunds::class)
+        ->assertTableActionVisible('proof', $refund)
+        ->callTableAction('proof', $refund)
+        ->assertRedirect();
+});
+
+it('never gives back a completed campaign’s money, whatever reason is typed', function () {
+    $campaign = refundCampaign();
+    $gift = givenToCampaign($campaign, 40_000);
+    $campaign->forceFill(['status' => 'completed'])->save();
+
+    foreach (['donation_cancelled', 'wrong_amount'] as $reason) {
+        expect(fn () => askBack($gift, $this->finance, ['reason' => $reason]))
+            ->toThrow(RuntimeException::class, __('sanabel.refund.refused.surplus_never_refunded'));
+    }
+
+    // Released to the general fund, it is still the campaign's surplus.
+    $this->general->releaseCampaignSurplus($campaign, $this->director);
+
+    expect(fn () => askBack($gift->fresh(), $this->finance, ['reason' => 'wrong_amount']))
+        ->toThrow(RuntimeException::class, __('sanabel.refund.refused.surplus_never_refunded'))
+        ->and($this->refunds->mayPrepare($gift->fresh()))->toBeFalse();
+
+    // And a campaign that completes after the refund was prepared stops it there.
+    $running = refundCampaign();
+    $other = givenToCampaign($running, 20_000);
+    $refund = askBack($other, $this->finance, ['reason' => 'donation_cancelled']);
+    $running->forceFill(['status' => 'completed'])->save();
+
+    expect(fn () => $this->refunds->approve($refund, $this->director))
+        ->toThrow(RuntimeException::class, __('sanabel.refund.refused.surplus_never_refunded'));
+
+    expect(Donation::whereNotNull('reversal_of_id')->count())->toBe(0);
+});
+
+it('sends a refund only through a channel the association wrote a fee rule for', function () {
+    FeeRule::create(['channel' => 'shamcash', 'percent_bp' => 100, 'fixed_amount' => 0, 'effective_from' => now()->subYear()]);
+    FeeRule::create(['channel' => 'later', 'percent_bp' => 100, 'fixed_amount' => 0, 'effective_from' => now()->addMonth()]);
+
+    $donation = givenToFamily($this->case, 10_000);
+
+    // A typo would have cost the donor no fee, and the association the fee.
+    foreach (['ShamCash', 'later', ''] as $channel) {
+        expect(fn () => askBack($donation, $this->finance, ['channel' => $channel]))
+            ->toThrow(RuntimeException::class, __('sanabel.refund.refused.channel_unknown'));
+    }
+
+    expect(DonationRefundService::channels())->toBe(['bank' => 'bank', 'shamcash' => 'shamcash'])
+        ->and(askBack($donation, $this->finance, ['channel' => 'shamcash'])->fee_amount)->toBe(100);
+});
+
+it('refuses a request dated after today', function () {
+    $donation = givenToFamily($this->case, 10_000);
+
+    expect(fn () => askBack($donation, $this->finance, ['requested_on' => now()->addDay()->toDateString()]))
+        ->toThrow(RuntimeException::class, __('sanabel.refund.refused.requested_in_future'));
+
+    expect(DonationRefund::count())->toBe(0);
+});
+
+it('stops the release with a clear message where a donation already holds two reversal rows', function () {
+    $migration = require base_path('database/migrations/2026_12_14_010000_a_donor_asks_for_the_unspent_part_back.php');
+
+    // As the old reversal could leave it, before the index existed.
+    DB::statement('DROP INDEX donations_one_reversal_each');
+
+    $donation = givenToFamily($this->case, 5_000);
+
+    foreach (['REV-A', 'REV-B'] as $ref) {
+        Donation::create([
+            'donor_id' => $donation->donor_id, 'amount' => 5_000, 'currency' => 'SYP',
+            'transaction_ref' => $ref, 'status' => 'verified', 'verified_at' => now(),
+            'fund_id' => $donation->fund_id, 'reversal_of_id' => $donation->id,
+        ]);
+    }
+
+    expect(fn () => $migration->up())
+        ->toThrow(RuntimeException::class, '1 donation(s) carry more than one reversal row');
+
+    expect(DB::table('pg_indexes')->where('indexname', 'donations_one_reversal_each')->exists())->toBeFalse();
 });

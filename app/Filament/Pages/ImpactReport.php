@@ -108,11 +108,12 @@ class ImpactReport extends Page implements HasForms
                     ->required()
                     ->afterOrEqual('from')
                     ->live(),
-                // The title only: it is already public on the campaign page.
+                // The title only, and only of a campaign that was published:
+                // a draft's title is not public and is not printed.
                 Forms\Components\Select::make('campaign_id')
                     ->label(__('sanabel.impact.campaign'))
                     ->placeholder(__('sanabel.impact.any'))
-                    ->options(fn () => Campaign::query()->orderByDesc('id')->pluck('title_ar', 'id')->all())
+                    ->options(fn () => Campaign::query()->where('is_published', true)->orderByDesc('id')->pluck('title_ar', 'id')->all())
                     ->searchable()
                     ->live(),
                 Forms\Components\Select::make('fund_id')
@@ -199,7 +200,7 @@ class ImpactReport extends Page implements HasForms
     public function filterNames(): array
     {
         return array_filter([
-            'campaign' => ($id = $this->filterId('campaign_id')) ? Campaign::withTrashed()->whereKey($id)->value('title_ar') : null,
+            'campaign' => ($id = $this->filterId('campaign_id')) ? Campaign::withTrashed()->where('is_published', true)->whereKey($id)->value('title_ar') : null,
             'fund' => ($id = $this->filterId('fund_id')) ? Fund::whereKey($id)->value('name_ar') : null,
             'region' => ($id = $this->filterId('region_id')) ? Region::whereKey($id)->value('name_ar') : null,
         ]);
@@ -261,9 +262,16 @@ class ImpactReport extends Page implements HasForms
         );
 
         // Donations carry no place, so a region has nothing to say about them.
-        $cells['collected'] = $regionIds !== null
-            ? self::na()
-            : self::shown($this->collected($from, $to, $fundId, $campaignId));
+        if ($regionIds !== null) {
+            $cells['collected'] = self::na();
+        } else {
+            /*
+             | T-449 — a total behind fewer donations than the threshold is
+             | a donor's own gift, or near enough: hidden like a family's.
+             */
+            $collected = $this->collected($from, $to, $fundId, $campaignId);
+            $cells['collected'] = $this->measure($collected['amount'], $this->count($collected['donations'], $min));
+        }
 
         return $cells;
     }
@@ -310,8 +318,9 @@ class ImpactReport extends Page implements HasForms
     }
 
     /**
-     * A distribution item has no moment of its own: it is dated by the last
-     * change to it, which for an executed item is its execution.
+     * T-449 — dated by its own `executed_at`, set once when it is handed
+     * over. Its `updated_at` moved whenever a merge or an anonymisation
+     * touched the row, and carried a past distribution into that month.
      *
      * @return array{amount:int,families:Collection}
      */
@@ -319,7 +328,7 @@ class ImpactReport extends Page implements HasForms
     {
         $query = DistributionItem::query()
             ->where('status', 'executed')
-            ->whereBetween('updated_at', [$from, $to])
+            ->whereBetween('executed_at', [$from, $to])
             ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', $this->familiesIn($regionIds)));
 
         return [
@@ -369,27 +378,43 @@ class ImpactReport extends Page implements HasForms
             ->count('entity_id');
     }
 
-    /** Money that arrived and was verified, as OperationalReports reads it. */
-    private function collected(Carbon $from, Carbon $to, ?int $fundId, ?int $campaignId): int
+    /**
+     * Money that arrived and was verified, as OperationalReports reads it,
+     * and how many donations it came from.
+     *
+     * @return array{amount:int,donations:int}
+     */
+    private function collected(Carbon $from, Carbon $to, ?int $fundId, ?int $campaignId): array
     {
         if ($campaignId !== null) {
-            return (int) DonationAllocation::query()
+            // A refund cuts the allocation it gives back from (T-434), so
+            // what is left on the campaign's allocations is already net.
+            $query = DonationAllocation::query()
                 ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
                 ->where('donations.status', 'verified')
                 ->whereNull('donations.reversal_of_id')
                 ->whereNull('donations.deleted_at')
                 ->whereBetween('donations.verified_at', [$from, $to])
                 ->where('donation_allocations.campaign_id', $campaignId)
-                ->when($fundId, fn (Builder $q) => $q->where('donations.fund_id', $fundId))
-                ->sum('donation_allocations.amount');
+                ->when($fundId, fn (Builder $q) => $q->where('donations.fund_id', $fundId));
+
+            return [
+                'amount' => (int) (clone $query)->sum('donation_allocations.amount'),
+                'donations' => (clone $query)->distinct()->count('donations.id'),
+            ];
         }
 
-        return (int) Donation::query()
+        $query = Donation::query()
             ->where('status', 'verified')
             ->whereNull('reversal_of_id')
             ->whereBetween('verified_at', [$from, $to])
-            ->when($fundId, fn (Builder $q) => $q->where('fund_id', $fundId))
-            ->sum('amount');
+            ->when($fundId, fn (Builder $q) => $q->where('fund_id', $fundId));
+
+        return [
+            // T-449 — less what a partial refund gave back.
+            'amount' => (int) (clone $query)->sum(Donation::heldAmount()),
+            'donations' => (clone $query)->count(),
+        ];
     }
 
     /** The families placed in these regions, archived ones included. */

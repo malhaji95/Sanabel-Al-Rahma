@@ -34,7 +34,7 @@ beforeEach(function () {
         'secret_key' => $this->secret,
     ]);
 
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
 });
 
 function probeBill(): PaymentBill
@@ -68,7 +68,7 @@ it('leaves every figure where it was, even once the notice says paid', function 
         ]),
     ])->assertOk();
 
-    Cache::forget('platform.stats');
+    Cache::forget('platform.stats.v2');
     $stats = app(PlatformStats::class)->all();
 
     expect($bill->refresh()->status)->toBe(PaymentBill::PAID)

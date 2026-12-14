@@ -162,7 +162,9 @@ class OperationalReports extends Page implements HasForms
             ->whereNull('reversal_of_id')
             ->whereBetween('verified_at', [$from, $to])
             ->when($designation, fn ($q) => $q->where('designation', $designation))
-            ->sum('amount');
+            // T-449 — less what a partial refund gave back, in the month of
+            // the original, as a full reversal drops the original from it.
+            ->sum(Donation::heldAmount());
 
         return [
             'collected' => $verified(),

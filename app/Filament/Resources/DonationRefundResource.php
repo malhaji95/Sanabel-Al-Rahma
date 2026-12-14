@@ -42,7 +42,7 @@ class DonationRefundResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['donation', 'preparedBy', 'reviewedBy', 'executedBy']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['donation', 'preparedBy', 'reviewedBy', 'executedBy', 'proof']))
             ->columns([
                 Tables\Columns\TextColumn::make('donation.reference_no')
                     ->label(__('sanabel.donation.reference_no'))
@@ -115,7 +115,19 @@ class DonationRefundResource extends Resource
                     ->modalDescription(fn (DonationRefund $record) => __('sanabel.refund.execute_help', [
                         'net' => number_format($record->net_amount),
                     ]))
-                    ->form([
+                    ->form(fn (DonationRefund $record) => [
+                        /*
+                         | T-449 — where the money goes, as the preparer wrote
+                         | it, and only to the hand that sends it: the wallet
+                         | is decrypted for an account the execute policy lets
+                         | through, and the action is drawn for nobody else.
+                         */
+                        Forms\Components\Placeholder::make('send_channel')
+                            ->label(__('sanabel.refund.fields.channel'))
+                            ->content(fn () => auth()->user()->can('execute', $record) ? $record->channel : '—'),
+                        Forms\Components\Placeholder::make('send_wallet')
+                            ->label(__('sanabel.refund.fields.wallet'))
+                            ->content(fn () => auth()->user()->can('execute', $record) ? $record->wallet_encrypted : '—'),
                         Forms\Components\TextInput::make('transfer_ref')
                             ->label(__('sanabel.refund.fields.transfer_ref'))
                             ->required(),
@@ -133,6 +145,19 @@ class DonationRefundResource extends Resource
                             __('sanabel.refund.actions.executed'),
                         );
                     }),
+
+                /*
+                 | T-449 — the proof the third hand uploaded, opened through a
+                 | short-lived link made at the moment it is asked for.
+                 */
+                Tables\Actions\Action::make('proof')
+                    ->label(__('sanabel.refund.actions.proof'))
+                    ->icon('heroicon-o-document-magnifying-glass')
+                    ->color('gray')
+                    ->visible(fn (DonationRefund $record) => $record->status === 'executed'
+                        && ($record->proof?->isServable() ?? false)
+                        && auth()->user()->can('view', $record))
+                    ->action(fn (DonationRefund $record) => redirect()->away($record->proof->signedUrl())),
             ])
             ->defaultSort('id', 'desc')
             ->paginated([25, 50, 100]);

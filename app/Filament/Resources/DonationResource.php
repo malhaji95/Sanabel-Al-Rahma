@@ -6,7 +6,6 @@ use App\Filament\Resources\DonationResource\Pages;
 use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\DonationRefund;
-use App\Models\FeeRule;
 use App\Models\Fund;
 use App\Payments\PaymentGateway;
 use App\Services\DonationRefundService;
@@ -23,6 +22,7 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Validation\Rule;
 
 /**
  * T-20 and T-21 — the verification queue.
@@ -90,8 +90,16 @@ class DonationResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
+            /*
+             | T-449 — «متبرع غير معروف» is written by two hands from a bank
+             | statement line (T-435), never picked here by one. A donation
+             | that already carries it still shows its name.
+             */
             Forms\Components\Select::make('donor_id')
-                ->relationship('donor', 'name_ar')
+                ->relationship('donor', 'name_ar', fn (Builder $query, ?Donation $record) => $query
+                    ->where(fn (Builder $q) => $q->where('is_unknown', false)
+                        ->when($record?->donor_id, fn (Builder $q, $id) => $q->orWhere('donors.id', $id))))
+                ->rule(Rule::exists('donors', 'id')->where(fn ($q) => $q->where('is_unknown', false)), fn (?Donation $record) => $record === null)
                 ->label(__('sanabel.donation.donor'))
                 ->searchable()->preload()->required(),
 
@@ -356,11 +364,12 @@ class DonationResource extends Resource
                             ->live(onBlur: true)
                             ->required(),
 
-                        Forms\Components\TextInput::make('channel')
+                        // T-449 — only a channel with a fee rule: a typed one
+                        // that matched none charged the donor no fee.
+                        Forms\Components\Select::make('channel')
                             ->label(__('sanabel.refund.fields.channel'))
-                            ->datalist(fn () => FeeRule::query()->distinct()->orderBy('channel')->pluck('channel')->all())
-                            ->live(onBlur: true)
-                            ->maxLength(32)
+                            ->options(fn () => DonationRefundService::channels())
+                            ->live()
                             ->required(),
 
                         Forms\Components\TextInput::make('wallet')

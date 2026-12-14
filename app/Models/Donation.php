@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Expression;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Donation extends Model
@@ -154,6 +156,23 @@ class Donation extends Model
     public function liveRefund()
     {
         return $this->hasOne(DonationRefund::class)->whereIn('status', DonationRefund::LIVE);
+    }
+
+    /**
+     * T-449 — what a verified original still holds once the money given back
+     * from it is taken off: its amount less its reversal rows.
+     *
+     * A full reversal marks the original `reversed`, so a «verified and not a
+     * reversal» sum drops it. A partial refund (T-434) leaves the original
+     * `verified` at its full amount, and its reversal row is a reversal, so
+     * the same sum went on counting the refunded part. Every money total
+     * that reads «verified and not a reversal» sums this instead of
+     * `amount`, and counts the refund in the period of the original.
+     */
+    public static function heldAmount(): Expression
+    {
+        return DB::raw('donations.amount - COALESCE((SELECT SUM(r.amount) FROM donations r'
+            .' WHERE r.reversal_of_id = donations.id AND r.deleted_at IS NULL), 0)');
     }
 
     public function isVerified(): bool

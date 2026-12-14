@@ -80,7 +80,8 @@ class DistributionService
 
     public function execute(DistributionItem $item, int $proofMediaId): DistributionItem
     {
-        $item->forceFill(['status' => 'executed', 'proof_media_id' => $proofMediaId])->save();
+        // T-449 — the day it was handed over, which no later touch moves.
+        $item->forceFill(['status' => 'executed', 'proof_media_id' => $proofMediaId, 'executed_at' => now()])->save();
 
         $this->notifications->send($item->beneficiary->created_by, 'distribution_executed', [
             'file_number' => $item->beneficiary->file_number,

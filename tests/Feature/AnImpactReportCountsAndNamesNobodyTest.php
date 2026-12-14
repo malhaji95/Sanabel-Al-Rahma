@@ -14,7 +14,9 @@ use App\Models\Fund;
 use App\Models\Referral;
 use App\Models\Setting;
 use App\Services\DisbursementService;
+use App\Services\DistributionService;
 use App\Services\DonationService;
+use App\Services\DuplicateService;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
@@ -108,6 +110,7 @@ function impactDistributed(Beneficiary $family, int $amount, string $status = 'e
         'amount' => $amount,
         'currency' => 'SYP',
         'status' => $status,
+        'executed_at' => $status === 'executed' ? now() : null,
     ]);
 }
 
@@ -249,7 +252,11 @@ it('counts under a fund or a campaign only what that money paid', function () {
 
     $fromZakat = publishedCase($this->region);
     $fromCampaign = publishedCase($this->region);
-    $campaign = Campaign::factory()->create(['beneficiary_id' => $fromCampaign->id]);
+    $campaign = Campaign::factory()->create([
+        'beneficiary_id' => $fromCampaign->id,
+        'is_published' => true,
+        'surplus_policy_text_ar' => 'يُنقل الفائض إلى الصندوق العام.',
+    ]);
 
     // Six thousand of zakat behind a payment of nine: the rest is general
     // money with no funding line, and belongs to no fund.
@@ -358,4 +365,70 @@ it('seeds the threshold at five and leaves an edited one alone', function () {
     Setting::forgetLoaded();
 
     expect(Setting::value('impact_report_min_cell'))->toBe(8);
+});
+
+/*
+ | T-449 — the review of T-436.
+ */
+
+it('keeps a past distribution in its own month when the family is merged later', function () {
+    Setting::put('impact_report_min_cell', 1);
+
+    $family = publishedCase($this->region);
+    $duplicate = publishedCase($this->region);
+    $lastMonth = now()->subMonthNoOverflow()->startOfMonth()->addDays(3);
+
+    $this->travelTo($lastMonth);
+    $item = DistributionItem::create([
+        'distribution_id' => Distribution::factory()->create(['region_id' => $duplicate->region_id])->id,
+        'beneficiary_id' => $duplicate->id,
+        'amount' => 9_000,
+        'currency' => 'SYP',
+    ]);
+    app(DistributionService::class)->execute($item, 0);
+    $this->travelBack();
+
+    expect($item->fresh()->executed_at->isSameDay($lastMonth))->toBeTrue();
+
+    $then = [
+        'from' => $lastMonth->copy()->startOfMonth()->toDateString(),
+        'to' => $lastMonth->copy()->endOfMonth()->toDateString(),
+    ];
+
+    app(DuplicateService::class)->merge($family, $duplicate, userWithRole('admin'));
+
+    expect($item->fresh()->beneficiary_id)->toBe($family->id)
+        ->and(impactCell(impactReport($then), 'distributions_amount'))->toBe(9_000)
+        ->and(impactCell(impactReport(), 'distributions_amount'))->toBe(0);
+});
+
+it('hides the money collected when it came from fewer donations than the threshold', function () {
+    $family = publishedCase($this->region);
+    $zakat = Fund::byKey(Fund::ZAKAT)->id;
+
+    // One gift to the zakat fund this month: its total is that donor's gift.
+    impactEarmarked($family, 123_456, Fund::ZAKAT);
+
+    expect(impactReport(['fund_id' => $zakat])['collected'])->toBe(['value' => null, 'state' => 'suppressed']);
+
+    foreach (range(1, 4) as $n) {
+        impactEarmarked($family, 1_000, Fund::ZAKAT);
+    }
+
+    expect(impactCell(impactReport(['fund_id' => $zakat]), 'collected'))->toBe(127_456);
+});
+
+it('offers in its campaign filter only a campaign that was published', function () {
+    $shown = Campaign::factory()->create(['title_ar' => 'حملة منشورة', 'is_published' => true, 'surplus_policy_text_ar' => 'يُنقل الفائض.']);
+    $draft = Campaign::factory()->create(['title_ar' => 'مسودة حملة لم تُنشر', 'is_published' => false]);
+
+    $page = Livewire::test(ImpactReport::class);
+    $options = $page->instance()->form->getFlatFields(withHidden: true)['campaign_id']->getOptions();
+
+    expect($options)->toHaveKey($shown->id)
+        ->not->toHaveKey($draft->id);
+
+    // Nor printed in the heading when a request names it anyway.
+    $page->set('filters.campaign_id', $draft->id)
+        ->assertDontSee($draft->title_ar);
 });

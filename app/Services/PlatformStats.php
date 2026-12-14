@@ -39,7 +39,9 @@ class PlatformStats
     /** @return array<string,mixed> */
     public function all(): array
     {
-        return Cache::remember('platform.stats', self::SECONDS, fn () => $this->compute());
+        // T-449 — v2: the shape T-441 gave the answer. A key the old shape
+        // was cached under is never read back as the new one after a deploy.
+        return Cache::remember('platform.stats.v2', self::SECONDS, fn () => $this->compute());
     }
 
     /** @return array<string,mixed> */
@@ -111,7 +113,8 @@ class PlatformStats
             // What the «الدفع المباشر» card counts: families a donor could
             // give to right now.
             'open' => $families - $bands['complete'],
-            'donated' => (int) (clone $verified)->sum('amount'),
+            // T-449 — less what a partial refund gave back.
+            'donated' => (int) (clone $verified)->sum(Donation::heldAmount()),
             // «عداد التبرع المباشر»: how many transfers arrived and were
             // matched. A count beside the sum, so the page says both «how
             // much» and «from how many hands».
