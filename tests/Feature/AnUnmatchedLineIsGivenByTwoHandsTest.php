@@ -285,11 +285,13 @@ it('is held by the database: no approval by the proposer, none without a donatio
             'unknown_approved_at' => now(),
             'donation_id' => unmatchedDonation('TRX-X1')->id,
         ]),
-        // Somebody else approving, with no donation.
-        fn () => DB::table('donation_import_rows')->where('id', $row->id)->update([
+        // Somebody else approving, with no donation. T-453 — PostgreSQL
+        // only: MariaDB refuses a check on donation_id, whose key is set
+        // null on delete, and there the service holds it (decisions, T-453).
+        ...(DB::getDriverName() === 'pgsql' ? [fn () => DB::table('donation_import_rows')->where('id', $row->id)->update([
             'unknown_approved_by' => $this->treasurer->id,
             'unknown_approved_at' => now(),
-        ]),
+        ])] : []),
         // A proposal with its reason emptied.
         fn () => DB::table('donation_import_rows')->where('id', $row->id)->update(['unknown_reason_ar' => '  ']),
         // A second unknown donor.
@@ -398,10 +400,17 @@ it('refuses to record a line whose reference is a donation’s but for spaces an
     $import = approvedStatement([['trx-case ', '70000', $currency, '2026-12-01']], $this);
     $row = lineOf($import, 1);
 
-    expect($row->outcome)->toBe('no_match');
+    if (DB::getDriverName() === 'pgsql') {
+        expect($row->outcome)->toBe('no_match');
 
-    expect(fn () => $this->statements->proposeUnknown($row, $this->accountant, 'حوالة بلا اسم'))
-        ->toThrow(RuntimeException::class, __('sanabel.statement.unknown.nearly_matched'));
+        expect(fn () => $this->statements->proposeUnknown($row, $this->accountant, 'حوالة بلا اسم'))
+            ->toThrow(RuntimeException::class, __('sanabel.statement.unknown.nearly_matched'));
+    } else {
+        // T-453 — MariaDB's collation ignores letter case and trailing
+        // spaces, so there the line is the donation's own: matched, never
+        // offered to the unknown donor (decisions, T-453).
+        expect($row->outcome)->not->toBe('no_match');
+    }
 
     // Proposed before the donor's own claim arrived: refused at the second hand.
     $later = lineOf(approvedStatement([['TRX-late', '50000', $currency, '2026-12-01']], $this), 1);

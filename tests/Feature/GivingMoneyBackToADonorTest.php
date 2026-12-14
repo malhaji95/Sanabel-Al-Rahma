@@ -25,6 +25,7 @@ use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 
 /*
@@ -533,7 +534,14 @@ it('stops the release with a clear message where a donation already holds two re
     $migration = require base_path('database/migrations/2026_12_14_010000_a_donor_asks_for_the_unspent_part_back.php');
 
     // As the old reversal could leave it, before the index existed.
-    DB::statement('DROP INDEX donations_one_reversal_each');
+    if (DB::getDriverName() === 'pgsql') {
+        DB::statement('DROP INDEX donations_one_reversal_each');
+    } else {
+        // T-453 — MariaDB's foreign key on reversal_of_id leans on the unique
+        // index; a plain one takes its place, as before the migration.
+        DB::statement('CREATE INDEX donations_reversal_of_id_plain ON donations (reversal_of_id)');
+        DB::statement('DROP INDEX donations_one_reversal_each ON donations');
+    }
 
     $donation = givenToFamily($this->case, 5_000);
 
@@ -548,5 +556,5 @@ it('stops the release with a clear message where a donation already holds two re
     expect(fn () => $migration->up())
         ->toThrow(RuntimeException::class, '1 donation(s) carry more than one reversal row');
 
-    expect(DB::table('pg_indexes')->where('indexname', 'donations_one_reversal_each')->exists())->toBeFalse();
+    expect(Schema::hasIndex('donations', 'donations_one_reversal_each'))->toBeFalse();
 });

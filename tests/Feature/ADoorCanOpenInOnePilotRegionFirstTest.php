@@ -250,7 +250,8 @@ it('does not look the family up for a donation door that is open to everybody', 
     $this->get('/donate?case='.$case->file_number)->assertOk();
 
     $lookups = collect(DB::getQueryLog())
-        ->filter(fn (array $q) => str_contains($q['query'], '"file_number" = ?'))
+        // T-453 — "file_number" on PostgreSQL, `file_number` on MariaDB.
+        ->filter(fn (array $q) => preg_match('/["`]file_number["`] = \?/', $q['query']) === 1)
         ->count();
 
     DB::disableQueryLog();

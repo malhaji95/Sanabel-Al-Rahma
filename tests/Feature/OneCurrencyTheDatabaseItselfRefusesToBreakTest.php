@@ -92,7 +92,13 @@ function currencyTables(): array
 function constrainedTables(): array
 {
     if (DB::getDriverName() !== 'pgsql') {
-        return currencyTables();   // read differently elsewhere; not this suite's database
+        // T-453 — the live database is MariaDB: its checks, by name.
+        return array_map(
+            fn ($r) => (string) ($r->table_name ?? $r->TABLE_NAME),
+            DB::select("select table_name from information_schema.table_constraints
+                        where constraint_schema = ? and constraint_type = 'CHECK'
+                          and constraint_name like 'chk\\_%\\_currency'", [DB::getDatabaseName()]),
+        );
     }
 
     return array_map(

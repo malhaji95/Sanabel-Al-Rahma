@@ -2,7 +2,9 @@
 
 ## 1. Stack
 
-- Laravel 11 (PHP 8.3) + PostgreSQL + Redis queues
+- Laravel 11 (PHP 8.3) + Redis queues
+- Database: **production is MariaDB 10.11** (Cloudways); the test suite runs on PostgreSQL. Every migration and every raw SQL must run on both — no `btrim`, `ilike`, `::` casts, `||` concatenation, partial indexes (use a virtual generated column, as T-259 does) or `pg_*` catalogs; a string literal holding a backslash goes through `DB::getPdo()->quote()`. MariaDB also refuses a CHECK on a column whose foreign key acts on delete, and compares text case- and trailing-space-insensitively.
+- The live server disables PHP's `tmpfile()`; Livewire's call to it is answered by `app/Support/livewire-tmpfile.php` (T-458).
 - **Filament v3** for all internal panels (admin, association, delegate desk, provider) — do not hand-roll admin CRUD
 - Donor portal + public site: Laravel Blade + Livewire + Tailwind (RTL)
 - Delegate field app: same Laravel app as a PWA route + IndexedDB (Dexie) for offline
@@ -17,6 +19,8 @@ Change this section if you pick differently. Nothing in `docs/` depends on the s
 composer install && npm install
 php artisan migrate --seed
 php artisan test
+# before every push: the migrations on MariaDB as well
+DB_CONNECTION=mysql DB_PORT=3306 DB_DATABASE=<mariadb db> php artisan migrate:fresh --seed
 npm run dev
 ```
 
