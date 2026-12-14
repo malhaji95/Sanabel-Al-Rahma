@@ -38,7 +38,7 @@ function t443Done(int $keys, int $roles, int $grants, int $drift = 0): string
 function t443Held(string $roleKey): array
 {
     return Role::where('key', $roleKey)->firstOrFail()->permissions()
-        ->get()->mapWithKeys(fn ($p) => [$p->key => $p->pivot->scope])->sort()->all();
+        ->get()->mapWithKeys(fn ($p) => [$p->key => $p->pivot->scope])->sortKeys()->all();
 }
 
 it('brings an old database up to the matrix and leaves the association\'s own edits alone', function () {
@@ -80,10 +80,10 @@ it('brings an old database up to the matrix and leaves the association\'s own ed
     $oversight = Role::where('key', 'oversight_director')->firstOrFail();
     expect($oversight->is_read_only)->toBeTrue()
         ->and($oversight->name_ar)->toBe(__('sanabel.role_names.oversight_director'))
-        ->and(t443Held('oversight_director'))->toBe(collect($matrix['oversight_director'])->sort()->all());
+        ->and(t443Held('oversight_director'))->toBe(collect($matrix['oversight_director'])->sortKeys()->all());
 
     $deputyChair = t443Held('deputy_board_director');
-    expect($deputyChair)->toBe(collect($matrix['deputy_board_director'])->sort()->all())
+    expect($deputyChair)->toBe(collect($matrix['deputy_board_director'])->sortKeys()->all())
         ->and($deputyChair)->toHaveKey('approve_case')
         ->and($deputyChair)->not->toHaveKey('view_medical_details')
         ->and(Role::where('key', 'deputy_board_director')->value('is_read_only'))->toBeFalse();
