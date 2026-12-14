@@ -135,7 +135,7 @@ it('sends the household\'s notice by SMS to the number on their file', function 
     Http::assertSent(function (Request $request) {
         $text = app(NotificationService::class)->render(smsRow())['body'];
 
-        return str_starts_with($request->url(), 'https://services.mtnsyr.com:7443/general/MTNSERVICES/ConcatenatedSender.aspx?')
+        return str_starts_with($request->url(), 'https://services.mtnsyr.com:7443/General/MTNSERVICES/ConcatenatedSender.aspx?')
             && $request['User'] === 'sanabel-test'
             && $request['Pass'] === FAKE_SMS_PASS
             && $request['From'] === 'Sanabel'
@@ -232,7 +232,7 @@ it('sends a refused send through the retry policy, keeping the start of the repl
 it('never lets the password reach the row, a log or the reply it keeps', function () {
     Log::spy();
     smsOn();
-    $url = 'https://services.mtnsyr.com:7443/general/MTNSERVICES/ConcatenatedSender.aspx?User=sanabel-test&Pass='.FAKE_SMS_PASS;
+    $url = 'https://services.mtnsyr.com:7443/General/MTNSERVICES/ConcatenatedSender.aspx?User=sanabel-test&Pass='.FAKE_SMS_PASS;
 
     // The client throws, with the whole address in its message; then the
     // gateway echoes the request back.
@@ -282,6 +282,8 @@ it('follows one redirect that stays on the gateway over https, and only one', fu
     // T-454 — the live gateway answered 302.
     smsOn();
     $gateway = 'https://services.mtnsyr.com:7443';
+    // The address as it was first written, which the gateway moves.
+    config()->set('services.mtn_sms.url', $gateway.'/general/MTNSERVICES/ConcatenatedSender.aspx');
     Http::fake([
         $gateway.'/general/MTNSERVICES/ConcatenatedSender.aspx*' => Http::response('', 302, ['Location' => '/General/MTNServices/ConcatenatedSender.aspx']),
         $gateway.'/General/MTNServices/ConcatenatedSender.aspx*' => Http::response('Result=1', 200),

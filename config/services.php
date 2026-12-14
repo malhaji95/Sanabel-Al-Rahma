@@ -35,7 +35,9 @@ return [
      | and is never logged, stored or shown (see App\Services\MtnSms).
      */
     'mtn_sms' => [
-        'url' => 'https://services.mtnsyr.com:7443/general/MTNSERVICES/ConcatenatedSender.aspx',
+        // T-455 — `General` with a capital G: the gateway answers the
+        // lower-case path with a 302 to this one (checked from the server).
+        'url' => 'https://services.mtnsyr.com:7443/General/MTNSERVICES/ConcatenatedSender.aspx',
         'user' => env('MTN_SMS_USER'),
         'pass' => env('MTN_SMS_PASS'),
         // An empty line in .env reads as '', which is not «unset».
