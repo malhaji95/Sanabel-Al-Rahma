@@ -82,6 +82,12 @@ class PermissionService
          | link and revokes the one before it.
          */
         'issue_family_activation',
+        /*
+         | T-450 — «نحتاج خيار إيقافه إذا لاحظنا أنه عمل مضر». Stopping an
+         | account from an unusual-behaviour alert. A write, so the read-only
+         | overseers who read the alerts stop nobody.
+         */
+        'suspend_account',
     ];
 
     /**
@@ -104,6 +110,9 @@ class PermissionService
 
     public const SETUP_PERMISSIONS = [
         'manage_users', 'edit_config', 'request_anonymise', 'execute_anonymise',
+        // T-450 — switching an account off is already the technical
+        // account's, through manage_users; from an alert it is the same act.
+        'suspend_account',
     ];
 
     /**

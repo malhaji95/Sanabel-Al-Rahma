@@ -161,8 +161,10 @@ class BehaviourAlertResource extends Resource
             ->orderBy('created_at')
             ->get(['id', 'action', 'entity_id', 'after_json', 'created_at']);
 
+        // T-450 — through the reader's own region scope: a file outside it
+        // is shown as «—», as it is everywhere else on the panel.
         $files = $alert->rule === 'new_files'
-            ? Beneficiary::withoutGlobalScopes()->whereIn('id', $rows->pluck('entity_id')->filter())->pluck('file_number', 'id')
+            ? Beneficiary::withTrashed()->whereIn('id', $rows->pluck('entity_id')->filter())->pluck('file_number', 'id')
             : collect();
 
         return $rows->map(fn ($row) => [

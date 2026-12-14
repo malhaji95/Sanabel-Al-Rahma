@@ -110,6 +110,8 @@ class RoleAndPermissionSeeder extends Seeder
          */
         'admin' => [
             'manage_users' => 'all', 'edit_config' => 'all',
+            // T-450 — stopping an account from an alert, as manage_users does.
+            'suspend_account' => 'all',
             'request_anonymise' => 'all', 'execute_anonymise' => 'all',
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
@@ -217,6 +219,10 @@ class RoleAndPermissionSeeder extends Seeder
             // the board and finance. The chairman and his deputy hold it
             // through 'all'.
             'view_impact_report' => 'all',
+            // T-450 — stopping an account from an unusual-behaviour alert.
+            // The chairman and his deputy hold it through 'all', the
+            // technical account beside manage_users.
+            'suspend_account' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -242,6 +248,8 @@ class RoleAndPermissionSeeder extends Seeder
             'refer_to_sharia' => 'all',
             // T-436
             'view_impact_report' => 'all',
+            // T-450
+            'suspend_account' => 'all',
         ],
 
         'deputy_area_supervisor' => [

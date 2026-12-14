@@ -8,10 +8,12 @@ use App\Policies\Concerns\DeniesReadOnlyRoles;
 
 /**
  * T-437 — the unusual-behaviour alerts. Read by the overseers who read the
- * audit log, because that is what an alert is drawn from. Stopping the
- * account is the key that already switches an account off on the users
- * screen: manage_users, a write, so the read-only council reads and stops
- * nobody.
+ * audit log, because that is what an alert is drawn from.
+ *
+ * T-450 — stopping the account is its own key, `suspend_account`, a write:
+ * the executive director and his deputy, the chairman and his deputy, and the
+ * technical account that already switches accounts off. The read-only council
+ * reads and stops nobody, and nobody stops their own account.
  */
 class BehaviourAlertPolicy
 {
@@ -26,6 +28,7 @@ class BehaviourAlertPolicy
     public function viewAny(User $user): bool
     {
         return $this->canWrite($user, 'manage_users')
+            || $this->canWrite($user, 'suspend_account')
             || $user->isAdmin()
             || $user->hasRole('council', 'board_director', 'oversight_director');
     }
@@ -37,7 +40,8 @@ class BehaviourAlertPolicy
 
     public function suspend(User $user, BehaviourAlert $alert): bool
     {
-        return $this->canWrite($user, 'manage_users')
+        return $this->canWrite($user, 'suspend_account')
+            && (int) $alert->user_id !== (int) $user->getKey()
             && (bool) $alert->user?->is_active
             && $alert->suspended_at === null;
     }

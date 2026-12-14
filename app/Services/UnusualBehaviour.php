@@ -22,7 +22,8 @@ use Illuminate\Support\Str;
  *   new_files            — one delegate opening many new files in one day.
  *
  * Each is counted from the audit log, which already holds every one of those
- * rows, and the threshold is a setting where 0 turns the rule off.
+ * rows, and the threshold is a setting where 0 turns the rule off. The desk is
+ * told once the count goes past the threshold (T-450).
  *
  * The alert stops nothing. It is told to the security desk once per account
  * per window, and the person reading it may stop the account from it, with a
@@ -64,7 +65,8 @@ class UnusualBehaviour
 
         $count = self::matching($rule, (int) $entry->actor_id, $start, $end)->count();
 
-        if ($count < $threshold) {
+        // T-450 — told when the count goes past the threshold, not on it.
+        if ($count <= $threshold) {
             return;
         }
 
@@ -101,8 +103,13 @@ class UnusualBehaviour
      */
     public function suspend(BehaviourAlert $alert, User $actor, string $reasonAr): void
     {
-        if (! $this->permissions->has($actor, 'manage_users')) {
+        if (! $this->permissions->has($actor, 'suspend_account')) {
             throw new \RuntimeException(__('sanabel.unusual.errors.not_permitted'));
+        }
+
+        // T-450 — nobody stops their own account from an alert about it.
+        if ((int) $alert->user_id === (int) $actor->getKey()) {
+            throw new \RuntimeException(__('sanabel.unusual.errors.own_account'));
         }
 
         $reasonAr = trim($reasonAr);

@@ -6,6 +6,8 @@ use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Region;
 use App\Models\Role;
+use App\Services\AuditTrail;
+use App\Services\DuplicateService;
 use Filament\Facades\Filament;
 
 /*
@@ -93,4 +95,32 @@ it('names the system where nobody was signed in', function () {
 it('says nothing at all about a file that does not exist yet', function () {
     expect(BeneficiaryResource::lastEditLine(null))->toBeNull()
         ->and(BeneficiaryResource::lastEditLine(new Beneficiary))->toBeNull();
+});
+
+it('does not take a duplicate check or a reading of the file for an edit of it', function () {
+    [$supervisor, $village] = supervisorOver($this->region);
+    $case = familyOf($village, adults: 1, children: 0);
+
+    Livewire\Livewire::actingAs($supervisor)
+        ->test(EditBeneficiary::class, ['record' => $case->getRouteKey()])
+        ->fillForm(['town_ar' => 'حي جديد'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    // T-450 — afterwards somebody else only asks about the file.
+    $reader = userWithRole('case_officer', ['region_id' => $this->region->id]);
+    $this->actingAs($reader);
+    app(DuplicateService::class)->existingFile($case->fresh()->national_id_encrypted, $reader);
+    AuditTrail::read($case, $reader, ['source' => 'test']);
+
+    expect($case->fresh()->auditEntries()->latest('id')->value('actor_id'))->toBe($reader->id);
+
+    $line = BeneficiaryResource::lastEditLine($case->fresh());
+
+    expect($line)
+        ->toContain($supervisor->name)
+        ->toContain(__('sanabel.audit.actions.updated'))
+        ->not->toContain($reader->name)
+        ->not->toContain(__('sanabel.audit.actions.national_id_checked'))
+        ->not->toContain(__('sanabel.audit.actions.read'));
 });

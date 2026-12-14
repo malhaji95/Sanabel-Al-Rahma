@@ -858,10 +858,14 @@ return [
          | one account may make in one clock hour, and how many new files one
          | delegate may open in one day, before the security desk is told.
          | The association gave no numbers: these are starting values for it
-         | to change. 0 turns that rule off. The alert stops nothing.
+         | to change. The desk is told when the count goes past the number,
+         | not when it reaches it. 0 turns that rule off. The alert stops
+         | nothing.
+         |
+         | T-450 — 60 and 40, replacing 30 and 25.
          */
-        'unusual_national_id_searches_per_hour' => 30,
-        'unusual_new_files_per_day' => 25,
+        'unusual_national_id_searches_per_hour' => 60,
+        'unusual_new_files_per_day' => 40,
 
         /*
          | T-425 — «فشل الإرسال يظهر ويعاد حسب سياسة Retry». How many times a

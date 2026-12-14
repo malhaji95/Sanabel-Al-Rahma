@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
 use App\Filament\Resources\BehaviourAlertResource;
 use App\Filament\Resources\BehaviourAlertResource\Pages\ListBehaviourAlerts;
 use App\Filament\Resources\BeneficiaryResource\Pages\CreateBeneficiary;
@@ -8,11 +9,13 @@ use App\Models\AppNotification;
 use App\Models\AuditLog;
 use App\Models\BehaviourAlert;
 use App\Models\Beneficiary;
+use App\Models\Permission;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\DuplicateService;
 use App\Services\FieldFamilySync;
 use App\Services\UnusualBehaviour;
+use Database\Seeders\RoleAndPermissionSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -73,7 +76,8 @@ function alertsScreen(User $user)
 
 function raiseSearchAlert(User $asker): BehaviourAlert
 {
-    foreach (range(1, 3) as $ignored) {
+    // T-450 — one past the threshold of 3.
+    foreach (range(1, 4) as $ignored) {
         lookUp($asker);
     }
 
@@ -82,10 +86,12 @@ function raiseSearchAlert(User $asker): BehaviourAlert
 
 // ── Told, once ─────────────────────────────────────────────────────────────
 
-it('says nothing below the threshold, tells the desk once when it is reached, and not again in the window', function () {
+it('says nothing up to the threshold, tells the desk once when it is passed, and not again in the window', function () {
     lookUp($this->asker);
     lookUp($this->asker, $this->case->national_id_encrypted);
+    lookUp($this->asker);
 
+    // T-450 — reaching the threshold is not passing it.
     expect(BehaviourAlert::withoutGlobalScopes()->count())->toBe(0)
         ->and(unusualSent('unusual_national_id_searches'))->toBe(0);
 
@@ -95,7 +101,7 @@ it('says nothing below the threshold, tells the desk once when it is reached, an
 
     expect($alert->user_id)->toBe($this->asker->id)
         ->and($alert->rule)->toBe('national_id_searches')
-        ->and($alert->count)->toBe(3)
+        ->and($alert->count)->toBe(4)
         ->and($alert->threshold)->toBe(3)
         ->and($alert->window_start->format('Y-m-d H:i'))->toBe('2026-12-10 10:00')
         ->and($alert->window_end->format('Y-m-d H:i'))->toBe('2026-12-10 11:00')
@@ -110,6 +116,10 @@ it('says nothing below the threshold, tells the desk once when it is reached, an
 });
 
 it('counts the duplicate checks of the API, the field sync and the form as searches too', function () {
+    // T-450 — the third check passes a threshold of two.
+    Setting::put('unusual_national_id_searches_per_hour', 2);
+    Setting::forgetLoaded();
+
     $delegate = userWithRole('delegate', ['region_id' => $this->village->id]);
     $checks = fn () => AuditLog::where('action', 'national_id_checked')->where('actor_id', $delegate->id)->count();
 
@@ -181,6 +191,7 @@ it('never carries the number, the name, or anything but a count and an id', func
     app(DuplicateService::class)->existingFile($nationalId, $this->asker);
     lookUp($this->asker, $nationalId);
     lookUp($this->asker, $nationalId);
+    lookUp($this->asker, $nationalId);
 
     $checked = AuditLog::where('action', 'national_id_checked')->sole();
     $alert = BehaviourAlert::withoutGlobalScopes()->sole();
@@ -222,7 +233,9 @@ it('tells the desk when one delegate opens many new files in a day, and not for 
     Beneficiary::factory()->create(['region_id' => $this->village->id]);
     $this->travelTo(Carbon::parse('2026-12-10 17:45:00'));
     Beneficiary::factory()->create(['region_id' => $this->village->id]);
+    Beneficiary::factory()->create(['region_id' => $this->village->id]);
 
+    // T-450 — three files is the threshold, not past it.
     expect(BehaviourAlert::withoutGlobalScopes()->count())->toBe(0);
 
     Beneficiary::factory()->create(['region_id' => $this->village->id]);
@@ -232,7 +245,7 @@ it('tells the desk when one delegate opens many new files in a day, and not for 
 
     expect($alert->user_id)->toBe($delegate->id)
         ->and($alert->rule)->toBe('new_files')
-        ->and($alert->count)->toBe(3)
+        ->and($alert->count)->toBe(4)
         ->and($alert->window_start->format('Y-m-d H:i'))->toBe('2026-12-10 00:00')
         ->and(unusualSent('unusual_new_files'))->toBe(1);
 });
@@ -378,7 +391,7 @@ it('refuses the stop without the key, without a reason, and a second time', func
     $other = BehaviourAlert::withoutGlobalScopes()->create([
         'user_id' => $this->asker->id, 'rule' => 'national_id_searches',
         'window_start' => now()->addHour()->startOfHour(), 'window_end' => now()->addHours(2)->startOfHour(),
-        'count' => 3, 'threshold' => 3,
+        'count' => 4, 'threshold' => 3,
     ]);
 
     expect(fn () => $service->suspend($other, $this->admin, 'مرة ثالثة.'))
@@ -453,11 +466,147 @@ it('lists what the alert counted, without the number', function () {
 
     $rows = BehaviourAlertResource::detailRows($alert);
 
-    expect($rows)->toHaveCount(3)
+    expect($rows)->toHaveCount(4)
         ->and($rows[0]['result'])->toBe(__('sanabel.unusual.not_found'));
 
     alertsScreen($this->desk)
         ->mountTableAction('details', $alert)
         ->assertSee(__('sanabel.unusual.not_found'))
         ->assertDontSee('99999999999');
+});
+
+// ── T-450 — the review ─────────────────────────────────────────────────────
+
+it('starts at sixty searches an hour and forty new files a day, and tells only past them', function () {
+    expect(config('sanabel.setting_defaults.unusual_national_id_searches_per_hour'))->toBe(60)
+        ->and(config('sanabel.setting_defaults.unusual_new_files_per_day'))->toBe(40);
+
+    // No row stored: the default speaks.
+    DB::table((new Setting)->getTable())
+        ->whereIn('key', ['unusual_national_id_searches_per_hour', 'unusual_new_files_per_day'])->delete();
+    Setting::forgetLoaded();
+
+    expect(UnusualBehaviour::threshold('national_id_searches'))->toBe(60)
+        ->and(UnusualBehaviour::threshold('new_files'))->toBe(40);
+
+    foreach (range(1, 60) as $ignored) {
+        lookUp($this->asker);
+    }
+
+    expect(BehaviourAlert::withoutGlobalScopes()->count())->toBe(0);
+
+    lookUp($this->asker);
+
+    $alert = BehaviourAlert::withoutGlobalScopes()->sole();
+
+    expect($alert->count)->toBe(61)
+        ->and($alert->threshold)->toBe(60);
+});
+
+it('gives the stop to the two directors and their deputies and the technical account, not to manage_users alone, nor to a read-only reader', function () {
+    $alert = raiseSearchAlert($this->asker);
+
+    $holders = collect(RoleAndPermissionSeeder::matrix(Permission::pluck('key')->all()))
+        ->filter(fn (array $grants) => isset($grants['suspend_account']))
+        ->keys()->sort()->values()->all();
+
+    expect($holders)->toBe([
+        'admin', 'board_director', 'deputy_board_director', 'deputy_executive_director', 'executive_director',
+    ]);
+
+    foreach ($holders as $roleKey) {
+        $user = userWithRole($roleKey);
+
+        expect($user->can('viewAny', BehaviourAlert::class))->toBeTrue($roleKey)
+            ->and($user->can('suspend', $alert))->toBeTrue($roleKey);
+    }
+
+    // The key, not the users screen's key, is what stops an account.
+    $supervisor = userWithRole('area_supervisor', ['region_id' => placeIn($this->region, 'area')->id]);
+    grantPermission($supervisor, 'manage_users');
+
+    expect($supervisor->can('suspend', $alert))->toBeFalse();
+    expect(fn () => app(UnusualBehaviour::class)->suspend($alert, $supervisor, 'سبب'))
+        ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.not_permitted'));
+
+    // A read-only reader given the key by a matrix edit still stops nobody.
+    $council = userWithRole('council');
+    grantPermission($council, 'suspend_account');
+
+    expect($council->can('suspend', $alert))->toBeFalse();
+    expect(fn () => app(UnusualBehaviour::class)->suspend($alert, $council, 'سبب'))
+        ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.not_permitted'));
+
+    // The executive director, from the screen.
+    $director = userWithRole('executive_director');
+
+    alertsScreen($director)
+        ->assertCanSeeTableRecords([$alert])
+        ->callTableAction('suspend', $alert, ['suspend_reason_ar' => 'بحث متكرر.'])
+        ->assertHasNoTableActionErrors()
+        ->assertNotified(__('sanabel.unusual.suspended'));
+
+    expect($this->asker->fresh()->is_active)->toBeFalse()
+        ->and($alert->fresh()->suspended_by)->toBe($director->id);
+});
+
+it('does not let anyone stop their own account from an alert about it', function () {
+    $director = userWithRole('executive_director');
+    $alert = raiseSearchAlert($director);
+
+    expect($director->can('suspend', $alert))->toBeFalse();
+
+    $this->actingAs($director);
+
+    expect(fn () => app(UnusualBehaviour::class)->suspend($alert, $director, 'سبب'))
+        ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.own_account'));
+
+    expect($director->fresh()->is_active)->toBeTrue()
+        ->and($alert->fresh()->suspended_at)->toBeNull();
+
+    alertsScreen($director)->assertTableActionHidden('suspend', $alert);
+
+    // Somebody else holding the key may.
+    expect(userWithRole('deputy_executive_director')->can('suspend', $alert))->toBeTrue();
+});
+
+it('shows in the details only the file numbers the reader may open', function () {
+    $otherVillage = placeIn(regionWithRates(), 'village');
+    $delegate = userWithRole('delegate', ['region_id' => $this->village->id]);
+
+    $this->actingAs($delegate);
+    $here = collect(range(1, 3))->map(fn () => Beneficiary::factory()->create(['region_id' => $this->village->id]));
+    $there = Beneficiary::factory()->create(['region_id' => $otherVillage->id]);
+
+    $alert = BehaviourAlert::withoutGlobalScopes()->where('rule', 'new_files')->sole();
+
+    $supervisor = userWithRole('area_supervisor', ['region_id' => $this->village->ancestorOfType('area')->id]);
+    grantPermission($supervisor, 'manage_users');
+
+    $this->actingAs($supervisor);
+    $results = collect(BehaviourAlertResource::detailRows($alert))->pluck('result');
+
+    expect($results)->toHaveCount(4)
+        ->and($results->take(3)->all())->toBe($here->pluck('file_number')->all())
+        ->and($results->last())->toBe('—');
+
+    alertsScreen($supervisor)
+        ->mountTableAction('details', $alert)
+        ->assertSee($here->first()->file_number)
+        ->assertDontSee($there->file_number);
+
+    // A reader with the whole organisation sees all four.
+    $this->actingAs($this->admin);
+    expect(collect(BehaviourAlertResource::detailRows($alert))->pluck('result')->last())->toBe($there->file_number);
+});
+
+it('lets the audit screen pick out the duplicate checks and the stops', function () {
+    passTwoFactor();
+    $this->actingAs($this->admin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $options = Livewire::test(ListAuditLogs::class)->instance()->getTable()->getFilter('action')->getOptions();
+
+    expect($options)->toHaveKey('national_id_checked', __('sanabel.audit.actions.national_id_checked'))
+        ->and($options)->toHaveKey('account_suspended', __('sanabel.audit.actions.account_suspended'));
 });

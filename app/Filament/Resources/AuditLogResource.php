@@ -205,6 +205,21 @@ class AuditLogResource extends Resource
         return $payload;
     }
 
+    /**
+     * T-450 — the before/after view prints each value as text, and an array
+     * (a setting that holds a list, a map of grants) broke it. The export
+     * keeps the payload whole: it writes it out as JSON already.
+     */
+    public static function shownPayloadAsText(AuditLog $row, ?array $payload): ?array
+    {
+        $payload = static::shownPayload($row, $payload);
+
+        return $payload === null ? null : array_map(
+            fn ($value) => is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value,
+            $payload,
+        );
+    }
+
     /*
      | T-433 — «مع فصل صلاحيات الاطلاع ... وتوثيقها ضمن السجل الرقابي». The
      | log keeps a health record's before and after in full, so the log was a
@@ -311,6 +326,10 @@ class AuditLogResource extends Resource
                         // and the reasons, without opening the family file.
                         'risk_flag_raised' => __('sanabel.audit.actions.risk_flag_raised'),
                         'risk_flag_closed' => __('sanabel.audit.actions.risk_flag_closed'),
+                        // T-450 — what the unusual-behaviour alert counts, and
+                        // the stop made from one.
+                        'national_id_checked' => __('sanabel.audit.actions.national_id_checked'),
+                        'account_suspended' => __('sanabel.audit.actions.account_suspended'),
                     ]),
 
                 /*
@@ -374,7 +393,7 @@ class AuditLogResource extends Resource
                 ->schema([
                     Infolists\Components\KeyValueEntry::make('before_json')
                         ->label('')
-                        ->state(fn (AuditLog $record) => static::shownPayload($record, $record->before_json))
+                        ->state(fn (AuditLog $record) => static::shownPayloadAsText($record, $record->before_json))
                         ->keyLabel(__('sanabel.audit.field'))
                         ->valueLabel(__('sanabel.audit.value')),
                 ])
@@ -384,7 +403,7 @@ class AuditLogResource extends Resource
                 ->schema([
                     Infolists\Components\KeyValueEntry::make('after_json')
                         ->label('')
-                        ->state(fn (AuditLog $record) => static::shownPayload($record, $record->after_json))
+                        ->state(fn (AuditLog $record) => static::shownPayloadAsText($record, $record->after_json))
                         ->keyLabel(__('sanabel.audit.field'))
                         ->valueLabel(__('sanabel.audit.value')),
                 ])

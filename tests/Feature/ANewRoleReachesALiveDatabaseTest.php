@@ -1,12 +1,16 @@
 <?php
 
+use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
 use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Livewire\Livewire;
 
 /*
  | T-443 — production migrates and never seeds, and the seeder sync()s every
@@ -26,9 +30,9 @@ function t443Grants(): array
         ->all();
 }
 
-function t443Done(int $keys, int $roles, int $grants): string
+function t443Done(int $keys, int $roles, int $grants, int $drift = 0): string
 {
-    return __('sanabel.permissions.add_missing_done', ['keys' => $keys, 'roles' => $roles, 'grants' => $grants]);
+    return __('sanabel.permissions.add_missing_done', ['keys' => $keys, 'roles' => $roles, 'grants' => $grants, 'drift' => $drift]);
 }
 
 function t443Held(string $roleKey): array
@@ -61,7 +65,8 @@ it('brings an old database up to the matrix and leaves the association\'s own ed
     $expectedGrants = count($matrix['oversight_director']) + count($matrix['deputy_board_director']) + $existingImpactHolders;
 
     $this->artisan('sanabel:permissions-add-missing')
-        ->expectsOutput(t443Done(1, 2, $expectedGrants))
+        // T-450 — the association's two edits are counted, and left.
+        ->expectsOutput(t443Done(1, 2, $expectedGrants, 2))
         ->assertSuccessful();
 
     // The missing key, with the roles and the scope the matrix gives it.
@@ -141,4 +146,96 @@ it('runs on every deploy, right after the migration, and stops the deploy when i
 
     expect($script)->toMatch('/\$PHP artisan migrate --force\n+(#[^\n]*\n)*\$PHP artisan sanabel:permissions-add-missing \\\\\n\s+\|\| \{ echo "[^"]+" >&2; false; \}/')
         ->and($script)->not->toContain('db:seed');
+});
+
+// ── T-450 — the review ─────────────────────────────────────────────────────
+
+it('delivers every key this release adds, suspend_account and issue_family_activation among them', function () {
+    seedCore();
+
+    $added = [
+        'refer_to_sharia', 'record_sharia_opinion', 'edit_medical_details', 'view_medical_details',
+        'view_impact_report', 'issue_family_activation', 'suspend_account',
+    ];
+
+    $matrix = RoleAndPermissionSeeder::matrix(Permission::pluck('key')->all());
+    $holdersOf = fn (string $key) => collect($matrix)->filter(fn ($grants) => isset($grants[$key]))
+        ->map(fn ($grants) => $grants[$key])->sortKeys()->all();
+    $grants = collect($added)->sum(fn ($key) => count($holdersOf($key)));
+
+    // The database of the last deployed release.
+    Permission::whereIn('key', $added)->get()->each->delete();
+
+    $this->artisan('sanabel:permissions-add-missing')
+        ->expectsOutput(t443Done(count($added), 0, $grants, 0))
+        ->assertSuccessful();
+
+    foreach ($added as $key) {
+        $holders = Permission::where('key', $key)->firstOrFail()->roles()
+            ->get()->mapWithKeys(fn ($r) => [$r->key => $r->pivot->scope])->sortKeys()->all();
+
+        expect($holders)->toBe($holdersOf($key), $key)
+            ->and($holders)->not->toBeEmpty($key);
+    }
+
+    expect(t443Held('executive_director'))->toHaveKey('suspend_account')
+        ->and(t443Held('admin'))->toHaveKey('suspend_account')
+        ->and(t443Held('delegate')['issue_family_activation'])->toBe('area')
+        ->and(t443Held('data_supervisor')['issue_family_activation'])->toBe('all');
+});
+
+it('counts the grants production holds otherwise than the matrix, and leaves them', function () {
+    seedCore();
+
+    $council = Role::where('key', 'council')->firstOrFail();
+    $council->permissions()->detach(Permission::where('key', 'view_reports')->value('id'));
+    $delegate = Role::where('key', 'delegate')->firstOrFail();
+    $delegate->permissions()->attach(Permission::where('key', 'approve_case')->value('id'), ['scope' => 'own']);
+    $delegate->permissions()->updateExistingPivot(Permission::where('key', 'recommend')->value('id'), ['scope' => 'all']);
+
+    $grants = t443Grants();
+
+    $this->artisan('sanabel:permissions-add-missing')
+        ->expectsOutput(t443Done(0, 0, 0, 3))
+        ->assertSuccessful();
+
+    expect(t443Grants())->toBe($grants);
+});
+
+it('writes audit rows the before and after view can open, as it can a setting that holds a list', function () {
+    seedCore();
+    Permission::where('key', 'suspend_account')->firstOrFail()->delete();
+    Role::where('key', 'sharia_committee')->delete();
+
+    $before = AuditLog::max('id') ?? 0;
+    $this->artisan('sanabel:permissions-add-missing')->assertSuccessful();
+    $rows = AuditLog::where('id', '>', $before)->orderBy('id')->get();
+
+    expect($rows)->toHaveCount(2);
+
+    foreach ($rows as $row) {
+        foreach ($row->after_json as $field => $value) {
+            expect(is_array($value))->toBeFalse($field);
+        }
+    }
+
+    expect($rows->firstWhere('entity_type', Permission::class)->after_json)
+        ->toMatchArray(['key' => 'suspend_account', 'executive_director' => 'all', 'admin' => 'all'])
+        ->and($rows->firstWhere('entity_type', Role::class)->after_json)
+        ->toMatchArray(['key' => 'sharia_committee', 'record_sharia_opinion' => 'all']);
+
+    $admin = userWithRole('admin');
+    $this->actingAs($admin);
+    Setting::put('security_alert_roles', ['oversight_director', 'council']);
+    $setting = AuditLog::where('entity_type', Setting::class)->latest('id')->firstOrFail();
+
+    passTwoFactor();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    foreach ([...$rows, $setting] as $row) {
+        Livewire::test(ListAuditLogs::class)
+            ->mountTableAction('view', $row)
+            ->assertHasNoErrors()
+            ->assertSee($row->entity_type === Setting::class ? 'oversight_director' : $row->after_json['key']);
+    }
 });

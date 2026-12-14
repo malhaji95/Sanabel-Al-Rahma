@@ -3411,6 +3411,9 @@ class BeneficiaryResource extends Resource
         return $column->searchable(['first_name', 'family_name']);
     }
 
+    /** T-450 — the audit actions that write to a file, for lastEditLine(). */
+    public const EDIT_ACTIONS = ['created', 'updated', 'deleted', 'restored', 'risk_flag_raised', 'risk_flag_closed'];
+
     /**
      * T-159 — who last wrote to this file, in what capacity, and when.
      *
@@ -3424,7 +3427,11 @@ class BeneficiaryResource extends Resource
             return null;
         }
 
-        $entry = $record->auditEntries()->with('actor')->latest('id')->first();
+        // T-450 — writes only: a duplicate check or a reading that named the
+        // file (T-317, T-426, T-437) is not an edit of it.
+        $entry = $record->auditEntries()
+            ->whereIn('action', self::EDIT_ACTIONS)
+            ->with('actor')->latest('id')->first();
 
         if (! $entry) {
             return null;
