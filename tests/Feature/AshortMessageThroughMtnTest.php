@@ -272,8 +272,62 @@ it('does not follow a redirect with the password in the address', function () {
 
     $result = app(MtnSms::class)->send('963933123456', 'رسالة');
 
-    expect($result['sent'])->toBeFalse()->and($result['error'])->toBe('http_302');
+    expect($result['sent'])->toBeFalse()->and($result['error'])->toBe('http_302')
+        // T-454 — it says where it pointed.
+        ->and($result['reply'])->toStartWith('Location: http://elsewhere.example/');
     Http::assertSentCount(1);
+});
+
+it('follows one redirect that stays on the gateway over https, and only one', function () {
+    // T-454 — the live gateway answered 302.
+    smsOn();
+    $gateway = 'https://services.mtnsyr.com:7443';
+    Http::fake([
+        $gateway.'/general/MTNSERVICES/ConcatenatedSender.aspx*' => Http::response('', 302, ['Location' => '/General/MTNServices/ConcatenatedSender.aspx']),
+        $gateway.'/General/MTNServices/ConcatenatedSender.aspx*' => Http::response('Result=1', 200),
+    ]);
+
+    $result = app(MtnSms::class)->send('963933123456', 'رسالة');
+
+    expect($result['sent'])->toBeTrue()->and($result['reply'])->toBe('Result=1');
+    Http::assertSentCount(2);
+    // The second request carries the same text to the same number.
+    Http::assertSent(fn (Request $request) => str_starts_with($request->url(), $gateway.'/General/')
+        && $request['Gsm'] === '963933123456' && $request['Msg'] === MtnSms::hex('رسالة'));
+
+});
+
+it('tells a second redirect without following it, and never shows its query string', function () {
+    smsOn();
+    $gateway = 'https://services.mtnsyr.com:7443';
+    Http::fake([
+        '*' => Http::sequence()
+            ->push('', 302, ['Location' => $gateway.'/a.aspx?User=sanabel-test&Pass='.FAKE_SMS_PASS])
+            ->push('', 302, ['Location' => $gateway.'/b.aspx?Pass='.FAKE_SMS_PASS]),
+    ]);
+
+    $result = app(MtnSms::class)->send('963933123456', 'رسالة');
+
+    expect($result['sent'])->toBeFalse()
+        ->and($result['error'])->toBe('http_302')
+        ->and($result['reply'])->toStartWith('Location: '.$gateway.'/b.aspx')
+        ->and($result['reply'])->not->toContain(FAKE_SMS_PASS)
+        ->and($result['reply'])->not->toContain('?');
+});
+
+it('follows no redirect off the gateway: another host, another port, or plain http', function () {
+    foreach ([
+        'https://elsewhere.example/x.aspx',
+        'https://services.mtnsyr.com/x.aspx',
+        'http://services.mtnsyr.com:7443/x.aspx',
+        '//services.mtnsyr.com:7443/x.aspx',
+        'https://user:pw@services.mtnsyr.com:7443/x.aspx',
+    ] as $location) {
+        expect(MtnSms::onTheGateway($location))->toBeNull($location);
+    }
+
+    expect(MtnSms::onTheGateway('/x.aspx'))->toBe('https://services.mtnsyr.com:7443/x.aspx')
+        ->and(MtnSms::onTheGateway('https://SERVICES.mtnsyr.com:7443/x.aspx?a=1'))->toBe('https://SERVICES.mtnsyr.com:7443/x.aspx?a=1');
 });
 
 function smsSettingsAs(User $user)

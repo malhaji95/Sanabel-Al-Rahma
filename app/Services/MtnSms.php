@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -127,35 +128,86 @@ final class MtnSms
             return self::outcome(error: 'too_long');
         }
 
+        $query = [
+            'User' => (string) config('services.mtn_sms.user'),
+            'Pass' => (string) config('services.mtn_sms.pass'),
+            'From' => (string) config('services.mtn_sms.from'),
+            'Gsm' => $number,
+            'Msg' => self::hex($text),
+            'Lang' => self::lang($text),
+        ];
+
         try {
             /*
-             | Redirects are not followed: a 3xx is a reply to record, not an
-             | invitation to send the same address — password and all — on
-             | to wherever the Location header points.
+             | Redirects are not followed blindly: a 3xx would send the same
+             | address, password and all, on to wherever the Location header
+             | points. T-454 — the live gateway answered 302, so one redirect
+             | is followed when, and only when, it stays on the gateway's own
+             | host and port over https: the password then reaches nobody but
+             | the party it belongs to.
              */
-            $response = Http::timeout(20)
-                ->connectTimeout(10)
-                ->withoutRedirecting()
-                ->get((string) config('services.mtn_sms.url'), [
-                    'User' => (string) config('services.mtn_sms.user'),
-                    'Pass' => (string) config('services.mtn_sms.pass'),
-                    'From' => (string) config('services.mtn_sms.from'),
-                    'Gsm' => $number,
-                    'Msg' => self::hex($text),
-                    'Lang' => self::lang($text),
-                ]);
+            $response = self::request()->get((string) config('services.mtn_sms.url'), $query);
+            $moved = null;
+
+            if ($response->redirect()) {
+                $moved = (string) $response->header('Location');
+                $next = self::onTheGateway($moved);
+
+                if ($next !== null) {
+                    $response = str_contains($next, '?')
+                        ? self::request()->get($next)
+                        : self::request()->get($next, $query);
+                    $moved = $response->redirect() ? (string) $response->header('Location') : null;
+                }
+            }
         } catch (Throwable $e) {
             return self::outcome(error: class_basename($e));
         }
 
         $sent = $response->successful();
+        // Where it pointed, without the query string, which may carry the password.
+        $where = $moved === null || $moved === '' ? '' : 'Location: '.strtok($moved, '?#').' ';
 
         return self::outcome(
             sent: $sent,
             status: $response->status(),
-            reply: self::clean($response->body()),
+            reply: self::clean($where.$response->body()),
             error: $sent ? null : 'http_'.$response->status(),
         );
+    }
+
+    private static function request(): PendingRequest
+    {
+        return Http::timeout(20)->connectTimeout(10)->withoutRedirecting();
+    }
+
+    /**
+     * T-454 — the absolute address of a redirect that stays on the gateway
+     * (same host and port, over https), or null for anything else.
+     */
+    public static function onTheGateway(string $location): ?string
+    {
+        $base = parse_url((string) config('services.mtn_sms.url'));
+
+        if ($location === '' || ! isset($base['host'])) {
+            return null;
+        }
+
+        $origin = 'https://'.$base['host'].(isset($base['port']) ? ':'.$base['port'] : '');
+
+        if (str_starts_with($location, '/') && ! str_starts_with($location, '//')) {
+            return $origin.$location;
+        }
+
+        $to = parse_url($location);
+
+        $same = is_array($to)
+            && strtolower($to['scheme'] ?? '') === 'https'
+            && strtolower($to['host'] ?? '') === strtolower($base['host'])
+            && ($to['port'] ?? 443) === ($base['port'] ?? 443)
+            && ! isset($to['user']) && ! isset($to['pass']);
+
+        return $same ? $location : null;
     }
 
     /**
