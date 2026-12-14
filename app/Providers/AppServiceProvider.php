@@ -39,6 +39,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // T-458 — Livewire's uploads on a server that disables tmpfile().
+        require_once app_path('Support/livewire-tmpfile.php');
+
         // Rule 7 — one PaymentGateway interface, one ManualDriver.
         $this->app->bind(PaymentGateway::class, ManualDriver::class);
 
