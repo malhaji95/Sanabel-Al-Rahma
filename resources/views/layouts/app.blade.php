@@ -420,6 +420,8 @@
              fill a basket (T-194). The bar follows the same rule the account
              menu already follows, so the two can never disagree. --}}
         @php($household = auth()->check() && auth()->user()->hasRole('beneficiary'))
+        {{-- T-446 — a dot on the account's own tab while a notice is unread. --}}
+        @php($unreadNotices = \App\Models\AppNotification::unreadCountFor(auth()->user()))
 
         <div @class(['grid', 'grid-cols-3' => $household, 'grid-cols-5' => ! $household])>
             @foreach ($household ? [
@@ -439,7 +441,14 @@
                 <a href="{{ $href }}"
                    class="flex flex-col items-center gap-1 py-2 text-[11px] no-underline"
                    style="color: var(--text-muted);">
-                    <x-brand.icon :name="$icon" class="h-5 w-5" />
+                    <span class="relative">
+                        <x-brand.icon :name="$icon" class="h-5 w-5" />
+                        @if ($unreadNotices && in_array($key, ['account', 'file'], true))
+                            <span class="absolute -end-1 -top-0.5 h-2 w-2 rounded-full bg-red-600"
+                                  data-testid="tab-unread-dot"></span>
+                            <span class="sr-only">{{ __('sanabel.inbox.has_unread') }}</span>
+                        @endif
+                    </span>
                     {{ __('sanabel.public.tabbar.'.$key) }}
                 </a>
             @endforeach

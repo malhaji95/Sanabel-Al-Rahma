@@ -29,6 +29,8 @@
     <div class="flex flex-wrap gap-3">
         <a href="{{ route('cases.browse') }}" class="btn-primary no-underline">{{ __('sanabel.public.cases') }}</a>
         <a href="{{ route('donor.basket') }}" class="btn-secondary no-underline">{{ __('sanabel.public.basket') }}</a>
+        {{-- T-446 --}}
+        <x-notices-link />
     </div>
 
     {{-- The second kind of donation: no file named, the association decides. --}}

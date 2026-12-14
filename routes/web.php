@@ -21,6 +21,7 @@ use App\Livewire\DonorPortal;
 use App\Livewire\FamilyPortal;
 use App\Livewire\GeneralDonation;
 use App\Livewire\GiveAgift;
+use App\Livewire\PortalNotifications;
 use Illuminate\Support\Facades\Route;
 
 // Public site — every page is CMS-driven (T-36).
@@ -189,6 +190,9 @@ Route::middleware('auth')->group(function () {
     // The household's own page: their file, and the one question only they
     // may answer — did the money arrive.
     Route::get('/portal/family', FamilyPortal::class)->name('family.portal');
+
+    // T-446 — the account's own in-app notices, for a donor and a household alike.
+    Route::get('/portal/notifications', PortalNotifications::class)->name('portal.notifications');
 
     // Delegate field app (T-14). The PWA shell; data syncs through /api/visits/sync.
     Route::get('/field', [FieldController::class, 'index'])->name('field');

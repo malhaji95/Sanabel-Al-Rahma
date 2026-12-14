@@ -47,6 +47,16 @@
                  basket and favourites. The five rows below belong to somebody
                  who gives; a family that signs in is here to read its own
                  page and answer the one question only it may answer. --}}
+            {{-- T-446 — the account's own notices, with how many are unread. --}}
+            @php($unreadNotices = \App\Models\AppNotification::unreadCountFor(auth()->user()))
+            <a href="{{ route('portal.notifications') }}"
+               class="flex items-center justify-between px-4 py-2.5 text-sm no-underline hover:opacity-80">
+                <span>{{ __('sanabel.inbox.title') }}</span>
+                @if ($unreadNotices)
+                    <span class="badge bg-red-600 text-white">{{ $unreadNotices }}</span>
+                @endif
+            </a>
+
             @foreach (auth()->user()->hasRole('beneficiary') ? [
                 ['label' => __('sanabel.portal.my_file'), 'href' => route('family.portal')],
             ] : [

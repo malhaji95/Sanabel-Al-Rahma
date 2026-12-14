@@ -4,9 +4,13 @@
     @if (! $family)
         <x-empty-state :title="__('sanabel.portal.no_family_file')" />
     @else
-        <div class="mb-6">
-            <h1 class="text-2xl">{{ __('sanabel.portal.my_file') }}</h1>
-            <p class="mt-1 text-sm tabular" dir="ltr" style="color: var(--text-muted);">{{ $family->file_number }}</p>
+        <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <h1 class="text-2xl">{{ __('sanabel.portal.my_file') }}</h1>
+                <p class="mt-1 text-sm tabular" dir="ltr" style="color: var(--text-muted);">{{ $family->file_number }}</p>
+            </div>
+            {{-- T-446 --}}
+            <x-notices-link />
         </div>
 
         @if ($notice)

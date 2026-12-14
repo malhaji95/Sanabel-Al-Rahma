@@ -128,10 +128,21 @@ class NotificationService
             return $this->deliverSms($notification, $attempts);
         }
 
+        /*
+         | T-446 — a mail with nowhere to go used to be marked `sent`: the
+         | screen of failed sends never showed it, and nobody knew the
+         | recipient had not been told. It is refused for good instead, as
+         | an SMS to an account with no mobile is; trying again changes
+         | nothing until the account has an address.
+         */
+        if ($notification->channel === 'email' && blank($notification->recipient?->email)) {
+            return $this->refused($notification, $attempts, 'no_address', final: true);
+        }
+
         try {
             $rendered = $this->render($notification);
 
-            if ($notification->channel === 'email' && $notification->recipient?->email) {
+            if ($notification->channel === 'email') {
                 // The body carries a file number and a link — never personal data.
                 Mail::raw(
                     $rendered['body']."\n\n".$rendered['url'],

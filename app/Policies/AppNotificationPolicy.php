@@ -54,4 +54,14 @@ class AppNotificationPolicy
         return $this->canWrite($user, 'edit_config')
             && in_array($model->status, ['retrying', 'failed'], true);
     }
+
+    /**
+     * T-446 — a notice in the inbox is opened by the account it was written
+     * to, and by nobody else: not an overseer, not the holder of every key.
+     */
+    public function open(User $user, AppNotification $model): bool
+    {
+        return $model->channel === 'in_app'
+            && (int) $model->recipient_id === (int) $user->getKey();
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Inbox;
 use App\Filament\Support\InitialsAvatarProvider;
 use App\Http\Middleware\RequireTwoFactor;
 use Filament\FontProviders\LocalFontProvider;
@@ -80,7 +81,8 @@ class ProviderPanelProvider extends PanelProvider
             )
             ->discoverResources(in: app_path('Filament/Provider/Resources'), for: 'App\\Filament\\Provider\\Resources')
             ->discoverPages(in: app_path('Filament/Provider/Pages'), for: 'App\\Filament\\Provider\\Pages')
-            ->pages([Pages\Dashboard::class])
+            // T-446 — every panel has an inbox behind its bell.
+            ->pages([Pages\Dashboard::class, Inbox::class])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

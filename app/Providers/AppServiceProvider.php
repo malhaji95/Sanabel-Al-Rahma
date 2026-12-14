@@ -145,6 +145,15 @@ class AppServiceProvider extends ServiceProvider
             fn (): ViewView => view('filament.components.region-unassigned'),
         );
 
+        /*
+         | T-446 — the bell, on every panel: the signed-in account's own
+         | in-app notices, which nothing showed before.
+         */
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::GLOBAL_SEARCH_AFTER,
+            fn (): ViewView => view('filament.components.inbox-bell'),
+        );
+
         $this->registerRateLimits();
 
         /*
