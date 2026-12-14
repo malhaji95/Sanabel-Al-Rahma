@@ -301,7 +301,8 @@ class AccountantStatement
     private function refuseIfNearlyMatched(DonationImportRow $row): void
     {
         $near = Donation::withoutGlobalScopes()
-            ->whereRaw('lower(btrim(transaction_ref)) = lower(btrim(?))', [(string) $row->transaction_ref])
+            // T-453 — `trim`, which MariaDB has too; `btrim` is PostgreSQL's alone.
+            ->whereRaw('lower(trim(transaction_ref)) = lower(trim(?))', [(string) $row->transaction_ref])
             // The same to the letter is rule 1's, refused by the unique
             // index with its own «review» message.
             ->where('transaction_ref', '!=', (string) $row->transaction_ref)

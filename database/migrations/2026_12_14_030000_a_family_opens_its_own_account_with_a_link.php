@@ -53,7 +53,15 @@ return new class extends Migration
             ." OR (status = 'revoked' AND revoked_at IS NOT NULL AND used_at IS NULL AND locked_at IS NULL)"
             ." OR (status = 'locked' AND locked_at IS NOT NULL AND used_at IS NULL AND revoked_at IS NULL))");
 
-        DB::statement("CREATE UNIQUE INDEX IF NOT EXISTS family_activation_links_one_open_per_file ON family_activation_links (beneficiary_id) WHERE status = 'open'");
+        // T-453 — MariaDB has no partial index: a virtual column that holds
+        // the file only while the link is open carries it.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("CREATE UNIQUE INDEX IF NOT EXISTS family_activation_links_one_open_per_file ON family_activation_links (beneficiary_id) WHERE status = 'open'");
+        } elseif (! Schema::hasColumn('family_activation_links', 'open_file_key')) {
+            DB::statement('ALTER TABLE family_activation_links ADD COLUMN open_file_key bigint unsigned'
+                ." GENERATED ALWAYS AS (CASE WHEN status = 'open' THEN beneficiary_id END) VIRTUAL");
+            DB::statement('CREATE UNIQUE INDEX family_activation_links_one_open_per_file ON family_activation_links (open_file_key)');
+        }
     }
 
     public function down(): void

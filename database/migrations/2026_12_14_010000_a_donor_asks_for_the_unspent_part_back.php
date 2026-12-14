@@ -77,8 +77,20 @@ return new class extends Migration
                 ."status <> 'executed' OR (executed_by IS NOT NULL AND transfer_ref IS NOT NULL AND reversal_donation_id IS NOT NULL))");
         }
 
-        DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donation_refunds_one_live ON donation_refunds (donation_id)'
-            ." WHERE status IN ('prepared', 'approved', 'executed') AND deleted_at IS NULL");
+        /*
+         | T-453 — MariaDB has no partial index. As for sponsorships (T-259),
+         | the «only where» is a virtual column that is null unless the refund
+         | is live, and a unique index counts nulls as distinct.
+         */
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donation_refunds_one_live ON donation_refunds (donation_id)'
+                ." WHERE status IN ('prepared', 'approved', 'executed') AND deleted_at IS NULL");
+        } elseif (! Schema::hasColumn('donation_refunds', 'live_donation_key')) {
+            DB::statement('ALTER TABLE donation_refunds ADD COLUMN live_donation_key bigint unsigned'
+                ." GENERATED ALWAYS AS (CASE WHEN status IN ('prepared', 'approved', 'executed') AND deleted_at IS NULL"
+                .' THEN donation_id END) VIRTUAL');
+            DB::statement('CREATE UNIQUE INDEX donation_refunds_one_live ON donation_refunds (live_donation_key)');
+        }
 
         // T-449 — rule 9 in the schema, as T-343 put it on every table
         // that holds an amount: one currency, refused by the database.
@@ -92,8 +104,9 @@ return new class extends Migration
 
         $this->refuseTwoReversalsOfOne();
 
+        // MariaDB: a plain unique index already lets every null through.
         DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donations_one_reversal_each ON donations (reversal_of_id)'
-            .' WHERE reversal_of_id IS NOT NULL');
+            .(DB::getDriverName() === 'pgsql' ? ' WHERE reversal_of_id IS NOT NULL' : ''));
 
         if (! Schema::hasColumn('campaigns', 'cancelled_at')) {
             Schema::table('campaigns', fn (Blueprint $t) => $t->timestamp('cancelled_at')->nullable());
@@ -129,7 +142,14 @@ return new class extends Migration
 
     private function hasConstraint(string $name): bool
     {
-        return DB::table('pg_constraint')->where('conname', $name)->exists();
+        if (DB::getDriverName() === 'pgsql') {
+            return DB::table('pg_constraint')->where('conname', $name)->exists();
+        }
+
+        return DB::table('information_schema.TABLE_CONSTRAINTS')
+            ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())
+            ->where('CONSTRAINT_NAME', $name)
+            ->exists();
     }
 
     public function down(): void

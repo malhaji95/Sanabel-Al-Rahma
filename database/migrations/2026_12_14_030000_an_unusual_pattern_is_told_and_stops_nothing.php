@@ -56,7 +56,7 @@ return new class extends Migration
         DB::statement('ALTER TABLE behaviour_alerts ADD CONSTRAINT behaviour_alerts_suspension_is_whole CHECK ('
             .'(suspended_at IS NULL AND suspended_by IS NULL AND suspend_reason_ar IS NULL)'
             .' OR (suspended_at IS NOT NULL AND suspended_by IS NOT NULL'
-            .' AND suspend_reason_ar IS NOT NULL AND length(btrim(suspend_reason_ar)) > 0))');
+            .' AND suspend_reason_ar IS NOT NULL AND length(trim(suspend_reason_ar)) > 0))');
     }
 
     public function down(): void

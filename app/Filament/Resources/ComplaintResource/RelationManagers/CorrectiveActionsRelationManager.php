@@ -72,7 +72,7 @@ class CorrectiveActionsRelationManager extends RelationManager
                 ->label(__('sanabel.corrective_action.owner'))
                 ->searchable()
                 ->getSearchResultsUsing(fn (string $search) => self::staff()
-                    ->where('name', 'ilike', '%'.addcslashes($search, '\\%_').'%')
+                    ->whereLike('name', '%'.addcslashes($search, '\\%_').'%')
                     ->orderBy('name')
                     ->limit(50)
                     ->pluck('name', 'id')

@@ -55,18 +55,31 @@ return new class extends Migration
         DB::statement('ALTER TABLE donation_import_rows ADD CONSTRAINT donation_import_rows_unknown_proposal_is_whole CHECK ('
             .'(unknown_proposed_by IS NULL AND unknown_proposed_at IS NULL AND unknown_reason_ar IS NULL)'
             .' OR (unknown_proposed_by IS NOT NULL AND unknown_proposed_at IS NOT NULL'
-            .' AND unknown_reason_ar IS NOT NULL AND length(btrim(unknown_reason_ar)) > 0))');
+            .' AND unknown_reason_ar IS NOT NULL AND length(trim(unknown_reason_ar)) > 0))');
 
         DB::statement('ALTER TABLE donation_import_rows DROP CONSTRAINT IF EXISTS donation_import_rows_unknown_approval_is_whole');
+        // T-453 — MariaDB refuses a check on a column whose foreign key acts
+        // on delete, and donation_id is set null on delete (2026_11_24_010000).
+        // There the approval still writes the donation in the same transaction
+        // (AccountantStatement::approveUnknown); the database holds the rest.
+        $donationHeld = DB::getDriverName() === 'pgsql' ? ' AND donation_id IS NOT NULL' : '';
         DB::statement('ALTER TABLE donation_import_rows ADD CONSTRAINT donation_import_rows_unknown_approval_is_whole CHECK ('
             .'unknown_approved_by IS NULL OR (unknown_approved_at IS NOT NULL AND unknown_proposed_by IS NOT NULL'
-            .' AND donation_id IS NOT NULL AND unknown_approved_by <> unknown_proposed_by))');
+            .$donationHeld.' AND unknown_approved_by <> unknown_proposed_by))');
 
         if (! Schema::hasColumn('donors', 'is_unknown')) {
             Schema::table('donors', fn (Blueprint $t) => $t->boolean('is_unknown')->default(false));
         }
 
-        DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donors_one_unknown_donor ON donors (is_unknown) WHERE is_unknown');
+        // T-453 — MariaDB has no partial index: a virtual column that is 1
+        // for the unknown donor and null for everyone else carries it.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS donors_one_unknown_donor ON donors (is_unknown) WHERE is_unknown');
+        } elseif (! Schema::hasColumn('donors', 'unknown_key')) {
+            DB::statement('ALTER TABLE donors ADD COLUMN unknown_key tinyint'
+                .' GENERATED ALWAYS AS (CASE WHEN is_unknown THEN 1 END) VIRTUAL');
+            DB::statement('CREATE UNIQUE INDEX donors_one_unknown_donor ON donors (unknown_key)');
+        }
     }
 
     public function down(): void

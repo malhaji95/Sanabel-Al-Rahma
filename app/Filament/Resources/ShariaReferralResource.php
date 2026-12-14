@@ -114,15 +114,15 @@ class ShariaReferralResource extends Resource
             'beneficiary' => Beneficiary::query()
                 ->whereNotNull('file_number')
                 ->when($id, fn (Builder $q) => $q->whereKey($id))
-                ->when($term !== '', fn (Builder $q) => $q->where('file_number', 'ilike', '%'.$term.'%'))
+                ->when($term !== '', fn (Builder $q) => $q->whereLike('file_number', '%'.$term.'%'))
                 ->limit(20)->get()
                 ->filter(fn (Beneficiary $b) => $user->can('view', $b))
                 ->mapWithKeys(fn (Beneficiary $b) => [$b->getKey() => (string) $b->file_number]),
             'campaign' => Campaign::query()
                 ->when($id, fn (Builder $q) => $q->whereKey($id))
                 ->when($term !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                    ->where('reference_no', 'ilike', '%'.$term.'%')
-                    ->orWhere('title_ar', 'ilike', '%'.$term.'%')))
+                    ->whereLike('reference_no', '%'.$term.'%')
+                    ->orWhereLike('title_ar', '%'.$term.'%')))
                 ->limit(20)->get()
                 ->filter(fn (Campaign $c) => $user->can('view', $c))
                 ->mapWithKeys(fn (Campaign $c) => [$c->getKey() => trim($c->reference_no.' — '.$c->title_ar, ' —')]),
@@ -130,7 +130,7 @@ class ShariaReferralResource extends Resource
                 ->readableBy($user)->notAbout($user)
                 ->where('is_confidential', false)
                 ->when($id, fn (Builder $q) => $q->whereKey($id))
-                ->when($term !== '', fn (Builder $q) => $q->where('reference_no', 'ilike', '%'.$term.'%'))
+                ->when($term !== '', fn (Builder $q) => $q->whereLike('reference_no', '%'.$term.'%'))
                 ->limit(20)->get()
                 ->filter(fn (Complaint $c) => $user->can('view', $c))
                 ->mapWithKeys(fn (Complaint $c) => [$c->getKey() => (string) $c->reference_no]),
