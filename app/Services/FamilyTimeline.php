@@ -27,11 +27,32 @@ class FamilyTimeline
     /** No family has this many events; the cap is against a runaway page. */
     public const LIMIT = 300;
 
+    /*
+     | T-465 — «موافقون على توصيتكم بحجب المبالغ المالية عن مسؤول التحقق
+     | الميداني ومشرف المنطقة، وإظهار الأحداث دون المبالغ», 15 December.
+     |
+     | The field verifier is the delegate — the step «تحقُّق ميداني» is
+     | theirs (CaseService::verifyInField) — and the area supervisor's deputy
+     | holds the supervisor's role under their own name. They read every event
+     | on the file, its date and who did it, and no amount: not a transfer, not
+     | a sponsorship, not the need a study arrived at. Every other reader sees
+     | what they saw before.
+     */
+    public const WITHOUT_AMOUNTS = ['delegate', 'area_supervisor', 'deputy_area_supervisor'];
+
+    private bool $amounts = true;
+
     /**
+     * The reader is the signed-in account unless one is named.
+     *
      * @return array<int,array{at: Carbon, kind: string, title: string, detail: ?string, actor: ?string}>
      */
-    public function for(Beneficiary $beneficiary): array
+    public function for(Beneficiary $beneficiary, ?User $reader = null): array
     {
+        $reader ??= auth()->user();
+
+        $this->amounts = ! in_array($reader?->role?->key, self::WITHOUT_AMOUNTS, true);
+
         $entries = array_merge(
             $this->fileMilestones($beneficiary),
             $this->assessments($beneficiary),
@@ -88,11 +109,13 @@ class FamilyTimeline
         $entries = [];
 
         foreach ($beneficiary->assessments()->latest('id')->get() as $assessment) {
-            $figures = __('sanabel.timeline.assessment.figures', [
-                'need' => number_format((int) $assessment->monthly_need),
-                'currency' => Money::short($assessment->currency),
-                'score' => $assessment->base_score,
-            ]);
+            $figures = $this->amounts
+                ? __('sanabel.timeline.assessment.figures', [
+                    'need' => number_format((int) $assessment->monthly_need),
+                    'currency' => Money::short($assessment->currency),
+                    'score' => $assessment->base_score,
+                ])
+                : __('sanabel.timeline.assessment.score', ['score' => $assessment->base_score]);
 
             $entries[] = $this->entry(
                 $assessment->created_at,
@@ -153,17 +176,21 @@ class FamilyTimeline
 
         foreach ($rows as $row) {
             if ($row->executed_at) {
+                // `period` is the first day of the month it covers, and a
+                // reader wants the month, not the day.
+                $period = Carbon::parse($row->period)->format('Y-m');
+
                 $entries[] = $this->entry(
                     Carbon::parse($row->executed_at),
                     $row->status === 'failed' ? 'money_failed' : 'money',
                     __($row->status === 'failed' ? 'sanabel.timeline.money.failed' : 'sanabel.timeline.money.executed'),
-                    __('sanabel.timeline.money.figures', [
-                        'amount' => number_format((int) $row->amount),
-                        'currency' => Money::short($row->currency),
-                        // `period` is the first day of the month it covers,
-                        // and a reader wants the month, not the day.
-                        'period' => Carbon::parse($row->period)->format('Y-m'),
-                    ]),
+                    $this->amounts
+                        ? __('sanabel.timeline.money.figures', [
+                            'amount' => number_format((int) $row->amount),
+                            'currency' => Money::short($row->currency),
+                            'period' => $period,
+                        ])
+                        : __('sanabel.timeline.money.period', ['period' => $period]),
                     $row->executed_by,
                 );
             }
@@ -192,10 +219,12 @@ class FamilyTimeline
         $entries = [];
 
         foreach ($beneficiary->sponsorships()->latest('id')->get() as $sponsorship) {
-            $figures = __('sanabel.timeline.sponsorship.figures', [
-                'amount' => number_format((int) $sponsorship->amount),
-                'currency' => Money::short($sponsorship->currency),
-            ]);
+            $figures = $this->amounts
+                ? __('sanabel.timeline.sponsorship.figures', [
+                    'amount' => number_format((int) $sponsorship->amount),
+                    'currency' => Money::short($sponsorship->currency),
+                ])
+                : null;
 
             if ($sponsorship->start_date) {
                 $entries[] = $this->entry(
