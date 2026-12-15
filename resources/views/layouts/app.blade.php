@@ -145,42 +145,15 @@
             </nav>
         </div>
 
-        {{-- Mobile navigation, kept out of the header row so the logo keeps its space. --}}
-        {{-- T-447 — drawn up to `lg`, where the bar takes the headings over. --}}
-        <nav class="flex gap-1 overflow-x-auto px-4 pb-2 text-sm lg:hidden" aria-label="{{ __('sanabel.public.main_nav') }}" data-testid="nav-strip">
-            {{-- T-430 — the same rows. A dropdown would be clipped by a strip
-                 that scrolls sideways, so a signed-in reader's sign-in row is a
-                 plain «حسابي» to their account, by the bottom bar's rule. --}}
-            @foreach ($navLinks as $link)
-                @if ($link->opensAccount() && auth()->check())
-                    <a href="{{ auth()->user()->hasRole('beneficiary') ? route('family.portal') : route('donor.portal') }}"
-                       class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline sm:hidden"
-                       style="color: var(--text-muted);">{{ __('sanabel.public.my_account') }}</a>
-                @elseif ($link->opensAccount())
-                    <a href="{{ $link->link }}"
-                       class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline sm:hidden"
-                       style="color: var(--text-muted);">{{ $link->title_ar }}</a>
-                @elseif ($link->is_highlighted)
-                    @php($here = request()->getPathInfo() === rtrim($link->link, '/'))
-                    <a href="{{ $link->link }}"
-                       class="btn-gold shrink-0 whitespace-nowrap !px-3 !py-1.5 no-underline"@if ($here) aria-current="page"@endif>{{ $link->title_ar }}</a>
-                @else
-                    @php($here = request()->getPathInfo() === rtrim($link->link, '/'))
-                    <a
-                        href="{{ $link->link }}"
-                        class="shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 no-underline"
-                        style="color: {{ $here ? 'var(--accent)' : 'var(--text-muted)' }};"
-                        @if ($here) aria-current="page" @endif
-                    >{{ $link->title_ar }}</a>
-                @endif
-            @endforeach
-        </nav>
-
         {{-- T-327 — the drawer their page opens from «☰». Seven doors, the
              ones they listed, each to the page or the band that answers it.
              It is Alpine only: with no script the button simply does nothing
              and every one of these doors is still reachable from the bar, the
              foot of the page or the bands themselves. --}}
+        {{-- T-471 — carried to the end of the page: the header's blur makes
+             it the frame of anything fixed inside it, so the drawer was cut
+             to the header's own height on every screen. --}}
+        <template x-teleport="body">
         <div x-cloak x-show="drawer" class="fixed inset-0 z-50" role="dialog" aria-modal="true">
             <div x-show="drawer" x-transition.opacity class="absolute inset-0 bg-black/40"
                  x-on:click="drawer = false"></div>
@@ -204,6 +177,42 @@
                     <span class="sm:hidden"><x-theme-toggle /></span>
                 </div>
 
+                {{-- T-471 — below `lg` the association's own rows live here, not
+                     on a strip that scrolls sideways under the logo, as they
+                     asked on 15 December: «خلي القائمة على الجوال تكون ضمن
+                     القائمة الجانبية». A visitor's sign-in row is left out,
+                     since the foot of this drawer is the way in on a
+                     telephone and the bar on a tablet. A computer still reads
+                     the rows on the bar. --}}
+                @php($drawerRows = $navLinks->reject(fn ($link) => $link->opensAccount() && ! auth()->check()))
+                <div class="mb-2 flex flex-col gap-1 border-b pb-2 lg:hidden" style="border-color: var(--border);"
+                     x-on:click="if ($event.target.closest('a')) drawer = false"
+                     data-testid="drawer-nav">
+                    @foreach ($drawerRows as $link)
+                        @if ($link->opensAccount())
+                            {{-- A signed-in reader's «حسابي», to their own page; a
+                                 telephone only, since a tablet has the menu in the bar. --}}
+                            <a href="{{ auth()->user()->hasRole('beneficiary') ? route('family.portal') : route('donor.portal') }}"
+                               class="flex items-center rounded-lg py-3 pe-3 ps-11 no-underline sm:hidden"
+                               style="color: var(--text);">{{ __('sanabel.public.my_account') }}</a>
+                        @elseif ($link->is_highlighted)
+                            @php($here = request()->getPathInfo() === rtrim((string) $link->link, '/'))
+                            <a href="{{ $link->link }}"
+                               class="btn-gold justify-center no-underline"@if ($here) aria-current="page"@endif>{{ $link->title_ar }}</a>
+                        @else
+                            @php($here = request()->getPathInfo() === rtrim((string) $link->link, '/'))
+                            <a
+                                href="{{ $link->link }}"
+                                @class(['flex items-center rounded-lg py-3 pe-3 ps-11 no-underline', 'font-semibold' => $here])
+                                style="color: {{ $here ? 'var(--accent)' : 'var(--text)' }};"
+                                @if ($here) aria-current="page" @endif
+                            >{{ $link->title_ar }}</a>
+                        @endif
+                    @endforeach
+                </div>
+
+                {{-- A door the rows above already carry is drawn once below `lg`. --}}
+                @php($rowPaths = $drawerRows->reject(fn ($link) => $link->opensAccount())->map(fn ($link) => rtrim((string) $link->link, '/') ?: '/')->all())
                 @foreach ([
                     ['home', url('/'), 'home'],
                     ['giving', url('/#zakat'), 'heart'],
@@ -213,8 +222,9 @@
                     ['faq', url('/faq'), 'file-search'],
                     ['contact', url('/contact'), 'phone'],
                 ] as [$key, $href, $icon])
+                    @php($path = substr($href, strlen(url('/'))) ?: '/')
                     <a href="{{ $href }}" x-on:click="drawer = false"
-                       class="flex items-center gap-3 rounded-lg px-3 py-3 no-underline"
+                       @class(['items-center gap-3 rounded-lg px-3 py-3 no-underline', in_array(rtrim($path, '/') ?: '/', $rowPaths, true) ? 'hidden lg:flex' : 'flex'])
                        style="color: var(--text);">
                         <x-brand.icon :name="$icon" class="h-5 w-5" style="color: var(--accent);" />
                         {{ __('sanabel.public.menu.'.$key) }}
@@ -261,6 +271,7 @@
                 </div>
             </nav>
         </div>
+        </template>
     </header>
 
     {{-- T-108 — room at the foot for the floating donate button, so it never

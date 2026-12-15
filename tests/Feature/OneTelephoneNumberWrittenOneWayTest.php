@@ -172,7 +172,7 @@ it('puts the one door in on the bar, under the name the association gave it', fu
     // «تسجيل دخول/حساب جديد» on 13 December; the door behind it is the same.
     $html = $this->get('/')->assertOk()->getContent();
     $from = (int) strpos($html, 'data-testid="nav-bar"');
-    $bar = substr($html, $from, (int) strpos($html, 'data-testid="nav-strip"') - $from);
+    $bar = substr($html, $from, (int) strpos($html, 'data-testid="drawer-nav"') - $from);
 
     expect($bar)->toContain('href="'.route('login').'"')
         ->and($bar)->toContain('تسجيل الدخول');

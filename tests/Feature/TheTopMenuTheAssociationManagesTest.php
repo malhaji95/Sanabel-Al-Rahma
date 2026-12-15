@@ -56,23 +56,23 @@ function topMenuRow(string $title): ContentCard
     return ContentCard::withTrashed()->where('block', 'nav_link')->where('title_ar', $title)->firstOrFail();
 }
 
-/** The bar as a computer draws it: from its own tag to the telephone strip. */
+/** The bar as a computer draws it: from its own tag to the drawer's rows. */
 function topMenuBar(string $html): string
 {
     $from = strpos($html, 'data-testid="nav-bar"');
-    $to = strpos($html, 'data-testid="nav-strip"');
+    $to = strpos($html, 'data-testid="drawer-nav"');
     expect($from)->not->toBeFalse()->and($to)->not->toBeFalse();
 
     return substr($html, $from, $to - $from);
 }
 
-/** The strip a telephone draws under the logo. */
+/** T-471 — the rows a telephone and a tablet open from «☰». */
 function topMenuStrip(string $html): string
 {
-    $from = strpos($html, 'data-testid="nav-strip"');
+    $from = strpos($html, 'data-testid="drawer-nav"');
     expect($from)->not->toBeFalse();
 
-    return substr($html, $from, strpos($html, '</nav>', $from) - $from);
+    return substr($html, $from, strpos($html, '</div>', $from) - $from);
 }
 
 /** Every href in the order it appears. */
@@ -123,7 +123,7 @@ it('draws the bar and the telephone strip from the rows, in their order', functi
     $wanted = ['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', route('login')];
 
     expect(array_values(array_intersect(topMenuHrefs($bar), $wanted)))->toBe($wanted)
-        ->and(topMenuHrefs($strip))->toBe(['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', '/login']);
+        ->and(topMenuHrefs($strip))->toBe(['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health']);
 
     foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $hidden) {
         expect($bar)->not->toContain($hidden)->and($strip)->not->toContain($hidden);
@@ -421,7 +421,7 @@ it('leaves the bar as the association set it when the seeder runs again', functi
  | T-447 — the review of T-430.
  */
 
-it('draws all ten on the bar from a laptop up and on the scrolling strip below it, none breaking the page width', function () {
+it('draws all ten on the bar from a laptop up and in the drawer below it, none breaking the page width', function () {
     foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $i => $title) {
         topMenuRow($title)->update(['is_published' => true, 'link' => '/page-'.$i]);
     }
@@ -431,7 +431,12 @@ it('draws all ten on the bar from a laptop up and on the scrolling strip below i
     $strip = topMenuStrip($html);
 
     foreach (TOP_MENU_TEN as $title) {
-        expect($bar)->toContain($title)->and($strip)->toContain($title);
+        expect($bar)->toContain($title);
+    }
+
+    // T-471 — a visitor's way in is the foot of the drawer, not one of its rows.
+    foreach (array_diff(TOP_MENU_TEN, ['تسجيل الدخول']) as $title) {
+        expect($strip)->toContain($title);
     }
 
     // The bar itself may shrink beside the logo and wraps rather than overflows.
@@ -450,16 +455,14 @@ it('draws all ten on the bar from a laptop up and on the scrolling strip below i
             ->and($classes)->not->toMatch('/\bsm:(block|inline-flex)\b/');
     }
 
-    // The strip is the telephone's and the tablet's, and it scrolls sideways.
-    $stripTag = substr($html, strrpos(substr($html, 0, strpos($html, 'data-testid="nav-strip"')), '<nav'), 200);
-    expect($stripTag)->toContain('lg:hidden')->toContain('overflow-x-auto')->not->toContain('sm:hidden');
+    // T-471 — below `lg` the rows are in the drawer «☰» opens, one under
+    // another, and no strip scrolls sideways under the logo any more.
+    $drawerTag = substr($html, strrpos(substr($html, 0, strpos($html, 'data-testid="drawer-nav"')), '<div'), 300);
+    expect($drawerTag)->toContain('lg:hidden')->toContain('flex-col')
+        ->and($html)->not->toContain('data-testid="nav-strip"');
 
     preg_match_all('/<a\s+href="[^"]*"\s+class="([^"]*)"/u', $strip, $stripLinks);
-    expect($stripLinks[1])->toHaveCount(10);
-
-    foreach ($stripLinks[1] as $classes) {
-        expect($classes)->toContain('whitespace-nowrap')->toContain('shrink-0');
-    }
+    expect($stripLinks[1])->toHaveCount(9);
 });
 
 it('gives a visitor a way to sign in on a computer when the sign-in row is hidden or deleted', function () {
@@ -538,4 +541,35 @@ it('leaves the bar to the migration: the seeder writes no row of it', function (
     (new HomePageSeeder)->run();
 
     expect(ContentCard::withTrashed()->where('block', 'nav_link')->count())->toBe(0);
+});
+
+/*
+ | T-471 — «خلي القائمة على الجوال تكون ضمن القائمة الجانبية», 15 December.
+ */
+
+it('opens the menu rows on a telephone from «☰», in a drawer as tall as the screen, each door once', function () {
+    $html = $this->get('/')->assertOk()->getContent();
+
+    // The drawer is carried to the end of the page: inside the header's blur
+    // it was cut to the header's own height.
+    $template = strrpos(substr($html, 0, strpos($html, 'data-testid="drawer-nav"')), '<template');
+    expect(substr($html, $template, 40))->toContain('x-teleport="body"');
+
+    // «أبواب العطاء» and «المسار الصحي» are rows already, so the drawer's own
+    // doors to the same places wait for a computer, where the rows are on the bar.
+    preg_match_all('/<a href="([^"]*)" x-on:click="drawer = false"\s+class="([^"]*)"/u', $html, $doors);
+    $doors = array_combine(array_map(fn ($href) => substr($href, strlen(url('/'))) ?: '/', $doors[1]), $doors[2]);
+
+    expect($doors['/#zakat'])->toContain('hidden')->toContain('lg:flex')
+        ->and($doors['/#health'])->toContain('hidden')->toContain('lg:flex')
+        ->and($doors['/about'])->not->toContain('hidden');
+
+    // A door no row reaches stays on every screen.
+    topMenuRow('المسار الصحي')->update(['is_published' => false]);
+
+    $html = $this->get('/')->assertOk()->getContent();
+    preg_match('/<a href="'.preg_quote(url('/#health'), '/').'" x-on:click="drawer = false"\s+class="([^"]*)"/u', $html, $health);
+
+    expect($health[1])->not->toContain('hidden')
+        ->and(topMenuStrip($html))->not->toContain('href="/#health"');
 });
