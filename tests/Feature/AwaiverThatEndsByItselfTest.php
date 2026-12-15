@@ -3,6 +3,7 @@
 use App\Models\ConflictWaiver;
 use App\Services\ConflictOfInterest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /*
  | T-318 — phase two, item 4: «الاستثناء المؤقّت».
@@ -103,13 +104,17 @@ it('leaves a lift already granted with no term exactly as it was', function () {
      */
     $conflict = app(ConflictOfInterest::class);
 
-    ConflictWaiver::create([
+    // T-468 — the model refuses an empty term on any write now, so the old
+    // row is put in the table as it already stands on a live database.
+    DB::table('conflict_waivers')->insert([
         'beneficiary_id' => $this->case->id,
         'user_id' => $this->officer->id,
         'granted_by' => $this->director->id,
         'reason_ar' => 'قرار دائم.',
         'granted_at' => now(),
         'expires_on' => null,
+        'created_at' => now(),
+        'updated_at' => now(),
     ]);
 
     $waiver = ConflictWaiver::where('user_id', $this->officer->id)->first();

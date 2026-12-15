@@ -54,12 +54,26 @@ class ConflictWaiver extends Model
          | it on every new grant (T-420); rows written before T-420 hold one.
          */
         static::saving(function (self $waiver) {
-            if ($waiver->expires_on === null
-                || ($waiver->exists && ! $waiver->isDirty(['expires_on', 'granted_at']))) {
+            if ($waiver->exists && ! $waiver->isDirty(['expires_on', 'granted_at'])) {
                 return;
             }
 
-            $last = self::lastDayFor($waiver->granted_at ?? now());
+            /*
+             | T-468 — a term written empty, on a new row or over one in force,
+             | lifts the bar for ever. Rows written empty before T-420 keep
+             | theirs: only a write that touches the term reaches this line.
+             */
+            if ($waiver->expires_on === null) {
+                throw new RuntimeException(__('sanabel.conflict.waiver_expiry_required'));
+            }
+
+            // T-468 — counted from today at the latest: a grant dated ahead
+            // would otherwise stretch the term from a day not yet come.
+            $from = $waiver->granted_at !== null && $waiver->granted_at->lt(now())
+                ? $waiver->granted_at
+                : now();
+
+            $last = self::lastDayFor($from);
 
             if ($waiver->expires_on->gt($last)) {
                 throw new RuntimeException(__('sanabel.conflict.waiver_too_long', [

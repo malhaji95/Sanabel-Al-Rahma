@@ -267,6 +267,18 @@ class ConflictOfInterest
                 ->lockForUpdate()
                 ->first();
 
+            /*
+             | T-468 — «مدة 30 يوماً كحد أقصى للاستثناء». Granting again over
+             | a waiver still in force would start a fresh thirty days on top
+             | of the first, and so on. It is ended first, then read, then
+             | granted again.
+             */
+            if ($previous && $previous->expires_on !== null && ! $previous->hasEnded()) {
+                throw new RuntimeException(__('sanabel.conflict.waiver_still_in_force', [
+                    'date' => $previous->expires_on->toDateString(),
+                ]));
+            }
+
             // T-466 — ended early is ended: its review waits the same way.
             if ($previous && $previous->hasEnded() && $previous->reviewed_at === null) {
                 throw new RuntimeException(__('sanabel.conflict.waiver_previous_unreviewed'));

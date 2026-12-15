@@ -231,3 +231,52 @@ it('refuses an ending with no hand behind it in the database', function () {
     expect(fn () => DB::table('conflict_waivers')->where('id', $waiver->id)->update(['revoked_at' => now()]))
         ->toThrow(QueryException::class);
 });
+
+it('refuses an empty term on any write that touches the term', function () {
+    // T-468 — an empty term lifts the bar for ever.
+    expect(fn () => ConflictWaiver::create([
+        'beneficiary_id' => $this->case->id,
+        'user_id' => $this->officer->id,
+        'granted_by' => $this->director->id,
+        'reason_ar' => 'مباشرة.',
+        'granted_at' => now(),
+        'expires_on' => null,
+    ]))->toThrow(RuntimeException::class, __('sanabel.conflict.waiver_expiry_required'));
+
+    $waiver = grantWaiver($this, Carbon::today()->addWeek());
+
+    expect(fn () => $waiver->update(['expires_on' => null]))
+        ->toThrow(RuntimeException::class, __('sanabel.conflict.waiver_expiry_required'));
+
+    expect($waiver->fresh()->expires_on)->not->toBeNull()
+        ->and(ConflictWaiver::count())->toBe(1);
+});
+
+it('counts the thirty days from today when the grant is dated ahead', function () {
+    // T-468 — a grant dated a year ahead would stretch the term from then.
+    expect(fn () => ConflictWaiver::create([
+        'beneficiary_id' => $this->case->id,
+        'user_id' => $this->officer->id,
+        'granted_by' => $this->director->id,
+        'reason_ar' => 'مباشرة.',
+        'granted_at' => now()->addYear(),
+        'expires_on' => Carbon::today()->addYear()->addDays(20),
+    ]))->toThrow(RuntimeException::class);
+
+    expect(ConflictWaiver::count())->toBe(0)
+        ->and($this->conflict->isBarred($this->case, $this->officer))->toBeTrue();
+});
+
+it('does not grant a fresh thirty days on top of a waiver still in force', function () {
+    // T-468 — ended, read, then granted again: never stacked.
+    grantWaiver($this, Carbon::today()->addDays(29));
+
+    $this->travel(28)->days();
+
+    expect(fn () => grantWaiver($this, Carbon::today()->addDays(29)))
+        ->toThrow(RuntimeException::class, __('sanabel.conflict.waiver_still_in_force', [
+            'date' => Carbon::today()->addDay()->toDateString(),
+        ]));
+
+    expect(ConflictWaiver::sole()->expires_on->toDateString())->toBe(Carbon::today()->addDay()->toDateString());
+});
