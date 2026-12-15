@@ -25,9 +25,14 @@ class RegionScope implements Scope
      */
     public const SCOPED_ROLES = [
         'delegate', 'area_supervisor', 'deputy_area_supervisor', 'association',
-        // T-448 — «مسؤولي المسار الصحي ضمن نطاق اختصاصهم»: the officer works
-        // an area, as the supervisor does. Their manager is the whole path.
-        'health_path_officer',
+        /*
+         | T-472 — the health path officer, put here by T-448, is gone again:
+         | «مسؤول المسار الصحي مسؤول عن المسار كاملاً، وليس مسؤول منطقة،
+         | وبالتالي يكون نطاق اطلاعه … في كامل محافظة درعا، وكذلك مدير المسار
+         | الصحي». Both read the files on the health path across the
+         | governorate (BeneficiaryPolicy::HEALTH_PATH_ROLES); what each may do
+         | there is the matrix's, not the map's.
+         */
     ];
 
     /** Whether this account's view is limited to a region at all. */

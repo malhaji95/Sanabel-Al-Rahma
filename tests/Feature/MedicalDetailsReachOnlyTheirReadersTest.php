@@ -115,7 +115,9 @@ it('gives the medical keys to the readers item 20 names, and to nobody through �
         ->and(t433Grants('delegate')['view_medical_details'])->toBe('own')
         // The chairman keeps everything else he held. T-442 — less the
         // family's activation link, which item 15 gave to two roles only.
-        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 3);
+        // T-472 — and less starting a stopped account again, the technical
+        // account's alone.
+        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 4);
 
     $panel = Filament::getPanel('admin');
 
@@ -460,7 +462,9 @@ it('lets the data entry type the details of a file it opened while it is still b
     expect(json_encode($page->get('data'), JSON_UNESCAPED_UNICODE))->toContain(T433_MEDICINE);
 })->group('AUTH-01');
 
-it('opens to the health path the files on the health path only, and to its officer only those of their area', function () {
+// T-472 — the officer is no longer held to an area: «مسؤول عن المسار كاملاً،
+// وليس مسؤول منطقة» (TheHealthPathReadsAllOfDaraaTest).
+it('opens to the health path the files on the health path only, in every area for both', function () {
     $manager = userWithRole('health_path_manager');
     $area = placeIn($this->region, 'area');
     $officer = userWithRole('health_path_officer', ['region_id' => $area->id]);
@@ -484,9 +488,9 @@ it('opens to the health path the files on the health path only, and to its offic
     }
 
     expect($manager->can('view', $farAway->fresh()))->toBeTrue()
-        ->and($officer->can('view', $farAway->fresh()))->toBeFalse()
-        ->and(MedicalAccess::canView($officer, $farAway->fresh()))->toBeFalse()
-        ->and(in_array('health_path_officer', RegionScope::SCOPED_ROLES, true))->toBeTrue();
+        ->and($officer->can('view', $farAway->fresh()))->toBeTrue()
+        ->and(MedicalAccess::canView($officer, $farAway->fresh()))->toBeTrue()
+        ->and(in_array('health_path_officer', RegionScope::SCOPED_ROLES, true))->toBeFalse();
 
     // The lists say the same.
     $this->actingAs($manager);
@@ -496,9 +500,8 @@ it('opens to the health path the files on the health path only, and to its offic
 
     $ids = collect($this->actingAs($officer, 'sanctum')->getJson('/api/cases')->assertOk()->json('data'))->pluck('id');
 
-    expect($ids)->toContain($asked->id, $ill->id)
-        ->and($ids)->not->toContain($healthy->id)
-        ->and($ids)->not->toContain($farAway->id);
+    expect($ids)->toContain($asked->id, $ill->id, $farAway->id)
+        ->and($ids)->not->toContain($healthy->id);
 })->group('AUTH-01');
 
 it('holds an area grant of the medical details to the account\'s own area', function () {

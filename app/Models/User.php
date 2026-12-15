@@ -33,8 +33,12 @@ class User extends Authenticatable implements FilamentUser
 
     protected $hidden = ['password', 'remember_token', 'phone_encrypted', 'two_factor_secret'];
 
-    /** Roles that must pass a second factor before reaching a panel (T-38). */
-    public const TWO_FACTOR_ROLES = ['admin', 'council', 'board_director', 'deputy_board_director'];
+    /**
+     * Roles that must pass a second factor before reaching a panel (T-38).
+     * T-472 — and the data protection officer: «نعم، يتم فرض التحقق بخطوتين
+     * على حساب مسؤول حماية البيانات».
+     */
+    public const TWO_FACTOR_ROLES = ['admin', 'council', 'board_director', 'deputy_board_director', 'data_protection_officer'];
 
     /*
      | T-74 — how far down a scoped account sees, by the association's decision
@@ -55,8 +59,9 @@ class User extends Authenticatable implements FilamentUser
         'delegate' => ['city', 'town', 'village'],
         'area_supervisor' => ['area'],
         'deputy_area_supervisor' => ['area'],
-        // T-448 — an area, like the supervisor's (RegionScope).
-        'health_path_officer' => ['area'],
+        // T-472 — the health path officer is not here any more: «مسؤول عن
+        // المسار كاملاً، وليس مسؤول منطقة», the whole of Daraa, as the
+        // health path manager is (RegionScope::SCOPED_ROLES).
     ];
 
     protected function casts(): array

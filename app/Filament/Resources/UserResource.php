@@ -2,12 +2,16 @@
 
 namespace App\Filament\Resources;
 
+use App\Exceptions\AccountSwitchRefused;
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\Region;
 use App\Models\Role;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
+use App\Services\AccountSuspension;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -70,11 +74,44 @@ class UserResource extends Resource
                         ->pluck('name_ar', 'id');
                 })
                 ->searchable()
-                ->helperText(__('sanabel.user.region_help')),
+                // T-472 — a role the region does not limit is told so.
+                ->helperText(function (Forms\Get $get) {
+                    $roleKey = Role::whereKey($get('role_id'))->value('key');
 
-            Forms\Components\Toggle::make('is_active')->label(__('sanabel.user.is_active'))->default(true),
+                    return $roleKey && ! in_array($roleKey, RegionScope::SCOPED_ROLES, true)
+                        ? __('sanabel.user.region_not_limiting')
+                        : __('sanabel.user.region_help');
+                }),
+
+            /*
+             | T-472 — «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء
+             | والمدير التنفيذي ونائبه فقط، وتتم إعادة تفعيل الحسابات عن طريق
+             | مدير النظام». The switch moves only the way its holder may move
+             | it: off for `suspend_account`, back on for `reactivate_account`.
+             | A disabled field is not saved, so a request that flips it anyway
+             | changes nothing. The save is written to the audit log by the
+             | model (Auditable), with the actor and the value before and after.
+             */
+            Forms\Components\Toggle::make('is_active')
+                ->label(__('sanabel.user.is_active'))
+                ->default(true)
+                ->disabled(fn (?User $record) => ! self::maySwitch($record))
+                ->helperText(__('sanabel.user.is_active_help')),
 
         ])->columns(2);
+    }
+
+    /**
+     * T-472 — whether the signed-in account may move this account's switch
+     * from where it stands now. A new account stands switched on.
+     */
+    public static function maySwitch(?User $record): bool
+    {
+        $user = auth()->user();
+
+        return ($record === null || $record->is_active)
+            ? (bool) $user?->can_('suspend_account')
+            : (bool) $user?->can_('reactivate_account');
     }
 
     public static function table(Table $table): Table
@@ -92,7 +129,62 @@ class UserResource extends Resource
                     ->label(__('sanabel.user.role'))
                     ->options(fn () => Role::pluck('name_ar', 'id')),
             ])
-            ->actions([Tables\Actions\EditAction::make()]);
+            ->actions([
+                /*
+                 | T-472 — the chairman, the executive director and his deputy
+                 | stop an account from here, with a written reason; the
+                 | technical account starts it again. Each is written to the
+                 | audit log (AccountSuspension).
+                 */
+                Tables\Actions\Action::make('suspend')
+                    ->label(__('sanabel.user.suspend_action'))
+                    ->icon('heroicon-o-no-symbol')
+                    ->color('danger')
+                    // Not on one's own row: nobody stops their own account.
+                    ->visible(fn (User $record) => $record->is_active && auth()->user()?->can_('suspend_account')
+                        && (int) $record->getKey() !== (int) auth()->id())
+                    ->requiresConfirmation()
+                    ->modalDescription(__('sanabel.user.suspend_confirm'))
+                    ->form([
+                        Forms\Components\Textarea::make('reason_ar')
+                            ->label(__('sanabel.unusual.suspend_reason'))
+                            ->rows(3)
+                            ->required(),
+                    ])
+                    ->action(fn (User $record, array $data) => self::run(
+                        fn () => app(AccountSuspension::class)->suspend($record, auth()->user(), (string) ($data['reason_ar'] ?? '')),
+                        __('sanabel.unusual.suspended'),
+                    )),
+
+                Tables\Actions\Action::make('reactivate')
+                    ->label(__('sanabel.user.reactivate_action'))
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('success')
+                    ->visible(fn (User $record) => ! $record->is_active && auth()->user()?->can_('reactivate_account'))
+                    ->requiresConfirmation()
+                    ->action(fn (User $record) => self::run(
+                        fn () => app(AccountSuspension::class)->reactivate($record, auth()->user()),
+                        __('sanabel.user.reactivated'),
+                    )),
+
+                // T-472 — read-only for those who stop accounts and edit none.
+                Tables\Actions\ViewAction::make()->hidden(fn (User $record) => static::canEdit($record)),
+                Tables\Actions\EditAction::make(),
+            ]);
+    }
+
+    /** The service refuses with a reason; the panel shows it, and only that. */
+    private static function run(callable $step, string $success): void
+    {
+        try {
+            $step();
+        } catch (AccountSwitchRefused $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        Notification::make()->title($success)->success()->send();
     }
 
     public static function getPages(): array
@@ -100,6 +192,7 @@ class UserResource extends Resource
         return [
             'index' => Pages\ListUsers::route('/'),
             'create' => Pages\CreateUser::route('/create'),
+            'view' => Pages\ViewUser::route('/{record}'),
             'edit' => Pages\EditUser::route('/{record}/edit'),
         ];
     }

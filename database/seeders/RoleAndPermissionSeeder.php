@@ -110,10 +110,9 @@ class RoleAndPermissionSeeder extends Seeder
          */
         'admin' => [
             'manage_users' => 'all', 'edit_config' => 'all',
-            // T-450 — stopping an account from an alert, as manage_users does.
-            'suspend_account' => 'all',
-            // T-457 — the campaigns, as the fundraising desk edits them.
-            'manage_campaigns' => 'all',
+            // T-472 — it starts a stopped account again and stops none, and
+            // the campaigns T-457 gave it on 14 December are taken back.
+            'reactivate_account' => 'all',
             'request_anonymise' => 'all', 'execute_anonymise' => 'all',
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
@@ -222,8 +221,9 @@ class RoleAndPermissionSeeder extends Seeder
             // through 'all'.
             'view_impact_report' => 'all',
             // T-450 — stopping an account from an unusual-behaviour alert.
-            // The chairman and his deputy hold it through 'all', the
-            // technical account beside manage_users.
+            // T-472 — and on every other path: the chairman (through 'all'),
+            // this role and its deputy, nobody else
+            // (PermissionService::ONLY_HELD_BY).
             'suspend_account' => 'all',
         ],
 
@@ -451,6 +451,15 @@ class RoleAndPermissionSeeder extends Seeder
             $resolved[$roleKey] = $grants === 'all'
                 ? array_fill_keys(array_values(array_diff($permissionKeys, self::NOT_GRANTED_BY_ALL)), 'all')
                 : $grants;
+
+            // T-472 — a key held by named roles only is not picked up by
+            // being 'all': the chairman's deputy stops no account, and the
+            // chairman starts none again.
+            $resolved[$roleKey] = array_filter(
+                $resolved[$roleKey],
+                fn (string $key) => ! PermissionService::ceilingRefuses($roleKey, $key),
+                ARRAY_FILTER_USE_KEY,
+            );
         }
 
         return $resolved;

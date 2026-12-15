@@ -156,6 +156,8 @@ it('delivers every key this release adds, suspend_account and issue_family_activ
     $added = [
         'refer_to_sharia', 'record_sharia_opinion', 'edit_medical_details', 'view_medical_details',
         'view_impact_report', 'issue_family_activation', 'suspend_account',
+        // T-472
+        'reactivate_account',
     ];
 
     $matrix = RoleAndPermissionSeeder::matrix(Permission::pluck('key')->all());
@@ -178,8 +180,15 @@ it('delivers every key this release adds, suspend_account and issue_family_activ
             ->and($holders)->not->toBeEmpty($key);
     }
 
+    // T-472 — the chairman, the director and his deputy stop; the technical
+    // account starts again; the chairman's deputy does neither.
     expect(t443Held('executive_director'))->toHaveKey('suspend_account')
-        ->and(t443Held('admin'))->toHaveKey('suspend_account')
+        ->and(t443Held('board_director'))->toHaveKey('suspend_account')
+        ->and(t443Held('board_director'))->not->toHaveKey('reactivate_account')
+        ->and(t443Held('deputy_board_director'))->not->toHaveKey('suspend_account')
+        ->and(t443Held('deputy_board_director'))->not->toHaveKey('reactivate_account')
+        ->and(t443Held('admin'))->not->toHaveKey('suspend_account')
+        ->and(t443Held('admin'))->toHaveKey('reactivate_account')
         ->and(t443Held('delegate')['issue_family_activation'])->toBe('area')
         ->and(t443Held('data_supervisor')['issue_family_activation'])->toBe('all');
 });
@@ -220,7 +229,7 @@ it('writes audit rows the before and after view can open, as it can a setting th
     }
 
     expect($rows->firstWhere('entity_type', Permission::class)->after_json)
-        ->toMatchArray(['key' => 'suspend_account', 'executive_director' => 'all', 'admin' => 'all'])
+        ->toMatchArray(['key' => 'suspend_account', 'executive_director' => 'all', 'board_director' => 'all'])
         ->and($rows->firstWhere('entity_type', Role::class)->after_json)
         ->toMatchArray(['key' => 'sharia_committee', 'record_sharia_opinion' => 'all']);
 

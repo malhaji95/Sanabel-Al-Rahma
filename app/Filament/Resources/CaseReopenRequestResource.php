@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\CaseReopenRequestResource\Pages;
 use App\Models\CaseReopenRequest;
 use App\Models\Scopes\RegionScope;
+use App\Policies\BeneficiaryPolicy;
 use App\Services\CaseService;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -55,7 +56,9 @@ class CaseReopenRequestResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = static::getModel()::where('status', 'pending')->count();
+        // T-472 — counted on the list's own query, so the badge says no
+        // more than the rows the account may open.
+        $pending = static::getEloquentQuery()->where('status', 'pending')->count();
 
         return $pending > 0 ? (string) $pending : null;
     }
@@ -64,6 +67,16 @@ class CaseReopenRequestResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
+
+        /*
+         | T-472 — the health path reads the governorate now, and opens the
+         | files on the health path and no other (BeneficiaryPolicy). Its
+         | `view_full_case` is 'all', so without this it listed every reopen
+         | request in Daraa, file numbers and reasons included.
+         */
+        if ($user?->hasRole(...BeneficiaryPolicy::HEALTH_PATH_ROLES)) {
+            return parent::getEloquentQuery()->whereHas('beneficiary', fn (Builder $q) => $q->onHealthPath());
+        }
 
         // T-414 — a limited account with no region is still limited: it
         // reaches its files through the family's region, and has none.

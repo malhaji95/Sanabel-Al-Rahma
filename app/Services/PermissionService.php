@@ -86,8 +86,15 @@ class PermissionService
          | T-450 — «نحتاج خيار إيقافه إذا لاحظنا أنه عمل مضر». Stopping an
          | account from an unusual-behaviour alert. A write, so the read-only
          | overseers who read the alerts stop nobody.
+         |
+         | T-472 — «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء والمدير
+         | التنفيذي ونائبه فقط، وتتم إعادة تفعيل الحسابات عن طريق مدير النظام».
+         | Stopping an account and starting it again are two hands, so two
+         | keys: `suspend_account` on every path that switches one off, and
+         | `reactivate_account` on the path that switches it back on.
          */
         'suspend_account',
+        'reactivate_account',
     ];
 
     /**
@@ -110,14 +117,30 @@ class PermissionService
 
     public const SETUP_PERMISSIONS = [
         'manage_users', 'edit_config', 'request_anonymise', 'execute_anonymise',
-        // T-450 — switching an account off is already the technical
-        // account's, through manage_users; from an alert it is the same act.
-        'suspend_account',
-        // T-457 — 14 December: the technical account edits the campaigns
-        // (their text, picture, goal and publishing) as the fundraising desk
-        // does. This one key and no other; a family, a payment and an
-        // approval stay outside it.
-        'manage_campaigns',
+        /*
+         | T-472 — 15 December. The technical account starts a stopped account
+         | again and stops none: «وتتم إعادة تفعيل الحسابات عن طريق مدير
+         | النظام». `suspend_account` (T-450) left this list with it.
+         |
+         | And `manage_campaigns`, which T-457 put here on 14 December, is
+         | gone again: «يرجى إلغاء الصلاحيات التي تمت إضافتها مؤخراً لمدير
+         | النظام على الحملات … كون هذه المهام ليست ضمن اختصاصه التقني».
+         */
+        'reactivate_account',
+    ];
+
+    /**
+     * T-472 — keys only the roles named here may hold, whatever the pivot,
+     * a matrix edit or a break-glass grant says. Held in code for the reason
+     * SETUP_ONLY_ROLES is: the account that switches accounts back on also
+     * edits the rows that would otherwise decide who switches them off.
+     *
+     * «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء والمدير التنفيذي
+     * ونائبه فقط، وتتم إعادة تفعيل الحسابات عن طريق مدير النظام».
+     */
+    public const ONLY_HELD_BY = [
+        'suspend_account' => ['board_director', 'executive_director', 'deputy_executive_director'],
+        'reactivate_account' => ['admin'],
     ];
 
     /**
@@ -145,9 +168,17 @@ class PermissionService
         'integration' => [],
     ];
 
-    /** T-448 — true when the role's ceiling leaves this key out, whatever grants it. */
+    /**
+     * T-448 — true when the role's ceiling leaves this key out, whatever grants it.
+     * T-472 — or when the key is held by named roles only, and this is not one.
+     */
     public static function ceilingRefuses(?string $roleKey, string $permissionKey): bool
     {
+        if (array_key_exists($permissionKey, self::ONLY_HELD_BY)
+            && ! in_array((string) $roleKey, self::ONLY_HELD_BY[$permissionKey], true)) {
+            return true;
+        }
+
         return array_key_exists((string) $roleKey, self::ROLE_CEILING)
             && ! in_array($permissionKey, self::ROLE_CEILING[$roleKey], true);
     }
@@ -198,7 +229,8 @@ class PermissionService
 
         // T-432 — the four roles of item 17 touch no family and no money,
         // whatever a matrix edit or a break-glass grant says. T-448 — and
-        // read nothing past their own keys either.
+        // read nothing past their own keys either. T-472 — and stopping an
+        // account, or starting it again, is the named roles' alone.
         if (self::ceilingRefuses($user->role->key, $permissionKey)) {
             return false;
         }

@@ -258,8 +258,8 @@ class BeneficiaryPolicy
             return false;
         }
 
-        // T-448 — the health path opens the files on the health path, and
-        // its officer only those in their own area (RegionScope).
+        // T-448 — the health path opens the files on the health path. T-472
+        // — across the governorate, for the officer as for the manager.
         if ($user->hasRole(...self::HEALTH_PATH_ROLES) && ! $case->isOnHealthPath()) {
             return false;
         }

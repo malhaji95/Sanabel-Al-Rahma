@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Beneficiary;
+use App\Policies\BeneficiaryPolicy;
 use App\Services\CoverageService;
 use Filament\Widgets\Widget;
 
@@ -33,7 +34,11 @@ class CoverageByRegion extends Widget
         $coverage = app(CoverageService::class);
 
         // The region scope has already narrowed this to what the user may see.
-        $cases = Beneficiary::published()->with('region.parent.parent.parent')->get();
+        // T-472 — and the health path, which reads the governorate, counts
+        // the files on the health path only, as its file list does.
+        $cases = Beneficiary::published()
+            ->when(auth()->user()?->hasRole(...BeneficiaryPolicy::HEALTH_PATH_ROLES), fn ($q) => $q->onHealthPath())
+            ->with('region.parent.parent.parent')->get();
 
         // One query for the whole page rather than one per family.
         $confirmedByCase = $coverage->fundedForMonthForMany($cases);

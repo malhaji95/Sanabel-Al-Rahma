@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\AccountSwitchRefused;
 use App\Models\AuditLog;
 use App\Models\BehaviourAlert;
 use App\Models\Beneficiary;
@@ -99,36 +100,42 @@ class UnusualBehaviour
 
     /**
      * Stops the account the alert is about, with a written reason, and ends
-     * every session it holds. Reversed by the account's own is_active switch.
+     * every session it holds. Reversed by the account's own is_active switch,
+     * which T-472 leaves to the holder of `reactivate_account` alone.
      */
     public function suspend(BehaviourAlert $alert, User $actor, string $reasonAr): void
     {
         if (! $this->permissions->has($actor, 'suspend_account')) {
-            throw new \RuntimeException(__('sanabel.unusual.errors.not_permitted'));
+            throw new AccountSwitchRefused(__('sanabel.unusual.errors.not_permitted'));
         }
 
         // T-450 — nobody stops their own account from an alert about it.
         if ((int) $alert->user_id === (int) $actor->getKey()) {
-            throw new \RuntimeException(__('sanabel.unusual.errors.own_account'));
+            throw new AccountSwitchRefused(__('sanabel.unusual.errors.own_account'));
         }
 
         $reasonAr = trim($reasonAr);
 
         if ($reasonAr === '') {
-            throw new \RuntimeException(__('sanabel.unusual.errors.reason_required'));
+            throw new AccountSwitchRefused(__('sanabel.unusual.errors.reason_required'));
         }
 
         $subject = DB::transaction(function () use ($alert, $actor, $reasonAr) {
             $locked = BehaviourAlert::withoutGlobalScopes()->whereKey($alert->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->suspended_at !== null) {
-                throw new \RuntimeException(__('sanabel.unusual.errors.already_suspended'));
+                throw new AccountSwitchRefused(__('sanabel.unusual.errors.already_suspended'));
             }
 
             $subject = User::withTrashed()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
 
             if (! $subject->is_active) {
-                throw new \RuntimeException(__('sanabel.unusual.errors.already_inactive'));
+                throw new AccountSwitchRefused(__('sanabel.unusual.errors.already_inactive'));
+            }
+
+            // T-472 — nor the last working account that starts one again.
+            if ($why = AccountSuspension::refusal($subject, $actor)) {
+                throw new AccountSwitchRefused($why);
             }
 
             // A normal save: Auditable writes the change and the desk is told
@@ -157,13 +164,7 @@ class UnusualBehaviour
 
         $alert->refresh();
 
-        // Every session it holds, ended now; StopDeactivatedAccounts ends
-        // whatever a session store kept elsewhere on its next request.
-        $subject->tokens()->delete();
-
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $subject->getKey())->delete();
-        }
+        AccountSuspension::endSessions($subject);
     }
 
     public static function threshold(string $rule): int

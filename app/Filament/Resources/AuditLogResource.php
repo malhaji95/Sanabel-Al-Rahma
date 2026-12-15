@@ -352,6 +352,8 @@ class AuditLogResource extends Resource
                         // the stop made from one.
                         'national_id_checked' => __('sanabel.audit.actions.national_id_checked'),
                         'account_suspended' => __('sanabel.audit.actions.account_suspended'),
+                        // T-472 — the stop made from the accounts list.
+                        'account_switched_off' => __('sanabel.audit.actions.account_switched_off'),
                     ]),
 
                 /*

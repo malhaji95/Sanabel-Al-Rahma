@@ -51,6 +51,9 @@ beforeEach(function () {
     $this->village = placeIn($this->region, 'village');
     $this->desk = userWithRole('oversight_director');
     $this->admin = userWithRole('admin');
+    // T-472 — the account that stops: the executive director, not the
+    // technical account.
+    $this->stopper = userWithRole('executive_director');
     $this->asker = userWithRole('association');
     $this->case = publishedCase($this->region);
 });
@@ -322,7 +325,7 @@ it('stops the account from the alert, with a reason, every session ended, on the
         ]);
     }
 
-    alertsScreen($this->admin)
+    alertsScreen($this->stopper)
         ->callTableAction('suspend', $alert, ['suspend_reason_ar' => 'بحث متكرر عن أرقام لا تخص عمله.'])
         ->assertHasNoTableActionErrors()
         ->assertNotified(__('sanabel.unusual.suspended'));
@@ -335,7 +338,7 @@ it('stops the account from the alert, with a reason, every session ended, on the
         ->and($subject->tokens()->count())->toBe(0)
         ->and(DB::table('sessions')->where('user_id', $subject->id)->count())->toBe(0)
         ->and(DB::table('sessions')->where('user_id', $this->desk->id)->count())->toBe(1)
-        ->and($alert->suspended_by)->toBe($this->admin->id)
+        ->and($alert->suspended_by)->toBe($this->stopper->id)
         ->and($alert->suspended_at)->not->toBeNull()
         ->and($alert->suspend_reason_ar)->toBe('بحث متكرر عن أرقام لا تخص عمله.');
 
@@ -343,9 +346,9 @@ it('stops the account from the alert, with a reason, every session ended, on the
         ->where('action', 'updated')->latest('id')->first();
     $named = AuditLog::where('action', 'account_suspended')->sole();
 
-    expect($updated?->actor_id)->toBe($this->admin->id)
+    expect($updated?->actor_id)->toBe($this->stopper->id)
         ->and($updated->after_json['is_active'] ?? null)->toBeFalse()
-        ->and($named->actor_id)->toBe($this->admin->id)
+        ->and($named->actor_id)->toBe($this->stopper->id)
         ->and($named->entity_type)->toBe(BehaviourAlert::class)
         ->and($named->entity_id)->toBe($alert->id)
         ->and($named->reason_ar)->toBe('بحث متكرر عن أرقام لا تخص عمله.');
@@ -367,9 +370,9 @@ it('refuses the stop without the key, without a reason, and a second time', func
             ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.not_permitted'));
     }
 
-    $this->actingAs($this->admin);
+    $this->actingAs($this->stopper);
 
-    expect(fn () => $service->suspend($alert, $this->admin, '   '))
+    expect(fn () => $service->suspend($alert, $this->stopper, '   '))
         ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.reason_required'));
 
     expect($this->asker->fresh()->is_active)->toBeTrue()
@@ -378,13 +381,13 @@ it('refuses the stop without the key, without a reason, and a second time', func
     // The database refuses a stop with no reason on any other way in.
     // (Inside its own savepoint, so the test's transaction survives it.)
     expect(fn () => DB::transaction(fn () => DB::table('behaviour_alerts')->where('id', $alert->id)->update([
-        'suspended_at' => now(), 'suspended_by' => $this->admin->id, 'suspend_reason_ar' => ' ',
+        'suspended_at' => now(), 'suspended_by' => $this->stopper->id, 'suspend_reason_ar' => ' ',
     ])))->toThrow(QueryException::class);
 
-    $service->suspend($alert, $this->admin, 'بحث متكرر.');
+    $service->suspend($alert, $this->stopper, 'بحث متكرر.');
 
-    expect($this->admin->can('suspend', $alert->fresh()))->toBeFalse();
-    expect(fn () => $service->suspend($alert->fresh(), $this->admin, 'مرة ثانية.'))
+    expect($this->stopper->can('suspend', $alert->fresh()))->toBeFalse();
+    expect(fn () => $service->suspend($alert->fresh(), $this->stopper, 'مرة ثانية.'))
         ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.already_suspended'));
 
     // A second alert about an account already stopped cannot stop it again.
@@ -394,15 +397,15 @@ it('refuses the stop without the key, without a reason, and a second time', func
         'count' => 4, 'threshold' => 3,
     ]);
 
-    expect(fn () => $service->suspend($other, $this->admin, 'مرة ثالثة.'))
+    expect(fn () => $service->suspend($other, $this->stopper, 'مرة ثالثة.'))
         ->toThrow(RuntimeException::class, __('sanabel.unusual.errors.already_inactive'));
 });
 
 it('is undone by switching the account back on, and the alert keeps what happened', function () {
     $alert = raiseSearchAlert($this->asker);
 
-    $this->actingAs($this->admin);
-    app(UnusualBehaviour::class)->suspend($alert, $this->admin, 'بحث متكرر.');
+    $this->actingAs($this->stopper);
+    app(UnusualBehaviour::class)->suspend($alert, $this->stopper, 'بحث متكرر.');
 
     $this->asker->fresh()->update(['is_active' => true]);
 
@@ -413,7 +416,7 @@ it('is undone by switching the account back on, and the alert keeps what happene
 
     $alert->refresh();
 
-    expect($alert->suspended_by)->toBe($this->admin->id)
+    expect($alert->suspended_by)->toBe($this->stopper->id)
         ->and($alert->suspend_reason_ar)->toBe('بحث متكرر.');
 });
 
@@ -435,7 +438,9 @@ it('opens the alerts to the audit-log overseers, keeps a delegate out, and hides
         ->assertCanSeeTableRecords([$alert])
         ->assertTableActionHidden('suspend', $alert);
 
-    alertsScreen($this->admin)->assertTableActionVisible('suspend', $alert);
+    // T-472 — the technical account reads the alert and stops nobody.
+    alertsScreen($this->admin)->assertTableActionHidden('suspend', $alert);
+    alertsScreen($this->stopper)->assertTableActionVisible('suspend', $alert);
 
     $delegate = userWithRole('delegate', ['region_id' => $this->village->id]);
     expect($delegate->can('viewAny', BehaviourAlert::class))->toBeFalse();
@@ -503,16 +508,16 @@ it('starts at sixty searches an hour and forty new files a day, and tells only p
         ->and($alert->threshold)->toBe(60);
 });
 
-it('gives the stop to the two directors and their deputies and the technical account, not to manage_users alone, nor to a read-only reader', function () {
+it('gives the stop to the chairman, the executive director and his deputy, not to manage_users alone, nor to a read-only reader', function () {
     $alert = raiseSearchAlert($this->asker);
 
     $holders = collect(RoleAndPermissionSeeder::matrix(Permission::pluck('key')->all()))
         ->filter(fn (array $grants) => isset($grants['suspend_account']))
         ->keys()->sort()->values()->all();
 
-    expect($holders)->toBe([
-        'admin', 'board_director', 'deputy_board_director', 'deputy_executive_director', 'executive_director',
-    ]);
+    // T-472 — «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء والمدير
+    // التنفيذي ونائبه فقط».
+    expect($holders)->toBe(['board_director', 'deputy_executive_director', 'executive_director']);
 
     foreach ($holders as $roleKey) {
         $user = userWithRole($roleKey);

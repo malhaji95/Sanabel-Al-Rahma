@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Exceptions\AccountSwitchRefused;
 use App\Filament\Resources\BehaviourAlertResource\Pages;
 use App\Models\BehaviourAlert;
 use App\Models\Beneficiary;
@@ -137,7 +138,7 @@ class BehaviourAlertResource extends Resource
                     ->action(function (BehaviourAlert $a, array $data) {
                         try {
                             app(UnusualBehaviour::class)->suspend($a, auth()->user(), (string) $data['suspend_reason_ar']);
-                        } catch (\RuntimeException $e) {
+                        } catch (AccountSwitchRefused $e) {
                             Notification::make()->title($e->getMessage())->danger()->send();
 
                             return;

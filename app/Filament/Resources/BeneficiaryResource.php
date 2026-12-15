@@ -67,7 +67,7 @@ class BeneficiaryResource extends Resource
 
     /**
      * T-448 — the health path's accounts list the files on the health path
-     * only, as the policy opens them; the region is RegionScope's.
+     * only, as the policy opens them; across the governorate (T-472).
      */
     public static function getEloquentQuery(): Builder
     {

@@ -45,10 +45,12 @@ it('refuses the administrator every decision there is', function () {
         'approve_case', 'suspend_graduate', 'create_case', 'approve_change',
         'raise_disbursement_order', 'approve_disbursement', 'execute_disbursement',
         'reconcile_disbursement', 'confirm_disbursement', 'verify_payment',
-        'approve_content', 'manage_cms', 'override_score',
+        'approve_content', 'manage_cms', 'manage_campaigns', 'override_score',
         'merge_duplicates', 'handle_complaint', 'manage_distribution',
-        // T-457 — `manage_campaigns` was given to it on 14 December
-        // (TheTechnicalAccountEditsTheCampaignsTest); no other key here was.
+        // T-472 — `manage_campaigns` is back on this list: T-457 gave it on
+        // 14 December and the association took it back on the 15th.
+        // And stopping an account is no longer its own (`suspend_account`).
+        'suspend_account',
     ] as $key) {
         expect($admin->can_($key))->toBeFalse("the administrator still holds {$key}");
     }
@@ -60,6 +62,8 @@ it('leaves the administrator the keys that prepare the system', function () {
     // Accounts, roles and configuration: the job the role is for.
     expect($admin->can_('manage_users'))->toBeTrue()
         ->and($admin->can_('edit_config'))->toBeTrue()
+        // T-472 — starting a stopped account again is its own.
+        ->and($admin->can_('reactivate_account'))->toBeTrue()
         // And the reading it takes to see that a screen works.
         ->and($admin->can_('view_reports'))->toBeTrue()
         ->and($admin->can_('view_masked_case'))->toBeTrue();

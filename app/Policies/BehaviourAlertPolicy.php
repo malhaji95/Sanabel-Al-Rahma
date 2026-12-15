@@ -10,10 +10,15 @@ use App\Policies\Concerns\DeniesReadOnlyRoles;
  * T-437 — the unusual-behaviour alerts. Read by the overseers who read the
  * audit log, because that is what an alert is drawn from.
  *
- * T-450 — stopping the account is its own key, `suspend_account`, a write:
- * the executive director and his deputy, the chairman and his deputy, and the
- * technical account that already switches accounts off. The read-only council
- * reads and stops nobody, and nobody stops their own account.
+ * T-450 — stopping the account is its own key, `suspend_account`, a write.
+ * The read-only council reads and stops nobody, and nobody stops their own
+ * account.
+ *
+ * T-472 — «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء والمدير
+ * التنفيذي ونائبه فقط»: the chairman, the executive director and his deputy,
+ * and no other role (PermissionService::ONLY_HELD_BY). The technical account
+ * still reads the alerts; it starts a stopped account again
+ * (`reactivate_account`) and stops none.
  */
 class BehaviourAlertPolicy
 {

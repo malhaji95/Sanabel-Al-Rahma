@@ -13,7 +13,13 @@ class UserPolicy
     {
         // Not a report: a delegate holding view_reports could list every
         // account in the system, with its email and role.
-        return $this->canWrite($user, 'manage_users') || $user->hasRole('council');
+        // T-472 — and the hands that stop an account and start it again:
+        // the executive director and his deputy hold no manage_users, and
+        // read the list to stop one from it. Reading only; editing stays
+        // with manage_users.
+        return $this->canWrite($user, 'manage_users') || $user->hasRole('council')
+            || $this->canWrite($user, 'suspend_account')
+            || $this->canWrite($user, 'reactivate_account');
     }
 
     public function view(User $user, User $model): bool
