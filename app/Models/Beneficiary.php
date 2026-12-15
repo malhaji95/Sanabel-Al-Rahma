@@ -902,6 +902,64 @@ class Beneficiary extends Model
         return $candidate;
     }
 
+    /**
+     * T-483 — «ضروري نحتاج امكانية البحث برقم الملف في الحالات و الكفالات،
+     * و الفزعات», 15 December, with a telephone's picture of «رقم الملف
+     * SWA-0051».
+     *
+     * What a visitor typed, made comparable: Arabic-Indic and Persian digits
+     * become Latin ones, every space and invisible mark goes (a number copied
+     * off a telephone carries direction marks), and the case is dropped.
+     * Capped, because nothing longer is a file number and the term is part
+     * of a cache key.
+     */
+    public static function normaliseFileSearch(mixed $term): string
+    {
+        if (! is_string($term) && ! is_int($term)) {
+            return '';
+        }
+
+        $term = strtr((string) $term, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ]);
+
+        $term = (string) preg_replace('/[\s\p{Cf}]+/u', '', $term);
+
+        return mb_substr(mb_strtolower($term), 0, 40);
+    }
+
+    /**
+     * Whether a stored file number answers a normalised search term.
+     *
+     * The whole number answers exactly («swa-0051»). Digits alone answer the
+     * file whose closing digits are that number, whatever the prefix and the
+     * padding: «51», «0051» and «٥١» all find SWA-0051, and the hand-typed
+     * numbers T-378 found in the register («SR0000096», «SWA -0005») are read
+     * the same way. Done here rather than in SQL, so both engines agree.
+     */
+    public static function fileNumberMatches(?string $stored, string $term): bool
+    {
+        if ($term === '' || blank($stored)) {
+            return false;
+        }
+
+        $stored = static::normaliseFileSearch($stored);
+
+        if (! ctype_digit($term)) {
+            // A telephone keyboard hides the dash: «swa 0051», «swa0051» and
+            // «swa–0051» are the same number as «swa-0051».
+            $bare = fn (string $s) => (string) preg_replace('/[^\p{L}\d]+/u', '', $s);
+
+            return $bare($term) !== '' && $bare($stored) === $bare($term);
+        }
+
+        return preg_match('/(\d+)$/', $stored, $m) === 1
+            && (ltrim($m[1], '0') ?: '0') === (ltrim($term, '0') ?: '0');
+    }
+
     public static function hashNationalId(string $nationalId): string
     {
         $normalised = preg_replace('/\D+/', '', $nationalId) ?: $nationalId;

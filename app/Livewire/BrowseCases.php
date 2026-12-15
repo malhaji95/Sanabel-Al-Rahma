@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\Beneficiary;
 use App\Models\Region;
 use App\Models\SponsorshipRate;
 use App\Services\DonorCaseList;
@@ -55,6 +56,14 @@ class BrowseCases extends Component
     public ?string $kind = null;
 
     /*
+     | T-483 — «ضروري نحتاج امكانية البحث برقم الملف في الحالات و الكفالات،
+     | و الفزعات», 15 December. In the address as `?file=`, so a search can
+     | be sent on as a link; empty is the whole list.
+     */
+    #[Url(as: 'file', except: '')]
+    public string $file = '';
+
+    /*
      | Whether this is the sponsorships page rather than the list of cases.
      | Protected, so it is the class that decides and not the browser:
      | `BrowseSponsorships` is the same list behind its own doors.
@@ -62,6 +71,11 @@ class BrowseCases extends Component
     protected bool $sponsorships = false;
 
     public function updatedKind(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFile(): void
     {
         $this->resetPage();
     }
@@ -138,6 +152,7 @@ class BrowseCases extends Component
                 withCovered: true,
                 zakatOnly: $this->zakat,
                 kinds: $this->kind !== null ? [$this->kind] : array_keys($doors),
+                file: $this->file,
             );
 
         return view('livewire.browse-cases', [
@@ -156,6 +171,8 @@ class BrowseCases extends Component
              | «this is the sponsorships page and no price is set yet».
              */
             'rates' => $this->sponsorships ? SponsorshipRate::published() : null,
+            // T-483 — whether a search is what emptied the list.
+            'searching' => Beneficiary::normaliseFileSearch($this->file) !== '',
             'cases' => collect($list['cards']),
             'total' => $list['total'],
             'hasMore' => $list['total'] > $page * $perPage,

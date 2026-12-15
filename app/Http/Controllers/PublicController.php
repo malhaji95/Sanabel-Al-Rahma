@@ -193,16 +193,39 @@ class PublicController extends Controller
         ]);
     }
 
-    public function campaigns(): View
+    public function campaigns(Request $request): View
     {
-        $campaigns = Campaign::where('is_published', true)
-            ->whereIn('status', ['active', 'funded', 'awaiting_execution'])
+        /*
+         | T-483 — «ضروري نحتاج امكانية البحث برقم الملف في الحالات و الكفالات،
+         | و الفزعات», 15 December.
+         |
+         | A campaign answers to the two numbers its card shows. Its own, which
+         | the card has called «رقم الملف» since T-406 — so a door («فزعة
+         | عامة») is found by its SWB number and by nothing else. And its
+         | family's, only where this page already shows that one: a published
+         | family, with the association's switch open on the family's block
+         | under the card. A family that is not published answers exactly as a
+         | number nobody holds. Matched in PHP, so both engines agree.
+         */
+        $file = Beneficiary::normaliseFileSearch($request->query('file'));
+
+        $listed = fn () => Campaign::where('is_published', true)
+            ->whereIn('status', ['active', 'funded', 'awaiting_execution']);
+
+        $campaigns = $listed()
+            ->when($file !== '', fn ($query) => $query->where(fn ($either) => $either
+                ->whereIn('id', $this->campaignsNumbered($listed(), $file))
+                ->orWhereIn('beneficiary_id', $this->familiesNumbered($file))))
             ->with('beneficiary')
             ->orderByDesc('id')
-            ->paginate(12);
+            ->paginate(12)
+            ->withQueryString();
 
         return view('public.campaigns', [
             'campaigns' => $campaigns,
+            // As typed, for the box; the search itself reads the normalised one.
+            'file' => $file === '' ? '' : $request->string('file')->trim()->limit(40, '')->value(),
+            'searching' => $file !== '',
             'monthlyFunding' => $this->monthlyFunding($campaigns->getCollection()),
         ]);
     }
@@ -350,6 +373,47 @@ class PublicController extends Controller
                 config('sanabel.setting_defaults.association_licence_no')
             )),
         ]);
+    }
+
+    /**
+     * T-483 — the listed campaigns whose own number answers a search.
+     *
+     * @return array<int,int>
+     */
+    private function campaignsNumbered($listed, string $file): array
+    {
+        return $listed
+            ->whereNotNull('reference_no')
+            ->pluck('reference_no', 'id')
+            ->filter(fn ($number) => Beneficiary::fileNumberMatches($number, $file))
+            ->keys()
+            ->all();
+    }
+
+    /**
+     * T-483 — the published families whose number answers a search, and
+     * none at all while the switch keeps the number off the campaign card.
+     *
+     * @return array<int,int>
+     */
+    private function familiesNumbered(string $file): array
+    {
+        $shown = (bool) Setting::value(
+            'show_monthly_funding_on_campaign',
+            config('sanabel.setting_defaults.show_monthly_funding_on_campaign')
+        );
+
+        if (! $shown) {
+            return [];
+        }
+
+        return Beneficiary::query()
+            ->published()
+            ->whereNotNull('file_number')
+            ->pluck('file_number', 'id')
+            ->filter(fn ($number) => Beneficiary::fileNumberMatches($number, $file))
+            ->keys()
+            ->all();
     }
 
     /**

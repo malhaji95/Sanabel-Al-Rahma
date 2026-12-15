@@ -90,6 +90,34 @@
     </div>
 
     {{--
+        T-483 — «ضروري نحتاج امكانية البحث برقم الملف في الحالات و الكفالات،
+        و الفزعات», 15 December. A row of its own and the full width of a
+        telephone, because the number is what they read off a card or a
+        message and type in whole; it narrows whatever the filters above
+        already chose, and it searches only the files this page shows.
+    --}}
+    <form class="mb-6" role="search" wire:submit="$refresh">
+        <label for="file-search" class="sr-only">{{ __('sanabel.public.file_search') }}</label>
+        <div class="flex items-center gap-2 sm:max-w-md">
+            <input
+                id="file-search"
+                type="search"
+                wire:model.live.debounce.500ms="file"
+                placeholder="{{ __('sanabel.public.file_search') }}"
+                autocomplete="off"
+                dir="auto"
+                maxlength="40"
+                class="field min-w-0 flex-1"
+            >
+            @if ($searching)
+                <button type="button" wire:click="$set('file', '')" class="btn-secondary shrink-0">
+                    {{ __('sanabel.public.file_search_clear') }}
+                </button>
+            @endif
+        </div>
+    </form>
+
+    {{--
         T-208 — «وموجود فلتر للكفلات», 1 November, and T-228 the same day:
         «مابدنا الكفالات, تظهر في الحالات».
 
@@ -144,6 +172,9 @@
             {{-- T-208 — an empty list says which filter emptied it, so the
                  donor knows there is a chip to let go of. --}}
             <x-empty-state :title="match (true) {
+                // T-483 — one answer for a number that does not exist and a
+                // file this page does not show, so neither tells the other.
+                $searching => __('sanabel.public.file_search_none'),
                 $kind !== null => __('sanabel.public.sponsorship_kind_empty', ['kind' => $kinds[$kind] ?? '']),
                 $zakat => __('sanabel.public.zakat_only_empty'),
                 $sponsorships => __('sanabel.public.no_sponsorships'),

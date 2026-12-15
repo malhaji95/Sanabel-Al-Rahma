@@ -53,19 +53,22 @@ class DonorCaseList
         // T-208, T-228 — any of the association's classifications; empty for
         // all of them.
         array $kinds = [],
+        // T-483 — «ابحث برقم الملف»; empty for every file.
+        string $file = '',
     ): array {
         $seconds = (int) config('sanabel.public_list_cache_seconds');
 
         $kinds = $this->allowedKinds($kinds);
+        $file = Beneficiary::normaliseFileSearch($file);
 
-        $build = fn () => $this->build($supportType, $regionId, $page, $perPage, $withCovered, $zakatOnly, $kinds);
+        $build = fn () => $this->build($supportType, $regionId, $page, $perPage, $withCovered, $zakatOnly, $kinds, $file);
 
         if ($seconds <= 0) {
             return $build();
         }
 
         return Cache::remember(
-            $this->key($supportType, $regionId, $page, $perPage, $withCovered, $zakatOnly, $kinds),
+            $this->key($supportType, $regionId, $page, $perPage, $withCovered, $zakatOnly, $kinds, $file),
             $seconds,
             $build,
         );
@@ -155,6 +158,7 @@ class DonorCaseList
         bool $withCovered,
         bool $zakatOnly,
         array $kinds = [],
+        string $file = '',
     ): array {
         /*
          | T-189 — «الفلاتر: جميع الحالات, دعم شهري, دعم لمرة واحدة»,
@@ -169,6 +173,20 @@ class DonorCaseList
             $zakatOnly,
             $kinds,
         );
+
+        /*
+         | T-483 — «ضروري نحتاج امكانية البحث برقم الملف», 15 December.
+         |
+         | Searched inside the list this page already shows a donor, never
+         | beside it: a file that is not published, not ranked or outside
+         | the asker's scope is simply not here, so it answers exactly as a
+         | number that does not exist. Matched in PHP, so both engines agree.
+         */
+        if ($file !== '') {
+            $ranked = $ranked
+                ->filter(fn (array $row) => Beneficiary::fileNumberMatches($row['file_number'] ?? null, $file))
+                ->values();
+        }
 
         return [
             'cards' => $this->ranking
@@ -191,6 +209,7 @@ class DonorCaseList
         bool $withCovered,
         bool $zakatOnly,
         array $kinds = [],
+        string $file = '',
     ): string {
         return implode(':', [
             'sanabel.cases',
@@ -208,6 +227,8 @@ class DonorCaseList
             // is its own list, and the order of the set must not make two
             // keys out of one question.
             $kinds === [] ? 'any-kind' : implode(',', collect($kinds)->sort()->values()->all()),
+            // T-483 — a searched list is its own list.
+            $file === '' ? 'any-file' : 'file-'.$file,
         ]);
     }
 
