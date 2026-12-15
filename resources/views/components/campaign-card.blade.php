@@ -37,10 +37,18 @@
     'card' => $full,
 ])>
     {{-- T-123 — «عند إضافة حملة نحتاج أن يكون متوفر خيار رفع صورة». --}}
+    {{-- T-463 — «الصورة تظهر مقصوصة سواء بالصفحة الرئيسية أو داخل تفاصيل
+         الفزعة», 15 December. Their pictures are 1200×500 banners with words
+         on them, and a fixed 160px height cut the words off at the sides of
+         every card. The frame is now 12:5 on every screen, so their size
+         fills it exactly, and anything else is shown whole on the page colour
+         rather than cut or stretched. --}}
     @if ($campaign->imageUrl())
         <img src="{{ $campaign->imageUrl() }}"
              alt="{{ $campaign->title_ar }}"
-             class="mb-3 h-40 w-full rounded-xl object-cover"
+             width="1200" height="500"
+             class="mb-3 aspect-[12/5] w-full rounded-xl object-contain"
+             style="background-color: var(--page);"
              loading="lazy" decoding="async">
     @endif
 
