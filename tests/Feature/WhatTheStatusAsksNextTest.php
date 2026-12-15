@@ -152,13 +152,14 @@ it('saves what the status asked, and keeps the old toggles honest', function () 
         ->and($member->is_student)->toBeFalse();
 });
 
-it('lets the researcher correct the dependency the rules worked out', function () {
+it('lets the researcher correct inability, while dependency stays the rules’ answer', function () {
     $case = familyOf($this->region, adults: 2, children: 0);
 
     [$page, $key, $id] = oneMember($case);
 
-    // An adult the rules read as an earner, whom the researcher met and knows
-    // is kept by the household.
+    // An adult the rules read as an earner. T-482 — «معال» on the screen is
+    // now whether she is of the family the support is for; `dependent` is
+    // written by the rules from her age and status, whatever is sent.
     $page->set("data.members.{$key}.birth_year", (int) date('Y') - 30)
         ->set("data.members.{$key}.occupation", 'housewife')
         ->set("data.members.{$key}.dependent", true)
@@ -168,7 +169,7 @@ it('lets the researcher correct the dependency the rules worked out', function (
 
     $member = HouseholdMember::find($id);
 
-    expect($member->dependent)->toBeTrue()
+    expect($member->dependent)->toBeFalse()
         ->and($member->unable_to_earn)->toBeTrue();
 });
 

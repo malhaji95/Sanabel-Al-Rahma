@@ -3,6 +3,7 @@
 namespace App\Filament\Association\Resources\CaseResource\Pages;
 
 use App\Filament\Association\Resources\CaseResource;
+use App\Filament\Resources\BeneficiaryResource;
 use App\Filament\Resources\BeneficiaryResource\Pages\Concerns\AttachesCaseDocuments;
 use App\Models\Beneficiary;
 use App\Services\DuplicateService;
@@ -32,6 +33,10 @@ class CreateCase extends CreateRecord
         // A draft until the association hands it over: the field step is the
         // delegate's and the association signs nothing on the file (16 Oct).
         $data['status'] ??= 'draft';
+
+        // T-482 — `dependent` is no longer on the form; the rules write it
+        // here as they do on the association's own screen.
+        $data = BeneficiaryResource::deriveApplicantFlags($data);
 
         return $data;
     }

@@ -303,7 +303,7 @@
             },
 
             addRow(group) {
-                this.rows(group).push(Object.fromEntries(group.fields.map((f) => [f.name, ''])))
+                this.rows(group).push(Object.fromEntries(group.fields.map((f) => [f.name, f.default ?? ''])))
             },
 
             removeRow(group, index) {
@@ -410,7 +410,8 @@
 
                     for (const field of group.fields) {
                         if (this.values[group.table][field.name] === undefined) {
-                            this.values[group.table][field.name] = field.type === 'bool' ? false : ''
+                            // T-482 — a box the form says starts ticked («معال») does.
+                            this.values[group.table][field.name] = field.type === 'bool' ? (field.default ?? false) : ''
                         }
                     }
                 }

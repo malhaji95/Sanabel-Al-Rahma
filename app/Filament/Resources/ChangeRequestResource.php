@@ -120,7 +120,14 @@ class ChangeRequestResource extends Resource
                         && auth()->user()->can_('approve_change'))
                     ->requiresConfirmation()
                     ->action(function (ChangeRequest $record) {
-                        app(CaseService::class)->approveChange($record, auth()->user());
+                        // T-482 — a refusal is a sentence to read, not a crash.
+                        try {
+                            app(CaseService::class)->approveChange($record, auth()->user());
+                        } catch (\RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
 
                         Notification::make()->title(__('sanabel.actions.approved'))->success()->send();
                     }),

@@ -35,17 +35,33 @@ class ScoreService
         $monthlyNeed = max(1, (int) $need['monthly_need']);
         $members = $beneficiary->members()->get();
         $housing = $beneficiary->housing()->first();
-        $health = $beneficiary->healthRecords()->get();
+        /*
+         | T-482 — a record written against a member whose «معال» is OFF is
+         | that person's, and they are not of the family the support is for.
+         | A record on no member is the applicant's, and so is one on the
+         | applicant written a second time as a member row: they leave with
+         | the applicant when the applicant is OFF, as a member's leave with
+         | the member.
+         */
+        $applicantOn = $beneficiary->applicantInNeed();
+        $outOfNeed = $members
+            ->filter(fn ($m) => $m->relation === 'head' ? ! $applicantOn : ! ($m->counted_in_need ?? true))
+            ->modelKeys();
+        $health = $beneficiary->healthRecords()->get()
+            ->reject(fn ($r) => $r->member_id === null ? ! $applicantOn : in_array($r->member_id, $outOfNeed));
         $stableIncome = (int) $need['stable_income'];
 
         $f = (float) $need['f'];
         $m = $this->health($health, $monthlyNeed, $w);
         // T-284 — the household is the member rows and the applicant.
+        // T-482 — those of them whose «معال» is ON.
         $householdSize = $beneficiary->householdSize();
 
         // T-301 — the household as people, the applicant among them.
         $v = $this->vulnerability($beneficiary->people(), $householdSize, $w);
-        $h = $this->housing($housing, $householdSize, $stableIncome, $need, $w);
+        // T-482 — except the rooms: overcrowding is about who sleeps in
+        // them, and a son switched off still does.
+        $h = $this->housing($housing, $beneficiary->residentCount(), $stableIncome, $need, $w);
         $u = $this->urgency($beneficiary, $asOf);
         $d = $this->deprivation($beneficiary, $monthlyNeed);
         $b = $this->debt($beneficiary, $monthlyNeed);

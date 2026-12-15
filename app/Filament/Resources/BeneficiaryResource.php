@@ -23,6 +23,7 @@ use App\Services\FamilyNames;
 use App\Services\IdentityFormat;
 use App\Services\MedicalAccess;
 use App\Services\Money;
+use App\Services\NeedEngine;
 use App\Services\RankingService;
 use App\Services\ScoreService;
 use Filament\Forms;
@@ -247,9 +248,18 @@ class BeneficiaryResource extends Resource
                         ->label(__('sanabel.beneficiary.unable_to_earn'))
                         ->helperText(__('sanabel.beneficiary.unable_help')),
 
-                    Forms\Components\Toggle::make('dependent')
-                        ->label(__('sanabel.beneficiary.dependent'))
-                        ->helperText(__('sanabel.beneficiary.dependent_help')),
+                    /*
+                     | T-482 — «ولصاحب الطلب والزوج/ة تلقائياً معتمدة», 15
+                     | December. The toggle the association calls «معال» says
+                     | whether this person is one of the family the support is
+                     | for, and it starts ON. `dependent` — the age-and-income
+                     | answer the score's dependants ratio reads — is no longer
+                     | on the screen: the rules write it on every save.
+                     */
+                    Forms\Components\Toggle::make('counted_in_need')
+                        ->label(__('sanabel.beneficiary.counted_in_need'))
+                        ->helperText(__('sanabel.beneficiary.counted_in_need_help'))
+                        ->default(true),
 
                     Forms\Components\TextInput::make('phone_encrypted')
                         ->label(__('sanabel.beneficiary.phone'))
@@ -873,14 +883,6 @@ class BeneficiaryResource extends Resource
                                         (int) date('Y') - $year,
                                         $get('relation'),
                                     ));
-                                    // T-129 — the age moved, so the rules'
-                                    // own answer about dependency moves with
-                                    // it. It stays editable afterwards.
-                                    $set('dependent', DependencyRules::isDependent(
-                                        (int) date('Y') - $year,
-                                        $get('occupation') === 'student',
-                                        false,
-                                    ));
                                     // T-173 — the orphan mark follows the age.
                                     $set('is_orphan', FamilyAges::countsAsOrphan(
                                         (int) date('Y') - $year,
@@ -901,11 +903,6 @@ class BeneficiaryResource extends Resource
                                         $set('person_class', DependencyRules::personClass(
                                             (int) date('Y') - (int) $state,
                                             $get('relation'),
-                                        ));
-                                        $set('dependent', DependencyRules::isDependent(
-                                            (int) date('Y') - (int) $state,
-                                            $get('occupation') === 'student',
-                                            false,
                                         ));
                                         $set('is_orphan', FamilyAges::countsAsOrphan(
                                             (int) date('Y') - (int) $state,
@@ -1024,14 +1021,6 @@ class BeneficiaryResource extends Resource
                                  */
                                 ->options(fn (Forms\Get $get) => self::occupationOptions($get('gender')))
                                 ->live()
-                                ->afterStateUpdated(fn ($state, Forms\Get $get, Forms\Set $set) => $set(
-                                    'dependent',
-                                    DependencyRules::isDependent(
-                                        (int) self::memberAge($get),
-                                        $state === 'student',
-                                        false,
-                                    ),
-                                ))
                                 ->rule(fn (Forms\Get $get) => function ($attribute, $value, $fail) use ($get) {
                                     if (in_array($value, HouseholdMember::WORKING_OCCUPATIONS, true)
                                         && ! DependencyRules::answersAsAdult(self::memberAge($get))) {
@@ -1203,22 +1192,22 @@ class BeneficiaryResource extends Resource
                              | T-129 — «عند معال او عاجز عن العمل يجب ان يكون
                              | قابلة للتعديل».
                              |
-                             | They were two read-only lines showing what the
-                             | rules make of the row. The rules still fill them,
-                             | and refill them whenever the age or the status
-                             | that feeds them changes — but the researcher who
-                             | sat with the family can now correct the answer,
-                             | which is what the association asked for.
+                             | T-482 — «لأفراد الأسرة نحتاجها تلقائياً معتمدة
+                             | كمعال», 15 December. «معال» is now whether this
+                             | person is one of the family the support is for,
+                             | ON for every new row, and OFF takes them out of
+                             | the need, the score and the donor's counts.
+                             | `dependent` — what the dependants ratio reads —
+                             | is written by the rules from the age and the
+                             | status on every save and is no longer typed.
                              |
-                             | Both move money: `dependent` feeds the
-                             | dependants ratio in the score and
-                             | `unable_to_earn` opens an adjustment in the need.
-                             | So the screen says so under each one, and every
-                             | change is in the audit log like any other.
+                             | `unable_to_earn` opens an adjustment in the
+                             | need and stays correctable, as T-129 asked.
                              */
-                            Forms\Components\Toggle::make('dependent')
-                                ->label(__('sanabel.household_member.dependent'))
-                                ->helperText(__('sanabel.household_member.dependent_help')),
+                            Forms\Components\Toggle::make('counted_in_need')
+                                ->label(__('sanabel.household_member.counted_in_need'))
+                                ->helperText(__('sanabel.household_member.counted_in_need_help'))
+                                ->default(true),
 
                             Forms\Components\Toggle::make('unable_to_earn')
                                 ->label(__('sanabel.household_member.unable_to_earn'))
@@ -1227,6 +1216,22 @@ class BeneficiaryResource extends Resource
                             Forms\Components\Textarea::make('notes_ar')->label(__('sanabel.household_member.notes'))->columnSpanFull(),
                         ])
                         ->columns(3)
+                        /*
+                         | T-482 — a file has somebody the support is for.
+                         | Asked here, where the members are, and not on the
+                         | applicant's step: a researcher switching the
+                         | applicant off on the first page has not reached
+                         | the members yet.
+                         */
+                        ->rule(fn (Forms\Get $get) => function ($attribute, $value, $fail) use ($get) {
+                            $memberOn = collect((array) $value)->contains(
+                                fn ($row) => ($row['relation'] ?? null) !== 'head' && ($row['counted_in_need'] ?? true)
+                            );
+
+                            if (! $memberOn && ! ($get('counted_in_need') ?? true)) {
+                                $fail(__('sanabel.beneficiary.nobody_in_need'));
+                            }
+                        })
                         ->mutateRelationshipDataBeforeCreateUsing(fn (array $data) => self::deriveMemberFlags($data))
                         ->mutateRelationshipDataBeforeSaveUsing(fn (array $data) => self::deriveMemberFlags($data)),
                 ]),
@@ -1286,10 +1291,10 @@ class BeneficiaryResource extends Resource
                      */
                     Forms\Components\Placeholder::make('person_work_income')
                         ->label(__('sanabel.income.from_people'))
+                        // T-482 — the engine's own sum, so a person whose
+                        // «معال» is OFF is left out here as there.
                         ->content(fn (?Beneficiary $record) => number_format(
-                            (int) $record?->work_income
-                            + (int) $record?->spouse_work_income
-                            + (int) ($record?->members()->sum('work_income') ?? 0)
+                            $record ? app(NeedEngine::class)->personWorkIncome($record) : 0
                         ).' '.Money::short())
                         ->helperText(__('sanabel.income.from_people_help'))
                         ->visible(fn (?Beneficiary $record) => (bool) $record)
@@ -3667,7 +3672,13 @@ class BeneficiaryResource extends Resource
             ? (int) Carbon::parse($data['birth_date'])->diffInYears(now())
             : null;
 
-        if ($age !== null && ! array_key_exists('dependent', $data)) {
+        // T-482 — «معال» left unanswered is ON, as the column's default is.
+        if (array_key_exists('counted_in_need', $data)) {
+            $data['counted_in_need'] = (bool) ($data['counted_in_need'] ?? true);
+        }
+
+        // T-482 — always the rules' answer: no form types it any more.
+        if ($age !== null) {
             $data['dependent'] = DependencyRules::isDependent(
                 $age,
                 isStudent: false,
@@ -3691,9 +3702,11 @@ class BeneficiaryResource extends Resource
 
         $data['person_class'] = DependencyRules::personClass($age, $data['relation'] ?? null);
 
-        $data['dependent'] = array_key_exists('dependent', $data) && $data['dependent'] !== null
-            ? (bool) $data['dependent']
-            : DependencyRules::isDependent($age, $isStudent, false);
+        // T-482 — always the rules' answer: no form types it any more.
+        $data['dependent'] = DependencyRules::isDependent($age, $isStudent, false);
+
+        // T-482 — «معال» left unanswered is ON, as the column's default is.
+        $data['counted_in_need'] = (bool) ($data['counted_in_need'] ?? true);
 
         $data['unable_to_earn'] = array_key_exists('unable_to_earn', $data) && $data['unable_to_earn'] !== null
             ? (bool) $data['unable_to_earn']

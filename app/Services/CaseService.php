@@ -6,6 +6,8 @@ use App\Models\Beneficiary;
 use App\Models\CaseReopenRequest;
 use App\Models\ChangeRequest;
 use App\Models\Delivery;
+use App\Models\HouseholdMember;
+use App\Models\Scopes\RegionScope;
 use App\Models\Setting;
 use App\Models\User;
 use App\Policies\BeneficiaryPolicy;
@@ -646,7 +648,24 @@ class CaseService
             // The one path allowed to write a live file's payment details.
             // fill(), not forceFill(): the allowlist above is the gate, and
             // each model's fillable list stays as the second one.
-            Beneficiary::applyingApprovedChange(fn () => $model->fill($payload)->save());
+            // T-482 — `dependent` is the rules' answer and no request names
+            // it, so it follows the age, the study and the income it is read
+            // from, as it does on the screen and from the field.
+            Beneficiary::applyingApprovedChange(
+                fn () => $this->rederiveDependency($model->fill($payload), $payload)->save()
+            );
+
+            // T-482 — a file always has somebody the support is for. Thrown
+            // inside the transaction, so the change is not kept.
+            if (array_key_exists('counted_in_need', $payload)) {
+                $file = $model instanceof Beneficiary
+                    ? $model->fresh()
+                    : $model->beneficiary()->withoutGlobalScope(RegionScope::class)->first();
+
+                if ($file->householdSize() === 0) {
+                    throw new \RuntimeException(__('sanabel.beneficiary.nobody_in_need'));
+                }
+            }
 
             $request->forceFill([
                 'status' => 'approved',
@@ -654,13 +673,47 @@ class CaseService
                 'reviewed_at' => now(),
             ])->save();
 
-            if ($request->is_material) {
+            // T-482 — a birth year that makes a son an adult moves the score
+            // through `dependent`, which the request itself did not name.
+            if ($request->is_material || $model->wasChanged('dependent')) {
                 $case = $model instanceof Beneficiary ? $model : $model->beneficiary;
                 $this->assessments->create($case, status: 'approved');
             }
 
             return $request->refresh();
         });
+    }
+
+    /**
+     * T-482 — the rules' answer about dependency, written again when a field
+     * it is read from is in the payload: the applicant's date of birth and
+     * work income, a member's year of birth and study.
+     */
+    private function rederiveDependency(Model $model, array $payload): Model
+    {
+        $fields = array_keys($payload);
+
+        if ($model instanceof Beneficiary
+            && array_intersect($fields, ['birth_date', 'work_income']) !== []
+            && $model->birth_date !== null) {
+            $model->dependent = DependencyRules::isDependent(
+                (int) $model->birth_date->diffInYears(now()),
+                isStudent: false,
+                hasOwnIncome: (int) $model->work_income > 0,
+            );
+        }
+
+        if ($model instanceof HouseholdMember
+            && array_intersect($fields, ['birth_year', 'occupation', 'is_student']) !== []
+            && $model->birth_year !== null) {
+            $model->dependent = DependencyRules::isDependent(
+                (int) date('Y') - (int) $model->birth_year,
+                $model->occupation === 'student' || (bool) $model->is_student,
+                false,
+            );
+        }
+
+        return $model;
     }
 
     public function rejectChange(ChangeRequest $request, User $reviewer, string $noteAr): ChangeRequest

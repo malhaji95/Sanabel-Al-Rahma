@@ -16,9 +16,14 @@ class ChangeRequest extends Model
     /** Editing any of these after approval forces a recompute. */
     public const MATERIAL_FIELDS = [
         'region_id', 'support_type', 'monthly_rent', 'habitable_rooms', 'safety_band',
-        'services_band', 'eviction_band', 'housing_type', 'person_class', 'dependent',
+        // T-482 — `dependent` is not here: no request names it any more, and
+        // approving a change that moves it computes a new assessment anyway
+        // (CaseService::approveChange).
+        'services_band', 'eviction_band', 'housing_type', 'person_class',
         'unable_to_earn', 'amount', 'is_stable', 'severity_band', 'economic_impact_band',
         'care_burden_band', 'monthly_medical_cost',
+        // T-482 — «معال»: who the need is computed for.
+        'counted_in_need',
     ];
 
     /**
@@ -68,7 +73,10 @@ class ChangeRequest extends Model
         // ما تقوله عن دخلها, لا بفتح الملفّ من جديد.
         'livelihood_means', 'livelihood_means_other_ar',
         // T-301 — ما يحمله مقدّم الطلب كفرد, يُصحَّح كما يُصحَّح غيره.
-        'dependent', 'has_documented_condition', 'unable_to_earn',
+        // T-482 — إلا dependent: تكتبه القواعد من العمر والدخل, ولا يُكتب بيد.
+        'has_documented_condition', 'unable_to_earn',
+        // T-482 — «معال» on the applicant, corrected like the rest of them.
+        'counted_in_need',
         // T-127 — the three-valued answer and the questions behind it. A
         // breadwinner who finds work after approval is corrected this way.
         'work_status', 'profession_ar', 'sought_trade_ar', 'has_certificate', 'experience_years', 'can_teach_quran',
@@ -119,7 +127,10 @@ class ChangeRequest extends Model
         'can_teach_quran', 'pension_income', 'condition_description_ar',
         'is_student', 'has_documented_condition', 'notes_ar', 'national_id_encrypted',
         'is_orphan', 'spouse_national_id_encrypted',
-        'person_class', 'dependent', 'unable_to_earn',
+        // T-482 — `dependent` is the rules' (CaseService::approveChange).
+        'person_class', 'unable_to_earn',
+        // T-482 — and on a member.
+        'counted_in_need',
         // T-175 and T-176 — the shared names and the chronic illness.
         'family_name_ar', 'father_name_ar', 'mother_name_ar',
         'has_chronic_illness', 'chronic_illness_ar',

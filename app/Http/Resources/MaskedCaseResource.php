@@ -181,7 +181,9 @@ class MaskedCaseResource extends JsonResource
         $ranking = app(RankingService::class);
 
         // The relation, not a fresh query: a list eager-loads it once for the page.
-        $members = $case->members;
+        // T-482 — and only the members whose «معال» is ON: a donor is told
+        // the size of the family the support is for, not of the house.
+        $members = $case->members->filter(fn ($m) => $m->counted_in_need ?? true);
 
         /*
          | T-83 — every figure below answers one month, and the card says which.
@@ -207,7 +209,10 @@ class MaskedCaseResource extends JsonResource
             // Area, never the village — a village plus a family size identifies a household.
             'area_ar' => $case->region?->ancestorOfType('area')?->name_ar
                 ?? $case->region?->ancestorOfType('governorate')?->name_ar,
-            'family_size' => $members->count(),
+            // T-482 — the family the support is for, the applicant among
+            // them while ON and a «رب الأسرة» row not counted twice: the
+            // number the need and the score are computed for.
+            'family_size' => $case->householdSize(),
             'age_bands' => $this->ageBands($members),
             'need_type' => $case->support_type,
             'need_type_label' => __('sanabel.masked.need_type.'.$case->support_type),
@@ -363,7 +368,10 @@ class MaskedCaseResource extends JsonResource
                 ? __('sanabel.'.($case->gender === 'female' ? 'marital_status_f' : 'marital_status').'.'.$case->marital_status)
                 : null,
             'smokes' => $case->smokes,
-            'dependents_count' => $case->members->where('dependent', true)->count(),
+            // T-482 — among the family the support is for.
+            'dependents_count' => $case->members
+                ->filter(fn ($m) => ($m->counted_in_need ?? true) && $m->dependent)
+                ->count(),
         ];
     }
 
@@ -512,11 +520,15 @@ class MaskedCaseResource extends JsonResource
             return null;
         }
 
-        if ($case->work_status === 'yes') {
+        // T-482 — among the family the support is for: a son switched off
+        // who keeps his wage is not this family's breadwinner, and neither
+        // is an applicant switched off who only holds the file.
+        if ($case->applicantInNeed() && $case->work_status === 'yes') {
             return true;
         }
 
         return $case->members
+            ->filter(fn ($m) => $m->counted_in_need ?? true)
             ->whereIn('occupation', HouseholdMember::WORKING_OCCUPATIONS)
             ->isNotEmpty();
     }

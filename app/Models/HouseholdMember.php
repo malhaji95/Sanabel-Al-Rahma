@@ -34,6 +34,8 @@ class HouseholdMember extends Model
         // T-129 — ما تسأله كل صفة عن نفسها.
         'school_stage', 'sought_trade_ar', 'has_certificate', 'experience_years',
         'can_teach_quran', 'pension_income', 'condition_description_ar', 'doctor_phone_encrypted',
+        // T-482 — «معال»: هل هو من الأسرة التي يُطلب لها الدعم.
+        'counted_in_need',
     ];
 
     /** T-245 — the sponsorships that name this member (T-238). */
@@ -67,6 +69,7 @@ class HouseholdMember extends Model
 
     protected $casts = [
         'dependent' => 'boolean',
+        'counted_in_need' => 'boolean',
         'unable_to_earn' => 'boolean',
         'is_student' => 'boolean',
         'has_documented_condition' => 'boolean',

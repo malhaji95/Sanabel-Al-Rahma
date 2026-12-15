@@ -6,6 +6,7 @@ use App\Models\Beneficiary;
 use App\Models\Region;
 use App\Models\User;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -149,6 +150,7 @@ class FieldFamilySync
         return DB::transaction(function () use ($values, $payload, $delegate, $clientUuid, $schema, $wanted) {
             $family = Beneficiary::create([
                 ...$this->clean($values),
+                ...$this->applicantDependency($values),
 
                 /*
                  | T-403 — والرقمُ من الخادم, لا من يدِ المندوب.
@@ -197,6 +199,15 @@ class FieldFamilySync
                         ...$this->writeRows($family, $group, $payload['rows'][$group['table']] ?? []),
                     ];
                 }
+            }
+
+            /*
+             | T-482 — a file has somebody the support is for. Thrown inside
+             | the transaction, so nothing of this family is kept, and the
+             | device is told why and keeps the file for the delegate.
+             */
+            if ($family->refresh()->householdSize() === 0) {
+                throw new \RuntimeException(__('sanabel.beneficiary.nobody_in_need'));
             }
 
             // A family with a row nobody could write is not a finished study,
@@ -347,8 +358,10 @@ class FieldFamilySync
             $clean = $this->clean(Arr::only((array) $row, $allowed));
 
             // A row the delegate added and left entirely empty is not a
-            // household member.
-            if ($clean === []) {
+            // household member. T-482 — and a box the form ticks by itself
+            // («معال», ON) is not something the delegate wrote: a blank row
+            // carries it from the moment it is added.
+            if ($this->writtenByHand($group, $clean) === []) {
                 continue;
             }
 
@@ -360,9 +373,69 @@ class FieldFamilySync
                 continue;
             }
 
+            if ($group['table'] === 'household_members') {
+                $clean['dependent'] = $this->memberDependency($clean);
+            }
+
             $family->{$relation}()->create($clean);
         }
 
         return $dropped;
+    }
+
+    /**
+     * T-482 — the values of a row that differ from what the form put there
+     * before anybody touched it.
+     *
+     * @return array<string,mixed>
+     */
+    private function writtenByHand(array $group, array $clean): array
+    {
+        $defaults = [];
+
+        foreach ($group['fields'] as $field) {
+            if (array_key_exists('default', $field)) {
+                $defaults[$field['name']] = $field['default'];
+            }
+        }
+
+        return array_filter($clean, function ($value, $name) use ($defaults) {
+            if (! array_key_exists($name, $defaults)) {
+                return true;
+            }
+
+            return is_bool($defaults[$name])
+                ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== $defaults[$name]
+                : (string) $value !== (string) $defaults[$name];
+        }, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * T-482 — `dependent` is the rules' answer, from the age and the income,
+     * written here as the screen writes it. The device no longer sends it:
+     * the box it ticks («معال») is `counted_in_need`.
+     *
+     * @return array<string,bool>
+     */
+    private function applicantDependency(array $values): array
+    {
+        if (blank($values['birth_date'] ?? null)) {
+            return [];
+        }
+
+        return ['dependent' => DependencyRules::isDependent(
+            (int) Carbon::parse($values['birth_date'])->diffInYears(now()),
+            isStudent: false,
+            hasOwnIncome: (int) ($values['work_income'] ?? 0) > 0,
+        )];
+    }
+
+    private function memberDependency(array $row): bool
+    {
+        return DependencyRules::isDependent(
+            (int) date('Y') - (int) $row['birth_year'],
+            ($row['occupation'] ?? null) === 'student',
+            false,
+        );
     }
 }

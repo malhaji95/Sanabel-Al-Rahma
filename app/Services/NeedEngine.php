@@ -13,6 +13,7 @@ use App\Models\Scopes\RegionScope;
 use App\Models\SupportSource;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * docs/03-rules.md §1.
@@ -75,9 +76,14 @@ class NeedEngine
         $membersTotal = 0;
         $incomplete = [];
 
-        if ($beneficiary->birth_date === null) {
+        /*
+         | T-482 — and only while their «معال» is ON. An applicant the
+         | researcher switched off still holds the file and is not priced in
+         | it, so neither is their date of birth asked for here.
+         */
+        if ($beneficiary->applicantInNeed() && $beneficiary->birth_date === null) {
             $incomplete[] = __('sanabel.beneficiary.birth_date');
-        } else {
+        } elseif ($beneficiary->applicantInNeed()) {
             $applicantClass = DependencyRules::personClass(
                 (int) $beneficiary->birth_date->diffInYears(now()),
                 'head',
@@ -90,12 +96,9 @@ class NeedEngine
             throw new HouseholdIncomplete($incomplete);
         }
 
-        foreach ($members as $member) {
-            // The applicant, written a second time as a member row.
-            if ($member->relation === 'head') {
-                continue;
-            }
-
+        // T-482 — the members whose «معال» is ON; the applicant written a
+        // second time as a member row is already left out.
+        foreach ($beneficiary->membersInNeed() as $member) {
             $class = $member->person_class;
             $perClass[$class] = ($perClass[$class] ?? 0) + 1;
         }
@@ -128,7 +131,8 @@ class NeedEngine
         $rent = $isRenting
             // T-284 — the whole household, the applicant included. This
             // read `$members->count()` and put a family of five in the band
-            // of four.
+            // of four. T-482 — the family the support is for, so a person
+            // switched off does not move the family up a band.
             ? $this->references->rentReference($region, $beneficiary->householdSize(), $asOf)
             : ['amount' => 0, 'version' => null, 'id' => null, 'band' => null];
 
@@ -221,9 +225,7 @@ class NeedEngine
          | double count is the income step itself, which no longer asks for
          | those rows and shows the researcher the figure already counted.
          */
-        $personWorkIncome = (int) $beneficiary->work_income
-            + (int) $beneficiary->spouse_work_income
-            + (int) $members->sum('work_income');
+        $personWorkIncome = $this->personWorkIncome($beneficiary, $members);
 
         /*
          | T-287 — each row says what it puts into a month: the amount if it
@@ -297,6 +299,36 @@ class NeedEngine
                 'person_work_income' => $personWorkIncome,
             ],
         ];
+    }
+
+    /*
+     | T-482 — «في حال إطفائها لا يتم احتسابه من ضمن الأسرة من بحاجة دعم …
+     | لانه احيانا يكون الزوج هاجر للاسرة، وممكن يكون صاحب الطلب هو فقط كوكيل
+     | على الاولاد», 15 December.
+     |
+     | A person switched OFF is not of the family the support is for, and
+     | neither is what they earn: a son who keeps his wage for himself does
+     | not lower the gap of the family that asked. So the work income of a
+     | member whose «معال» is OFF is left out, and the applicant's own while
+     | theirs is OFF. The spouse's work income is written on the file, not on
+     | a person who has a switch, and is counted as before.
+     |
+     | Public so the income step shows the researcher the figure the engine
+     | counts, and not a second sum that could drift from it.
+     */
+    public function personWorkIncome(Beneficiary $beneficiary, ?Collection $members = null): int
+    {
+        $members ??= $beneficiary->members()->get();
+
+        // The spouse's income is typed on the file, not on the spouse's row. A
+        // spouse switched off — the husband who left the family — takes it
+        // with him; with no spouse row there is nobody to switch off.
+        $spouses = $members->filter(fn ($m) => $m->relation === DependencyRules::SPOUSE);
+        $spouseCounted = $spouses->isEmpty() || $spouses->contains(fn ($m) => $m->counted_in_need ?? true);
+
+        return ($beneficiary->applicantInNeed() ? (int) $beneficiary->work_income : 0)
+            + ($spouseCounted ? (int) $beneficiary->spouse_work_income : 0)
+            + (int) $members->filter(fn ($m) => $m->counted_in_need ?? true)->sum('work_income');
     }
 
     /**

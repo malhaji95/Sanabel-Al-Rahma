@@ -139,6 +139,8 @@ class Beneficiary extends Model
         'quarter_ar', 'declared_monthly_income',
         // T-301 — ما يحمله كلّ فرد في الأسرة, ومقدّم الطلب منهم.
         'dependent', 'has_documented_condition', 'unable_to_earn',
+        // T-482 — «معال»: هل هو من الأسرة التي يُطلب لها الدعم.
+        'counted_in_need',
         // T-299 — كيف غطّت الأسرة مصاريفها خلال آخر ثلاثين يومًا. وصفٌ لا حساب.
         'livelihood_means', 'livelihood_means_other_ar',
         'donor_visit_consent', 'donor_visit_consent_on',
@@ -247,6 +249,7 @@ class Beneficiary extends Model
             'case_classifications' => 'array',
             'declared_monthly_income' => 'integer',
             'dependent' => 'boolean',
+            'counted_in_need' => 'boolean',
             'has_documented_condition' => 'boolean',
             'unable_to_earn' => 'boolean',
             // More than one way of getting through a month, because a
@@ -321,7 +324,39 @@ class Beneficiary extends Model
         return $members->reject(fn (HouseholdMember $m) => $m->relation === 'head')->values();
     }
 
+    /*
+     | T-482 — «وفي حال إطفائها لا يتم احتسابه من ضمن الأسرة من بحاجة دعم»,
+     | 15 December.
+     |
+     | Two different questions now, where T-284 had one. How many people
+     | live in these rooms is everybody, and only the overcrowding band asks
+     | it. How many people the support is for is everybody the researcher
+     | left «معال» ON, the applicant included while theirs is ON — the need,
+     | the rent band, the score's people and the donor's counts ask that.
+     |
+     | A person whose answer was never written (a model not yet read back
+     | after its insert) is ON, which is what the column's default says.
+     */
+    public function membersInNeed(): Collection
+    {
+        return $this->countedMembers()
+            ->filter(fn (HouseholdMember $m) => $m->counted_in_need ?? true)
+            ->values();
+    }
+
+    public function applicantInNeed(): bool
+    {
+        return $this->counted_in_need ?? true;
+    }
+
+    /** The family the support is for. */
     public function householdSize(): int
+    {
+        return $this->membersInNeed()->count() + ($this->applicantInNeed() ? 1 : 0);
+    }
+
+    /** Everybody living in the house, whatever their «معال» says. */
+    public function residentCount(): int
     {
         return $this->countedMembers()->count() + 1;
     }
@@ -367,7 +402,8 @@ class Beneficiary extends Model
             'work_income' => (int) $this->work_income,
         ];
 
-        return $this->countedMembers()
+        // T-482 — only the family the support is for.
+        return $this->membersInNeed()
             ->map(fn (HouseholdMember $m) => (object) [
                 'is_applicant' => false,
                 'relation' => $m->relation,
@@ -376,7 +412,7 @@ class Beneficiary extends Model
                 'unable_to_earn' => (bool) $m->unable_to_earn,
                 'work_income' => (int) $m->work_income,
             ])
-            ->prepend($applicant)
+            ->when($this->applicantInNeed(), fn (Collection $people) => $people->prepend($applicant))
             ->values();
     }
 

@@ -32,7 +32,9 @@ return [
             ['name' => 'birth_date', 'type' => 'date', 'required' => false, 'label' => 'sanabel.beneficiary.birth_date'],
             ['name' => 'has_documented_condition', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.has_documented_condition'],
             ['name' => 'unable_to_earn', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.unable_to_earn'],
-            ['name' => 'dependent', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.dependent'],
+            // T-482 — «معال»: one of the family the support is for, ON
+            // unless the delegate switches it off. `dependent` is the rules'.
+            ['name' => 'counted_in_need', 'type' => 'bool', 'required' => false, 'default' => true, 'label' => 'sanabel.beneficiary.counted_in_need'],
             ['name' => 'phone_encrypted', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.phone'],
             ['name' => 'wallet_encrypted', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.wallet'],
             ['name' => 'association_id', 'type' => 'select', 'required' => false, 'label' => 'sanabel.beneficiary.association'],
@@ -107,7 +109,9 @@ return [
             ['name' => 'has_chronic_illness', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.household_member.has_chronic_illness'],
             ['name' => 'chronic_illness_ar', 'type' => 'text', 'required' => false, 'label' => 'sanabel.household_member.chronic_illness_ar'],
             ['name' => 'has_documented_condition', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.has_documented_condition'],
-            ['name' => 'dependent', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.dependent'],
+            // T-482 — «معال»: one of the family the support is for, ON
+            // unless the delegate switches it off. `dependent` is the rules'.
+            ['name' => 'counted_in_need', 'type' => 'bool', 'required' => false, 'default' => true, 'label' => 'sanabel.beneficiary.counted_in_need'],
             ['name' => 'unable_to_earn', 'type' => 'bool', 'required' => false, 'label' => 'sanabel.beneficiary.unable_to_earn'],
             ['name' => 'notes_ar', 'type' => 'text_long', 'required' => false, 'label' => 'sanabel.household_member.notes'],
         ]],

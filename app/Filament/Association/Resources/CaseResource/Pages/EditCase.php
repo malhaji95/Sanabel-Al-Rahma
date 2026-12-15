@@ -3,6 +3,7 @@
 namespace App\Filament\Association\Resources\CaseResource\Pages;
 
 use App\Filament\Association\Resources\CaseResource;
+use App\Filament\Resources\BeneficiaryResource;
 use App\Filament\Resources\BeneficiaryResource\Pages\Concerns\AttachesCaseDocuments;
 use App\Models\Beneficiary;
 use App\Services\CaseService;
@@ -35,6 +36,10 @@ class EditCase extends EditRecord
         if (isset($data['national_id_encrypted'])) {
             $data['national_id_hash'] = Beneficiary::hashNationalId((string) $data['national_id_encrypted']);
         }
+
+        // T-482 — `dependent` is no longer on the form; the rules write it
+        // here as they do on the association's own screen.
+        $data = BeneficiaryResource::deriveApplicantFlags($data);
 
         return $data;
     }
