@@ -2,6 +2,7 @@
 
 use App\Filament\Pages\ManageSettings;
 use App\Livewire\FamilyPortal;
+use App\Models\Delegation;
 use App\Models\Setting;
 use App\Services\AnonymiseService;
 use Filament\Facades\Filament;
@@ -117,6 +118,19 @@ it('opens the act to the four the association named, and to nobody else', functi
     // also means it no longer waits whenever one of two people is away.
     $deputyChairman = userWithRole('deputy_board_director');
     $deputyDirector = userWithRole('deputy_executive_director');
+
+    // T-473 — the chairman's deputy holds the two keys under a delegation.
+    expect($this->service->isAuthorised($deputyChairman, 'request_anonymise'))->toBeFalse();
+
+    Delegation::create([
+        'user_id' => $deputyChairman->id,
+        'granted_by' => $this->chairman->id,
+        'permission_keys' => ['request_anonymise', 'execute_anonymise'],
+        'reason_ar' => 'سفر رئيس مجلس الأمناء',
+        'starts_at' => now(),
+        'expires_at' => now()->addWeek(),
+    ]);
+    $deputyChairman->forgetGrants();
 
     foreach ([$this->chairman, $this->director, $deputyChairman, $deputyDirector] as $user) {
         expect($this->service->isAuthorised($user, 'request_anonymise'))->toBeTrue()

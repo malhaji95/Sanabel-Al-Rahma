@@ -50,10 +50,13 @@ class MediaPolicy
      * erased, so it is not an ordinary act on a document and does not follow
      * `upload_media`: a researcher who can attach a paper must not be able to
      * make it undeletable.
+     *
+     * T-473 — the chairman's deputy places or releases one only while he
+     * acts as the chairman, under a delegation of every key.
      */
     public function legalHold(User $user, Media $model): bool
     {
         return ! $user->isReadOnly()
-            && $user->hasRole(...AnonymiseService::AUTHORISED_ROLES);
+            && AnonymiseService::holdsAnAuthorisedOffice($user);
     }
 }

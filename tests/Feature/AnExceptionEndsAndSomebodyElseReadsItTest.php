@@ -8,6 +8,7 @@ use App\Models\AppNotification;
 use App\Models\AuditLog;
 use App\Models\BreakGlassGrant;
 use App\Models\ConflictWaiver;
+use App\Models\Delegation;
 use App\Models\ExceptionalAccess;
 use App\Models\Setting;
 use App\Services\ConflictOfInterest;
@@ -65,6 +66,21 @@ function exceptionWaiver($test, ?Carbon $until = null): ConflictWaiver
     return app(ConflictOfInterest::class)->waive(
         $case, $test->officer, $test->director, 'الملف عاجل ولا بديل اليوم.', $until ?? Carbon::today()->addWeek(),
     );
+}
+
+/** T-473 — the chairman's deputy writes only under a delegation from him. */
+function deputyActsForTheChair($test): void
+{
+    Delegation::create([
+        'user_id' => $test->deputy->id,
+        'granted_by' => $test->chair->id,
+        'permission_keys' => null,
+        'reason_ar' => 'سفر رئيس مجلس الأمناء',
+        'starts_at' => now(),
+        'expires_at' => now()->addWeek(),
+    ]);
+
+    $test->deputy->forgetGrants();
 }
 
 function accessFor($row): ExceptionalAccess
@@ -161,6 +177,9 @@ it('refuses the review to whoever held the exception and whoever granted it', fu
     $this->travel(3)->hours();
     $access = accessFor($grant);
 
+    // T-473 — the deputy reviews only under the chairman's delegation.
+    deputyActsForTheChair($this);
+
     expect($this->chair->can('review', $access))->toBeFalse()
         ->and($this->deputy->can('review', $access))->toBeFalse();
 
@@ -187,6 +206,8 @@ it('refuses to review an exception still open, or one already reviewed', functio
     $access = accessFor($grant);
 
     app(ExceptionReview::class)->record($access, $this->chair, 'في محلّه.');
+
+    deputyActsForTheChair($this);
 
     expect(fn () => app(ExceptionReview::class)->record($access, $this->deputy, 'مرة ثانية.'))
         ->toThrow(RuntimeException::class, __('sanabel.exceptions.already_reviewed'));

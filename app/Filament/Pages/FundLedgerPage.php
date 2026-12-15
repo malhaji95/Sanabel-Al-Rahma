@@ -54,7 +54,9 @@ class FundLedgerPage extends Page
             || $user?->isAdmin()
             // T-448 — the deputy executive director holds the same keys
             // under their own name, and was left at the door.
-            || $user?->hasRole('council', 'board_director', 'oversight_director', 'executive_director', 'deputy_executive_director'));
+            || $user?->hasRole('council', 'board_director', 'oversight_director', 'executive_director', 'deputy_executive_director')
+            // T-473 — the chairman's deputy reads what the chairman reads.
+            || $user?->hasRole('deputy_board_director'));
     }
 
     public function mount(): void

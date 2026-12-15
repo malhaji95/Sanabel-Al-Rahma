@@ -96,12 +96,13 @@ it('says which level the role needs, so the fix is one click', function () {
     $this->fail('the wrong level was accepted');
 });
 
-it('opens the chairman the deputy they named, with the same keys and a second factor', function () {
+it('opens the chairman the deputy they named, with the same reads and a second factor', function () {
     $deputy = userWithRole('deputy_board_director');
 
+    // T-473 — the chairman's writes are his only under a delegation.
     expect($deputy->role->name_ar)->toBe('نائب مدير مجلس الأمناء')
         ->and($deputy->can_('view_full_case'))->toBeTrue()
-        ->and($deputy->can_('approve_case'))->toBeTrue()
+        ->and($deputy->can_('approve_case'))->toBeFalse()
         ->and($deputy->requiresTwoFactor())->toBeTrue();
 })->group('IAM-01');
 

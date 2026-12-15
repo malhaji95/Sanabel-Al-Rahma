@@ -80,13 +80,17 @@ class ManageSettings extends Page implements HasForms
      * accounts the association named as authorised, so the administrator
      * cannot open it for himself; the rest of the switches follow
      * `edit_config` like every other setting.
+     *
+     * T-473 — the chairman's deputy moves that door only while he acts as the
+     * chairman, under a delegation of every key: a delegation of
+     * `edit_config` alone opens the screen and not this switch.
      */
     public static function maySwitch(string $key): bool
     {
         $user = auth()->user();
 
         if ($key === AnonymiseService::ADMIN_SWITCH) {
-            return (bool) $user?->hasRole(...AnonymiseService::AUTHORISED_ROLES);
+            return $user !== null && AnonymiseService::holdsAnAuthorisedOffice($user);
         }
 
         return (bool) $user?->can_('edit_config');

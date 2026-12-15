@@ -223,11 +223,20 @@ class User extends Authenticatable implements FilamentUser
     /** @var array<int,bool> the grants already written down as used */
     public array $leanedOnGrants = [];
 
+    /**
+     * T-473 — the keys this account holds by delegation from the chairman,
+     * key => scope, read once (PermissionService::delegatedFor).
+     *
+     * @var array<string,string>|null
+     */
+    public ?array $delegatedKeys = null;
+
     /** After opening or closing one, so the next question is asked afresh. */
     public function forgetGrants(): void
     {
         $this->openGrants = null;
         $this->leanedOnGrants = [];
+        $this->delegatedKeys = null;
     }
 
     /** T-363 — the ambassadorship this account holds, if it holds one. */

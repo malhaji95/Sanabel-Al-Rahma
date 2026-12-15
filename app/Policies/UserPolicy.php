@@ -19,7 +19,11 @@ class UserPolicy
         // with manage_users.
         return $this->canWrite($user, 'manage_users') || $user->hasRole('council')
             || $this->canWrite($user, 'suspend_account')
-            || $this->canWrite($user, 'reactivate_account');
+            || $this->canWrite($user, 'reactivate_account')
+            // T-473 — the chairman's deputy reads what the chairman reads;
+            // changing an account stays `manage_users`, his only under a
+            // delegation.
+            || $user->hasRole('deputy_board_director');
     }
 
     public function view(User $user, User $model): bool

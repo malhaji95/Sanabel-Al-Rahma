@@ -11,6 +11,7 @@ use App\Models\ChangeRequest;
 use App\Models\Complaint;
 use App\Models\CorrectiveAction;
 use App\Models\Debt;
+use App\Models\Delegation;
 use App\Models\Delivery;
 use App\Models\Disbursement;
 use App\Models\DistributionItem;
@@ -263,6 +264,25 @@ class AnonymiseService
         Campaign::class => ['status' => 'hidden', 'is_published' => false],
         JobProfile::class => ['status' => 'hidden'],
     ];
+
+    /**
+     * T-473 — one of the offices named above, where the office decides by its
+     * name and no key is asked (a legal hold, the administrator's door). The
+     * chairman's deputy reads without a delegation and writes only under one,
+     * so he is one of them only while he acts as the chairman: under an open
+     * delegation of every key (Delegation::standsInForTheChairman).
+     *
+     * isAuthorised() asks a key first, and the deputy holds that key only by
+     * delegation, so it keeps the plain list.
+     */
+    public static function holdsAnAuthorisedOffice(User $user): bool
+    {
+        if ($user->hasRole(Delegation::HOLDER_ROLE)) {
+            return Delegation::standsInForTheChairman($user);
+        }
+
+        return $user->hasRole(...self::AUTHORISED_ROLES);
+    }
 
     public function isAuthorised(User $user, string $permission): bool
     {

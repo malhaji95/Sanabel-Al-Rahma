@@ -19,6 +19,8 @@ use App\Policies\Concerns\DeniesReadOnlyRoles;
  * and no other role (PermissionService::ONLY_HELD_BY). The technical account
  * still reads the alerts; it starts a stopped account again
  * (`reactivate_account`) and stops none.
+ * T-473 — the chairman's deputy reads the alerts; he stops nobody, since
+ * suspend_account cannot be delegated to his role.
  */
 class BehaviourAlertPolicy
 {
@@ -35,7 +37,10 @@ class BehaviourAlertPolicy
         return $this->canWrite($user, 'manage_users')
             || $this->canWrite($user, 'suspend_account')
             || $user->isAdmin()
-            || $user->hasRole('council', 'board_director', 'oversight_director');
+            || $user->hasRole('council', 'board_director', 'oversight_director')
+            // T-473 — the chairman's deputy reads what the chairman reads; the
+            // stop stays `suspend_account`, his only under a delegation.
+            || $user->hasRole('deputy_board_director');
     }
 
     public function view(User $user, BehaviourAlert $alert): bool

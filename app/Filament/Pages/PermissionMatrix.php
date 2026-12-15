@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Services\PermissionService;
 use Filament\Pages\Page;
+use Illuminate\Support\Collection;
 
 /**
  * Every role beside every permission, read from the rows themselves.
@@ -49,10 +50,12 @@ class PermissionMatrix extends Page
         // scoped to their own work, and this page is the whole matrix.
         return (bool) ($user?->can_('manage_users')
             || $user?->isAdmin()
-            || $user?->hasRole('council', 'board_director', 'oversight_director'));
+            || $user?->hasRole('council', 'board_director', 'oversight_director')
+            // T-473 — the chairman's deputy reads what the chairman reads.
+            || $user?->hasRole('deputy_board_director'));
     }
 
-    /** @return array{roles: \Illuminate\Support\Collection, groups: array<string,array<int,Permission>>} */
+    /** @return array{roles: Collection, groups: array<string,array<int,Permission>>} */
     public function getMatrix(): array
     {
         return app(PermissionService::class)->matrix();

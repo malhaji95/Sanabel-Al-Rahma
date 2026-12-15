@@ -526,6 +526,10 @@ it('gives the stop to the chairman, the executive director and his deputy, not t
             ->and($user->can('suspend', $alert))->toBeTrue($roleKey);
     }
 
+    $deputyChair = userWithRole('deputy_board_director');
+    expect($deputyChair->can('viewAny', BehaviourAlert::class))->toBeTrue()
+        ->and($deputyChair->can('suspend', $alert))->toBeFalse();
+
     // The key, not the users screen's key, is what stops an account.
     $supervisor = userWithRole('area_supervisor', ['region_id' => placeIn($this->region, 'area')->id]);
     grantPermission($supervisor, 'manage_users');

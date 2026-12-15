@@ -84,7 +84,9 @@ it('brings an old database up to the matrix and leaves the association\'s own ed
 
     $deputyChair = t443Held('deputy_board_director');
     expect($deputyChair)->toBe(collect($matrix['deputy_board_director'])->sortKeys()->all())
-        ->and($deputyChair)->toHaveKey('approve_case')
+        // T-473 — the chairman's reads; his writes come under a delegation.
+        ->and($deputyChair)->toHaveKey('view_full_case')
+        ->and($deputyChair)->not->toHaveKey('approve_case')
         ->and($deputyChair)->not->toHaveKey('view_medical_details')
         ->and(Role::where('key', 'deputy_board_director')->value('is_read_only'))->toBeFalse();
 

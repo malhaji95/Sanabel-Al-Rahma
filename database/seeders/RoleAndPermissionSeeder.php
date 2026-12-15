@@ -156,10 +156,22 @@ class RoleAndPermissionSeeder extends Seeder
         // technical account and is still barred from opening a family file.
         'board_director' => 'all',
 
-        // 13 Oct 2026 — «مدير مجلس الأمناء ونائبه كامل البيانات». The deputy
-        // holds the same keys under their own name, as the deputy executive
-        // director does: a deputy is an account, not a shared login.
-        'deputy_board_director' => 'all',
+        /*
+         | 13 Oct 2026 — «مدير مجلس الأمناء ونائبه كامل البيانات»: the deputy
+         | reads everything the chairman reads, under his own name.
+         |
+         | T-473 — 15 December: «تكون صلاحيات نائب رئيس مجلس الأمناء مماثلة
+         | لصلاحيات رئيس مجلس الأمناء ضمن تفويض … مع إمكانية منحه صلاحيات
+         | إضافية محددة بموجب تفويض». So he no longer holds the chairman's
+         | writes of his own: his row is the chairman's read keys, and every
+         | write he uses comes from an open delegation (App\Models\Delegation).
+         | Not is_read_only, which would refuse the delegated writes as well.
+         */
+        'deputy_board_director' => [
+            'view_full_case' => 'all', 'view_masked_case' => 'all',
+            'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
+            'read_confidential_complaint' => 'all', 'view_impact_report' => 'all',
+        ],
 
         // The administrative sign-off at the end of the path. Reads widely,
         // approves, and touches neither the data entry nor the execution.
@@ -213,12 +225,12 @@ class RoleAndPermissionSeeder extends Seeder
             'edit_config' => 'all',
             'waive_conflict' => 'all',
             // T-432 — a question for the sharia committee is put by the two
-            // directors, their deputies, and the chairman with his deputy
-            // (who hold it through 'all').
+            // directors, their deputies, and the chairman (who holds it
+            // through 'all'; his deputy under a delegation, T-473).
             'refer_to_sharia' => 'all',
             // T-436 — item 24, the impact report: the director, his deputy,
-            // the board and finance. The chairman and his deputy hold it
-            // through 'all'.
+            // the board and finance. The chairman holds it through 'all',
+            // his deputy through his own row of reads.
             'view_impact_report' => 'all',
             // T-450 — stopping an account from an unusual-behaviour alert.
             // T-472 — and on every other path: the chairman (through 'all'),

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\BreakGlassGrant;
+use App\Models\Delegation;
 use App\Models\Permission;
 use App\Models\Region;
 use App\Models\Role;
@@ -33,8 +34,9 @@ class PermissionService
         /*
          | T-423 — reading an exception again after it ended. A write, so the
          | oversight committee, read-only by hard rule 1, reads the report and
-         | signs nothing in it; the chairman and his deputy hold it through
-         | 'all', and any other holder is the association's to name.
+         | signs nothing in it; the chairman holds it through 'all', his
+         | deputy under a delegation (T-473), and any other holder is the
+         | association's to name.
          */
         'review_exception',
         // T-250 — the area supervisor's step in the graduation policy.
@@ -239,7 +241,49 @@ class PermissionService
             return true;
         }
 
+        // T-473 — the chairman's keys his deputy holds while a delegation is
+        // open. Asked after the three refusals above, as the glass is, so a
+        // delegation widens the deputy and lifts no hard rule.
+        if (array_key_exists($permissionKey, $this->delegatedFor($user))) {
+            return true;
+        }
+
         return $this->brokeGlassFor($user, $permissionKey);
+    }
+
+    /**
+     * T-473 — key => scope, from every delegation open for this account now.
+     *
+     * Only the chairman's deputy can hold one (Delegation::HOLDER_ROLE), so
+     * every other account answers without a query. Held on the account for
+     * the length of its life, as the break-glass grants are.
+     *
+     * @return array<string,string>
+     */
+    private function delegatedFor(User $user): array
+    {
+        if (! $user->hasRole(Delegation::HOLDER_ROLE)) {
+            return [];
+        }
+
+        if ($user->delegatedKeys !== null) {
+            return $user->delegatedKeys;
+        }
+
+        $open = Delegation::query()
+            ->where('user_id', $user->getKey())
+            ->open()
+            ->with('grantedBy.role')
+            ->get();
+
+        $chairman = $open->isEmpty() ? [] : Delegation::chairmanKeys();
+        $keys = [];
+
+        foreach ($open as $delegation) {
+            $keys += $delegation->gives($chairman);
+        }
+
+        return $user->delegatedKeys = $keys;
     }
 
     /**
@@ -327,7 +371,13 @@ class PermissionService
             return null;
         }
 
-        return $this->permissionsFor($user)->get($permissionKey)?->pivot?->scope;
+        return $this->permissionsFor($user)->get($permissionKey)?->pivot?->scope
+            // T-473 — a key held by delegation carries the chairman's scope.
+            // Asked of has() only when delegated, so the hard rules still apply
+            // and no break-glass use is written down for a scope question.
+            ?? (array_key_exists($permissionKey, $this->delegatedFor($user)) && $this->has($user, $permissionKey)
+                ? $this->delegatedFor($user)[$permissionKey]
+                : null);
     }
 
     /**

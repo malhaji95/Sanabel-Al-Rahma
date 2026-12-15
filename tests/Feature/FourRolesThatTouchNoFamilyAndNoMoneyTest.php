@@ -324,11 +324,12 @@ it('lets the directors and the chairman refer a question, on the record', functi
         ->and(AuditLog::where('entity_type', ShariaReferral::class)->where('entity_id', $referral->id)
             ->where('action', 'created')->exists())->toBeTrue();
 
-    foreach (['executive_director', 'deputy_executive_director', 'board_director', 'deputy_board_director'] as $role) {
+    foreach (['executive_director', 'deputy_executive_director', 'board_director'] as $role) {
         expect(userWithRole($role)->can('create', ShariaReferral::class))->toBeTrue($role);
     }
 
-    foreach (['admin', 'council', 'complaints_officer', 'data_protection_officer', 'sharia_committee', 'delegate', 'integration'] as $role) {
+    // T-473 — the chairman's deputy, only under a delegation from him.
+    foreach (['deputy_board_director', 'admin', 'council', 'complaints_officer', 'data_protection_officer', 'sharia_committee', 'delegate', 'integration'] as $role) {
         expect(userWithRole($role)->can('create', ShariaReferral::class))->toBeFalse($role);
     }
 })->group('AUTH-01');

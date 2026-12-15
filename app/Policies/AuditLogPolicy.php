@@ -24,6 +24,10 @@ class AuditLogPolicy
         return $this->canWrite($user, 'manage_users')
             || $user->isAdmin()
             || $user->hasRole('council', 'board_director', 'oversight_director')
+            // T-473 — the chairman's deputy reads what the chairman reads, and
+            // his delegations are documented here («توثيق التفويض في السجل
+            // الرقابي»), so this is where he reads them.
+            || $user->hasRole('deputy_board_director')
             // T-432 — «مراقبة الوصول للبيانات ومتابعة مخالفات الخصوصية».
             // The reads, the extracts and the risk-flag rows are all here.
             || $user->hasRole('data_protection_officer');

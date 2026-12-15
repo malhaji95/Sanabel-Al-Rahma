@@ -236,10 +236,21 @@ class AuditLogResource extends Resource
     {
         $payload = static::shownPayload($row, $payload);
 
-        return $payload === null ? null : array_map(
-            fn ($value) => is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value,
-            $payload,
-        );
+        if ($payload === null) {
+            return null;
+        }
+
+        // T-473 — a field named in Arabic where the entity has the names
+        // (sanabel.audit.fields), its column name otherwise.
+        $labels = __('sanabel.audit.fields.'.class_basename((string) $row->entity_type));
+        $shown = [];
+
+        foreach ($payload as $key => $value) {
+            $label = is_array($labels) && isset($labels[$key]) ? $labels[$key] : $key;
+            $shown[$label] = is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value;
+        }
+
+        return $shown;
     }
 
     /*
