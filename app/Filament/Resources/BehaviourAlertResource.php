@@ -160,6 +160,10 @@ class BehaviourAlertResource extends Resource
     {
         $rows = UnusualBehaviour::matching($alert->rule, $alert->user_id, $alert->window_start, $alert->window_end)
             ->orderBy('created_at')
+            // T-490 — the log keeps whole seconds, so the rows of one burst
+            // tie, and the database returns ties in no promised order; the
+            // id keeps them in the order they were written.
+            ->orderBy('id')
             ->get(['id', 'action', 'entity_id', 'after_json', 'created_at']);
 
         // T-450 — through the reader's own region scope: a file outside it

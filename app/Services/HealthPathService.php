@@ -6,8 +6,6 @@ use App\Models\Beneficiary;
 use App\Models\Provider;
 use App\Models\Referral;
 use App\Models\ReferralRequest;
-use App\Models\Region;
-use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use App\Policies\BeneficiaryPolicy;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +62,7 @@ class HealthPathService
         // association's key, not the provider's.
         // payload carries the file number and the kind, never the words the
         // family wrote (rule 10).
-        foreach ($this->pathDesk($case) as $userId) {
+        foreach ($this->pathDesk() as $userId) {
             $this->notifications->send($userId, 'health_path_requested', [
                 'file_number' => $case->file_number,
             ]);
@@ -76,21 +74,21 @@ class HealthPathService
     /**
      * T-481 — who hears of a new asking: whoever issues the cards, and the
      * health path's own people, «مسؤول المسار الصحي مسؤول عن المسار كاملاً».
-     * The manager is the whole path; an officer works an area (T-448) and
-     * hears of the files in it.
+     *
+     * T-490 — T-481 told an officer only of the files in their own area, as
+     * T-448 had scoped them; T-472 took that scope away, «يكون نطاق اطلاعه …
+     * في كامل محافظة درعا، وكذلك مدير المسار الصحي». So every active officer
+     * hears of every asking, as the manager does, wherever the file is.
      *
      * @return list<int>
      */
-    private function pathDesk(Beneficiary $case): array
+    private function pathDesk(): array
     {
         $path = User::query()
             ->where('is_active', true)
             ->whereHas('role', fn ($q) => $q->whereIn('key', BeneficiaryPolicy::HEALTH_PATH_ROLES))
-            ->with('role')
-            ->get()
-            ->filter(fn (User $user) => ! RegionScope::limits($user)
-                || ($user->region_id && in_array((int) $case->region_id, Region::descendantIds($user->region_id), true)))
-            ->modelKeys();
+            ->pluck('id')
+            ->all();
 
         return array_values(array_unique([...User::holdersOf('issue_referral'), ...$path]));
     }

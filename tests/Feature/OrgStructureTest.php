@@ -40,13 +40,18 @@ it('gives the trustees chairman everything, and the technical account no family 
     // T-433 — every key but the medical details, which item 20 gave to the
     // readers it named and not to the chairman. T-442 — nor the family's
     // activation link, which item 15 gave to the delegate and «مسؤول البيانات».
-    foreach (array_diff(PermissionService::WRITE_PERMISSIONS, ['edit_medical_details', 'issue_family_activation']) as $key) {
+    // T-472 / T-490 — nor starting a stopped account again: «وتتم إعادة تفعيل
+    // الحسابات عن طريق مدير النظام», `reactivate_account`, the technical
+    // account's alone (PermissionService::ONLY_HELD_BY). He stops one.
+    foreach (array_diff(PermissionService::WRITE_PERMISSIONS, ['edit_medical_details', 'issue_family_activation', 'reactivate_account']) as $key) {
         expect($chair->can_($key))->toBeTrue("chairman should hold {$key}");
     }
 
     expect($chair->can_('edit_medical_details'))->toBeFalse()
         ->and($chair->can_('view_medical_details'))->toBeFalse()
-        ->and($chair->can_('issue_family_activation'))->toBeFalse();
+        ->and($chair->can_('issue_family_activation'))->toBeFalse()
+        ->and($chair->can_('suspend_account'))->toBeTrue()
+        ->and($chair->can_('reactivate_account'))->toBeFalse();
 
     // Unchanged by the new structure: the system administrator stays technical.
     expect(userWithRole('admin')->can('create', Beneficiary::class))->toBeFalse()

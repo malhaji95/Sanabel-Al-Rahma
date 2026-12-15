@@ -352,15 +352,24 @@ it('lets the deputy read the chairman\'s screens, and act on them only as a dele
         ->and(array_unique(t473Reads($this->deputy)))->toBe(['audit_log' => true])
         ->and(t473Acts($this->deputy, $access, $alert, $officer))->toBe($none);
 
-    // A full delegation: as the chairman.
+    /*
+     | T-473 / T-472 (T-490) — a full delegation: as the chairman, but for
+     | stopping an account. «تقتصر صلاحية إيقاف الحسابات على رئيس مجلس الأمناء
+     | والمدير التنفيذي ونائبه فقط»: `suspend_account` is held by those roles
+     | alone (PermissionService::ONLY_HELD_BY), and a delegation lifts no
+     | ceiling, so the deputy is never handed it, by «all» or by name.
+     */
     $full = delegate();
-    expect(t473Acts($this->deputy, $access, $alert, $officer))->toBe($all);
+    expect(t473Acts($this->deputy, $access, $alert, $officer))->toBe(array_merge($all, ['suspend_account' => false]));
     $full->update(['revoked_at' => now(), 'revoked_by' => $this->chairman->id]);
 
+    expect(fn () => delegate(['permission_keys' => ['suspend_account']]))
+        ->toThrow(DelegationRefused::class, __('sanabel.delegation.beyond_deputy'));
+
     // A subset: those keys and no other.
-    delegate(['permission_keys' => ['suspend_account'], 'expires_at' => now()->addDay()]);
+    delegate(['permission_keys' => ['manage_users'], 'expires_at' => now()->addDay()]);
     expect(t473Acts($this->deputy, $access, $alert, $officer))
-        ->toBe(['review_exception' => false, 'suspend_account' => true, 'manage_users' => false]);
+        ->toBe(['review_exception' => false, 'suspend_account' => false, 'manage_users' => true]);
 
     // After its end: nothing, and the reading stays.
     $this->travel(2)->days();

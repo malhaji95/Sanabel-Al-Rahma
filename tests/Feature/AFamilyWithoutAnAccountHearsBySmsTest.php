@@ -295,18 +295,25 @@ it('tells nobody when nobody is recorded as raising the transfer', function () {
 
 // Point 4 — health_path_requested reaches the health path.
 
-it('tells the health path manager and the officer of the file’s area of a new asking', function () {
+/*
+ | T-490 — T-481 told the officer of the file's area and not an officer of
+ | another; T-472 made the officer governorate-wide, «يكون نطاق اطلاعه … في
+ | كامل محافظة درعا، وكذلك مدير المسار الصحي». Every officer hears of every
+ | asking now, wherever their account was placed; a stopped account does not.
+ */
+it('tells the health path manager and every health path officer of a new asking', function () {
     $file = t481File();
     $manager = userWithRole('health_path_manager');
     $officer = userWithRole('health_path_officer', ['region_id' => $this->region->id]);
-    $away = userWithRole('health_path_officer', ['region_id' => regionWithRates()->id]);
+    $elsewhere = userWithRole('health_path_officer', ['region_id' => regionWithRates()->id]);
+    $stopped = userWithRole('health_path_officer', ['is_active' => false]);
     $issuer = userWithRole('case_officer');
 
     app(HealthPathService::class)->apply($file, 'doctor');
 
     $told = AppNotification::where('template_key', 'health_path_requested')->where('channel', 'in_app')->pluck('recipient_id')->all();
-    expect($told)->toContain($manager->id)->toContain($officer->id)->toContain($issuer->id)
-        ->not->toContain($away->id);
+    expect($told)->toContain($manager->id)->toContain($officer->id)->toContain($elsewhere->id)->toContain($issuer->id)
+        ->not->toContain($stopped->id);
 });
 
 // Point 5 — security_alert in words.

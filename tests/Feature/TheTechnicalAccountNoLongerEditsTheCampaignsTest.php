@@ -56,7 +56,10 @@ it('leaves the campaigns with the roles that held them before T-457', function (
         ->filter(fn (array $grants) => isset($grants['manage_campaigns']))
         ->keys()->sort()->values()->all();
 
-    expect($holders)->toBe(['board_director', 'deputy_board_director', 'deputy_executive_director', 'executive_director']);
+    // T-472 / T-473 (T-490) — the chairman's deputy held the key before
+    // T-457, and T-473 took every write off his row: he edits a campaign
+    // only under a delegation from the chairman, who holds it.
+    expect($holders)->toBe(['board_director', 'deputy_executive_director', 'executive_director']);
 
     $director = userWithRole('executive_director');
     $campaign = Campaign::factory()->create(['title_ar' => 'تدفئة الشتاء']);

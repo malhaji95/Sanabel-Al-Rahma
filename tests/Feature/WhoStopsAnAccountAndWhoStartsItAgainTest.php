@@ -9,6 +9,7 @@ use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Filament\Resources\UserResource\Pages\ViewUser;
 use App\Models\AuditLog;
 use App\Models\BehaviourAlert;
+use App\Models\Delegation;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -127,10 +128,26 @@ it('lets the technical account switch a stopped account back on, on the record, 
         ->and($row->after_json['is_active'] ?? null)->toBeTrue();
 })->group('AUTH-01');
 
-it('leaves the chairman\'s deputy, who edits accounts, neither way', function () {
+/*
+ | T-472 / T-473 (T-490) — the deputy edited accounts from his own row when
+ | T-472 was written; T-473 left that row the chairman's reads, so he opens no
+ | account form at all without a delegation. Under a delegation of every key
+ | he edits accounts as the chairman does, and still switches none off (a
+ | delegation hands out no key outside his ceiling) and none back on.
+ */
+it('leaves the chairman\'s deputy, who edits accounts only under a delegation, neither way', function () {
+    $chairman = userWithRole('board_director');
     $deputy = userWithRole('deputy_board_director');
     $active = userWithRole('case_officer');
     $stopped = userWithRole('case_officer', ['is_active' => false]);
+
+    t472EditUser($deputy, $active)->assertForbidden();
+
+    Delegation::create([
+        'user_id' => $deputy->id, 'granted_by' => $chairman->id, 'permission_keys' => null,
+        'reason_ar' => 'سفر رئيس مجلس الأمناء أسبوعين', 'starts_at' => now(), 'expires_at' => now()->addDays(14),
+    ]);
+    $deputy->forgetGrants();
 
     t472EditUser($deputy, $active)->assertFormFieldIsDisabled('is_active')->fillForm(['is_active' => false])->call('save');
     t472EditUser($deputy, $stopped)->assertFormFieldIsDisabled('is_active')->fillForm(['is_active' => true])->call('save');
