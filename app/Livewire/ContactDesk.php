@@ -248,7 +248,8 @@ class ContactDesk extends Component
     public function render()
     {
         return view('livewire.contact-desk', [
-            'categories' => __('sanabel.complaint_category'),
+            // T-486 — an ambassador's objection is filed from their own page.
+            'categories' => array_diff_key(__('sanabel.complaint_category'), [Complaint::AMBASSADOR_POINTS_CATEGORY => true]),
             'roles' => __('sanabel.complaint_role'),
             'channels' => $this->channels(),
             // T-122 — the words under the desk are rows the association edits.

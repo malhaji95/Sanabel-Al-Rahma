@@ -9,18 +9,13 @@ use Livewire\Livewire;
 
 /*
  | T-365 — the ambassador's own page: their link, its code, and what it
- | brought — as a count.
+ | brought.
  |
- | Two display rules, and both were fixed in our reading before any of this
- | was built, because both are the kind a page breaks by accident:
- |
- |   · counts, never points. The sunbula and the levels wait on values the
- |     association has not set, and a number shown before its rule exists is
- |     a number somebody acts on.
- |   · «لا تفاصيل دفع فردية للسفير اطلاقا». An ambassador is told how many
- |     people gave through their link. Who they are, what each gave and when
- |     are not theirs — and a count below three is a sentence about one of
- |     them, so it is withheld rather than shown exactly.
+ | T-486 — stage two put the points on it (V4.1 interface أ), and the rule
+ | that stays is «لا تفاصيل دفع فردية للسفير اطلاقا». An ambassador is told how
+ | many people gave through their link and what they gave together. Who they
+ | are, what each gave and when are not theirs — and a figure below three
+ | donors is a sentence about one of them, so it is withheld rather than shown.
  */
 
 beforeEach(function () {
@@ -36,7 +31,7 @@ beforeEach(function () {
     $this->ambassador->update(['status' => Ambassador::ACTIVE, 'activated_at' => now()]);
 });
 
-/** Donations brought in by this ambassador's link, one donor each. */
+/** Confirmed donations brought in by this ambassador's link, one donor each. */
 function bringThroughTheLink(int $howMany): void
 {
     foreach (range(1, $howMany) as $i) {
@@ -55,6 +50,8 @@ function bringThroughTheLink(int $howMany): void
             'subject_type' => Ambassador::class,
             'subject_id' => test()->ambassador->getKey(),
         ]);
+
+        app(DonationService::class)->verify($donation, null);
     }
 }
 
@@ -103,10 +100,10 @@ it('withholds a count that is about one person', function () {
     $page = theAmbassadorsPage();
 
     expect($page->viewData('donors'))->toBeNull()
-        ->and($page->viewData('donations'))->toBeNull();
+        ->and($page->viewData('giving'))->toBeNull();
 
     $page->assertSee(__('sanabel.ambassador.too_few', ['count' => AmbassadorPage::FEWEST_SHOWN]))
-        ->assertDontSee(__('sanabel.ambassador.donors_brought'))
+        ->assertDontSee('20,000')
         // Two people reached is not nobody reached.
         ->assertDontSee(__('sanabel.ambassador.none_yet'));
 });
@@ -117,13 +114,13 @@ it('shows the count once there are enough of them', function () {
     $page = theAmbassadorsPage();
 
     expect($page->viewData('donors'))->toBe(4)
-        ->and($page->viewData('donations'))->toBe(4);
+        ->and($page->viewData('giving'))->toBe(40_000);
 
-    $page->assertSee(__('sanabel.ambassador.donors_brought'))
+    $page->assertSee('40,000')
         ->assertDontSee(__('sanabel.ambassador.too_few', ['count' => AmbassadorPage::FEWEST_SHOWN]));
 });
 
-it('counts a donor who gave twice as one donor and two gifts', function () {
+it('counts a donor who gave three times as one donor, and withholds their total', function () {
     // The count is of people reached, which is what an ambassador does.
     $donor = Donor::create(['name_ar' => 'متبرع متكرر', 'email' => 'twice@example.test']);
 
@@ -141,13 +138,17 @@ it('counts a donor who gave twice as one donor and two gifts', function () {
             'subject_type' => Ambassador::class,
             'subject_id' => $this->ambassador->getKey(),
         ]);
+
+        app(DonationService::class)->verify($donation, null);
     }
 
     $page = theAmbassadorsPage();
 
-    // One donor is below the floor, so it is withheld; the gifts are not.
+    // One donor is below the floor: their count and what they gave together
+    // are both a sentence about one person.
     expect($page->viewData('donors'))->toBeNull()
-        ->and($page->viewData('donations'))->toBe(3);
+        ->and($page->viewData('giving'))->toBeNull();
+    $page->assertDontSee('30,000');
 });
 
 it('credits nothing another ambassador brought', function () {
@@ -173,7 +174,8 @@ it('credits nothing another ambassador brought', function () {
         'subject_id' => $other->getKey(),
     ]);
 
-    expect(theAmbassadorsPage()->viewData('donations'))->toBeNull();
+    expect(theAmbassadorsPage()->viewData('donors'))->toBeNull()
+        ->and(theAmbassadorsPage()->viewData('giving'))->toBeNull();
 });
 
 it('never names a donor, an amount or a date', function () {
@@ -186,15 +188,21 @@ it('never names a donor, an amount or a date', function () {
     }
 });
 
-it('shows no points, because the rule behind one does not exist yet', function () {
+it('carries no payment detail and no donor identity, in its code as on its screen', function () {
+    /*
+     | T-486 — the stage-one guard said «no points», because there was no
+     | rule behind one. There is now (V4.1 §09, §11), so the guard becomes
+     | the rule that stays: nothing on this page reads who a donor is or a
+     | single payment's details.
+     */
     $source = file_get_contents(resource_path('views/livewire/ambassador-page.blade.php'))
         .file_get_contents(app_path('Livewire/AmbassadorPage.php'));
 
     $code = preg_replace(['~/\*.*?\*/~s', '~\{\{--.*?--\}\}~s', '~//[^\n]*~'], '', $source);
 
-    expect($code)->not->toContain('points')
-        ->and($code)->not->toContain('سنبلة')
-        ->and($code)->not->toContain('نقاط');
+    foreach (['name_ar', 'email', 'phone', 'wallet', 'transaction_ref', 'receipt', 'verified_at', "'amount'"] as $private) {
+        expect($code)->not->toContain($private);
+    }
 });
 
 it('tells a suspended ambassador where they stand', function () {

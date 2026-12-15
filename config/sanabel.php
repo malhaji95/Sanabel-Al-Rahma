@@ -625,6 +625,19 @@ return [
         'ambassador_instalment_months' => 12,
 
         /*
+         | T-486 — §11 «كل 100 نقطة مؤكدة = سنبلة كاملة … فضي 500، ذهبي 1,000،
+         | بلاتيني 2,000 نقطة», and §14 «الاعتراض خلال 30 يومًا، رد مستهدف 10
+         | أيام عمل». The objection's ten working days are the complaints
+         | desk's own clock, under the category «نقاط السفير».
+         */
+        'ambassador_sunbula_points' => 100,
+        'ambassador_level_silver' => 500,
+        'ambassador_level_gold' => 1000,
+        'ambassador_level_platinum' => 2000,
+        'ambassador_objection_days' => 30,
+        'complaint_due_working_days_ambassador_points' => 10,
+
+        /*
          | T-442 — «الرابط بيضل صالح 7 ايام» (item 13). And the wrong tries a
          | link takes before it closes: four digits are ten thousand guesses,
          | so five is a starting value the association may lower or raise.

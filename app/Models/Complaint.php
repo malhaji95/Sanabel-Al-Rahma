@@ -23,7 +23,13 @@ class Complaint extends Model
     public const CATEGORIES = [
         'service', 'delegate', 'payment', 'other',
         'inquiry', 'technical', 'suggestion', 'partnership', 'volunteering', 'confidential',
+        // T-486 — an ambassador's objection to their points (V4.1 §14), filed
+        // from the ambassador's own page, never offered on the contact desk.
+        'ambassador_points',
     ];
+
+    /** T-486 — the kind an ambassador files against their own points. */
+    public const AMBASSADOR_POINTS_CATEGORY = 'ambassador_points';
 
     /** The one kind that is also a wall: see `is_confidential`. */
     public const CONFIDENTIAL_CATEGORY = 'confidential';

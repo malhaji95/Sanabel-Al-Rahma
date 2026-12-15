@@ -44,12 +44,23 @@ class ComplaintEscalation
      | one, or a priority with no setting of its own, keeps the one window
      | every ticket had before.
      */
-    public static function dueWorkingDays(?string $priority = null): int
+    public static function dueWorkingDays(?string $priority = null, ?string $category = null): int
     {
         $base = (int) Setting::value(
             'complaint_due_working_days',
             config('sanabel.setting_defaults.complaint_due_working_days')
         );
+
+        /*
+         | T-486 — a category with a window of its own: an ambassador's
+         | objection is answered in ten working days (V4.1 §14), whatever
+         | priority the desk sets.
+         */
+        $own = 'complaint_due_working_days_'.$category;
+
+        if ($category !== null && config()->has('sanabel.setting_defaults.'.$own)) {
+            return (int) Setting::value($own, config('sanabel.setting_defaults.'.$own));
+        }
 
         if (! $priority) {
             return $base;
@@ -77,7 +88,7 @@ class ComplaintEscalation
                 $from = $complaint->appealed_at ?? $complaint->created_at;
 
                 return $from
-                    && $this->windows->dueAt($from, static::dueWorkingDays($complaint->priority))->isPast();
+                    && $this->windows->dueAt($from, static::dueWorkingDays($complaint->priority, $complaint->category))->isPast();
             });
     }
 
@@ -136,7 +147,7 @@ class ComplaintEscalation
                 'entity_type' => Complaint::class,
                 'entity_id' => $complaint->getKey(),
                 'after_json' => [
-                    'due_working_days' => static::dueWorkingDays($complaint->priority),
+                    'due_working_days' => static::dueWorkingDays($complaint->priority, $complaint->category),
                     'alerted' => count($owner),
                     'escalated' => count($desk),
                 ],

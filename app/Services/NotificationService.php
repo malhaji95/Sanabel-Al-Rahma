@@ -63,6 +63,8 @@ class NotificationService
         'url',
         // T-484 — «يستلم نيابة عن القاصرين», or nothing.
         'on_behalf',
+        // T-486 — an ambassador's level, by its name: silver, gold, platinum.
+        'level',
     ];
 
     /**

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\AmbassadorPoints;
 use App\Services\CoverageService;
 use App\Services\ProgressBand;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -194,6 +195,9 @@ class Campaign extends Model
 
         if ($this->status === 'active' && $raised >= $this->goal_amount) {
             $this->forceFill(['status' => 'funded'])->save();
+
+            // T-486 — the ambassadors who shared it are told it is funded.
+            app(AmbassadorPoints::class)->noticeFunded($this);
 
             return;
         }

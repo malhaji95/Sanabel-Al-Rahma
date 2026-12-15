@@ -48,6 +48,8 @@ class ManageSettings extends Page implements HasForms
         'ambassador_unit',
         'ambassador_referral_days',
         'ambassador_instalment_months',
+        // T-486 — a sunbula of no points would be a division by nothing.
+        'ambassador_sunbula_points',
     ];
 
     /**
