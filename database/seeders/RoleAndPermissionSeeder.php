@@ -171,6 +171,8 @@ class RoleAndPermissionSeeder extends Seeder
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
             'read_confidential_complaint' => 'all', 'view_impact_report' => 'all',
+            // T-487 — the volunteer directory the chairman reads.
+            'view_volunteers' => 'all',
         ],
 
         // The administrative sign-off at the end of the path. Reads widely,

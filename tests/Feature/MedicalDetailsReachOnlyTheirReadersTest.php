@@ -116,8 +116,9 @@ it('gives the medical keys to the readers item 20 names, and to nobody through �
         // The chairman keeps everything else he held. T-442 — less the
         // family's activation link, which item 15 gave to two roles only.
         // T-472 — and less starting a stopped account again, the technical
-        // account's alone.
-        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 4);
+        // account's alone. T-487 — and less the volunteer check, which ت04
+        // gave to «مسؤول البيانات».
+        ->and(count(t433Grants('board_director')))->toBe(Permission::count() - 5);
 
     $panel = Filament::getPanel('admin');
 
