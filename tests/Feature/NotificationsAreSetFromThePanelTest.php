@@ -303,10 +303,13 @@ it('does not send a row queued before its template or its channel was switched o
     t480Template('disbursement_to_confirm')->update(['enabled' => false]);
 
     foreach (AppNotification::query()->where('template_key', 'disbursement_to_confirm')->get() as $row) {
-        expect(app(NotificationService::class)->deliver($row))->toBeFalse();
+        // T-481 — the in-app row is already in the inbox and is not refused
+        // after the fact; the channels that send are.
+        expect(app(NotificationService::class)->deliver($row))->toBe($row->channel === 'in_app');
     }
 
-    expect(AppNotification::query()->where('template_key', 'disbursement_to_confirm')->pluck('last_error', 'status')->all())->toBe(['failed' => 'template_off']);
+    expect(AppNotification::query()->where('template_key', 'disbursement_to_confirm')->where('channel', '!=', 'in_app')->pluck('last_error', 'status')->all())->toBe(['failed' => 'template_off'])
+        ->and(AppNotification::query()->where('template_key', 'disbursement_to_confirm')->where('channel', 'in_app')->value('status'))->toBe('sent');
     Http::assertNothingSent();
 
     // A channel taken off: that row alone is stopped.

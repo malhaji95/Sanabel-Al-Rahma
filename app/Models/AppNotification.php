@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\RegionScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,8 @@ class AppNotification extends Model
         'channel', 'recipient_id', 'template_key', 'payload_json', 'status', 'sent_at', 'read_at',
         // T-469 — a message about a card, to somebody with no account.
         'gift_id',
+        // T-481 — a message to a family with no active account, and what it is about.
+        'beneficiary_id', 'event_ref',
     ];
 
     protected $casts = [
@@ -44,6 +47,18 @@ class AppNotification extends Model
     public function gift(): BelongsTo
     {
         return $this->belongsTo(Gift::class)->withTrashed();
+    }
+
+    /**
+     * T-481 — the file a message is addressed to when the family has no
+     * active account. Read past the region scope and with trashed rows: the
+     * sender runs for nobody in particular, and a failed send still shows
+     * what it was about. Who may see the row is the failures screen's own
+     * question, asked through the file's region.
+     */
+    public function beneficiary(): BelongsTo
+    {
+        return $this->belongsTo(Beneficiary::class)->withoutGlobalScope(RegionScope::class)->withTrashed();
     }
 
     /**

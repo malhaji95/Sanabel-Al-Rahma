@@ -239,7 +239,8 @@ class SponsorshipService
                 $this->notifications->send(
                     $sponsorship->donor->user_id,
                     'sponsorship_lapsed',
-                    ['id' => $sponsorship->getKey()],
+                    // T-481 — the number of unpaid instalments that lapses one, as set.
+                    ['id' => $sponsorship->getKey(), 'count' => $lapseAfter],
                 );
 
                 $lapsed++;

@@ -6,7 +6,10 @@ use App\Models\Beneficiary;
 use App\Models\Provider;
 use App\Models\Referral;
 use App\Models\ReferralRequest;
+use App\Models\Region;
+use App\Models\Scopes\RegionScope;
 use App\Models\User;
+use App\Policies\BeneficiaryPolicy;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,13 +64,35 @@ class HealthPathService
         // association's key, not the provider's.
         // payload carries the file number and the kind, never the words the
         // family wrote (rule 10).
-        foreach (User::holdersOf('issue_referral') as $userId) {
+        foreach ($this->pathDesk($case) as $userId) {
             $this->notifications->send($userId, 'health_path_requested', [
                 'file_number' => $case->file_number,
             ]);
         }
 
         return $request;
+    }
+
+    /**
+     * T-481 — who hears of a new asking: whoever issues the cards, and the
+     * health path's own people, «مسؤول المسار الصحي مسؤول عن المسار كاملاً».
+     * The manager is the whole path; an officer works an area (T-448) and
+     * hears of the files in it.
+     *
+     * @return list<int>
+     */
+    private function pathDesk(Beneficiary $case): array
+    {
+        $path = User::query()
+            ->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->whereIn('key', BeneficiaryPolicy::HEALTH_PATH_ROLES))
+            ->with('role')
+            ->get()
+            ->filter(fn (User $user) => ! RegionScope::limits($user)
+                || ($user->region_id && in_array((int) $case->region_id, Region::descendantIds($user->region_id), true)))
+            ->modelKeys();
+
+        return array_values(array_unique([...User::holdersOf('issue_referral'), ...$path]));
     }
 
     /**
@@ -128,10 +153,12 @@ class HealthPathService
 
             // The household is told that their card is waiting, and the code
             // is not in the message: they read it on their own page.
-            $this->notifications->send(
-                $request->beneficiary->user_id,
+            // T-481 — a family with no active account by SMS to its file.
+            $this->notifications->toFamily(
+                $request->beneficiary,
                 'health_path_issued',
                 ['file_number' => $request->beneficiary->file_number],
+                'referral_request:'.$request->getKey(),
             );
 
             return $referral;
@@ -156,10 +183,11 @@ class HealthPathService
             'handled_at' => now(),
         ])->save();
 
-        $this->notifications->send(
-            $request->beneficiary->user_id,
+        $this->notifications->toFamily(
+            $request->beneficiary,
             'health_path_declined',
             ['file_number' => $request->beneficiary->file_number],
+            'referral_request:'.$request->getKey(),
         );
 
         return $request->refresh();

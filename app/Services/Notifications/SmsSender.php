@@ -33,6 +33,8 @@ final class SmsSender implements ChannelSender
         $number = match (true) {
             $notification->recipient !== null => $service->smsNumberFor($notification->recipient),
             $notification->gift !== null => $service->smsNumberForGift($notification->gift, $notification->template_key),
+            // T-481 — a family with no active account, on its file's phone.
+            $notification->beneficiary !== null => $service->smsNumberForFile($notification->beneficiary),
             default => null,
         };
 

@@ -134,6 +134,54 @@ class NotificationService
         }
     }
 
+    /**
+     * T-481 — a notice addressed to a family.
+     *
+     * A family with an active account hears it there, as any account does.
+     * A family with none — never activated, or switched off — used to hear
+     * nothing, because there was nobody to address. It now gets one SMS
+     * row addressed to the file, while the template is on and goes by SMS,
+     * MTN is on, and the file's phone is a Syrian mobile. The number is read
+     * again when the row is sent and never written on it (rule 10).
+     *
+     * `$event` names what the message is about (a transfer, a request, a
+     * complaint): the unique index on the row and the insert that yields to
+     * it keep a repeated step from texting the family twice about one thing.
+     */
+    public function toFamily(?Beneficiary $file, string $templateKey, array $payload, string $event): void
+    {
+        if (! $file) {
+            return;
+        }
+
+        $account = $file->user_id ? User::query()->find($file->user_id) : null;
+
+        if ($account?->is_active) {
+            $this->send($account->getKey(), $templateKey, $payload);
+
+            return;
+        }
+
+        $template = NotificationTemplate::for($templateKey);
+
+        if (! $template || ! $template->sends() || ! $template->allows('sms')
+            || ! MtnSms::enabled() || $this->smsNumberForFile($file) === null) {
+            return;
+        }
+
+        AppNotification::query()->insertOrIgnore([
+            'channel' => 'sms',
+            'recipient_id' => null,
+            'beneficiary_id' => $file->getKey(),
+            'event_ref' => $event,
+            'template_key' => $templateKey,
+            'payload_json' => json_encode(array_intersect_key($payload, array_flip(self::SAFE_KEYS)), JSON_UNESCAPED_UNICODE),
+            'status' => 'queued',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     public static function sender(string $channel): ChannelSender
     {
         return app(self::SENDERS[$channel]);
@@ -185,7 +233,7 @@ class NotificationService
             return false;
         }
 
-        $notification = AppNotification::query()->with(['recipient', 'gift'])->findOrFail($notification->getKey());
+        $notification = AppNotification::query()->with(['recipient', 'gift', 'beneficiary'])->findOrFail($notification->getKey());
         $attempts = $notification->attempts;
 
         if (! isset(self::SENDERS[$notification->channel])) {
@@ -198,10 +246,14 @@ class NotificationService
          | that the notice should stop, and a row waiting for a retry would
          | otherwise go out after it. Refused for good, with the reason on
          | the failures screen. The mandatory alerts are sent whatever.
+         |
+         | T-481 — on the channels that send. An in-app row is the notice
+         | itself, already in its reader's inbox: it is not refused after
+         | the fact.
          */
         $template = NotificationTemplate::for((string) $notification->template_key);
 
-        if ($template && ! $template->mandatory()
+        if ($template && ! $template->mandatory() && $notification->channel !== 'in_app'
             && (! $template->sends() || ! $template->carries($notification->channel, $notification->recipient_id === null))) {
             return $this->refused($notification, $attempts, 'template_off', final: true);
         }
@@ -255,6 +307,20 @@ class NotificationService
         }
 
         return blank($phone) ? null : (string) $phone;
+    }
+
+    /**
+     * T-481 — the number a message to a family with no active account goes
+     * to: the phone on its file, decrypted here, if it is a Syrian mobile.
+     */
+    public function smsNumberForFile(Beneficiary $file): ?string
+    {
+        try {
+            return MtnSms::number($file->phone_encrypted);
+        } catch (Throwable) {
+            // A value that no longer decrypts is no number to send to.
+            return null;
+        }
     }
 
     /**
@@ -325,6 +391,15 @@ class NotificationService
             $replace[':'.$key] = (string) $value;
         }
 
+        // T-481 — a lapse notice written before the count was carried reads
+        // the number the setting holds now rather than a bare «:count».
+        if ($notification->template_key === 'sponsorship_lapsed' && ! isset($payload['count'])) {
+            $replace[':count'] = (string) Setting::value(
+                'sponsorship_lapse_after_unpaid',
+                config('sanabel.setting_defaults.sponsorship_lapse_after_unpaid')
+            );
+        }
+
         // T-469 — a gift notice written before its link was carried kept the
         // card's token as `ref`, so its link is rebuilt from it; anything else
         // points to the sign-in, where the giver's cards are.
@@ -334,6 +409,12 @@ class NotificationService
         }
 
         $replace += [':url' => route('login')];
+
+        // T-481 — the kind of change in words, not the class and event it was
+        // recorded under (`User.updated`). Rows written before are read the same.
+        if ($notification->template_key === 'security_alert' && isset($payload['ref'])) {
+            $replace[':ref'] = SecurityAlerts::label((string) $payload['ref']);
+        }
 
         // T-480 — the text the association set for the template, or the default.
         $template = NotificationTemplate::for((string) $notification->template_key);

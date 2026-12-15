@@ -56,12 +56,15 @@ class AppNotificationResource extends Resource
      * addressed to people placed in its own subtree, asked through the
      * recipient's region. A recipient with no region (a donor) is outside
      * every subtree, and a limited account with no region sees nothing.
+     *
+     * T-481 — a message to a family with no active account is addressed to
+     * its file, and is seen by whoever's subtree holds the file.
      */
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
             ->whereIn('status', ['retrying', 'failed'])
-            ->with('recipient');
+            ->with(['recipient', 'beneficiary']);
 
         $user = auth()->user();
 
@@ -73,8 +76,11 @@ class AppNotificationResource extends Resource
             return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereHas('recipient', fn (Builder $q) => $q
-            ->whereIn('region_id', Region::descendantIds($user->region_id)));
+        $regions = Region::descendantIds($user->region_id);
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereHas('recipient', fn (Builder $q) => $q->whereIn('region_id', $regions))
+            ->orWhereHas('beneficiary', fn (Builder $q) => $q->whereIn('region_id', $regions)));
     }
 
     public static function table(Table $table): Table
@@ -98,6 +104,8 @@ class AppNotificationResource extends Resource
                     // T-469 — a message about a gift card to somebody with no
                     // account is named by who they are to the card, not by name.
                     ->state(fn (AppNotification $record): ?string => $record->recipient?->name ?? match (true) {
+                        // T-481 — a family with no active account, never by name.
+                        $record->beneficiary_id !== null => __('sanabel.notification_delivery.family_no_account'),
                         $record->gift_id === null => null,
                         $record->template_key === 'gift_card_to_recipient' => __('sanabel.notification_delivery.gift_recipient'),
                         default => __('sanabel.notification_delivery.gift_giver'),

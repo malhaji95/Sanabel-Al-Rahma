@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Beneficiary;
 use App\Models\Complaint;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -37,7 +38,7 @@ class ComplaintService
      *
      * @param  array<string, mixed>  $data
      */
-    public function file(array $data, ?UploadedFile $attachment = null, ?User $actor = null): Complaint
+    public function file(array $data, ?UploadedFile $attachment = null, ?User $actor = null, ?Beneficiary $family = null): Complaint
     {
         $subject = trim((string) ($data['subject_ar'] ?? ''));
         $body = trim((string) ($data['body_ar'] ?? ''));
@@ -60,7 +61,7 @@ class ComplaintService
             throw new RuntimeException(__('sanabel.complaints.contact_required'));
         }
 
-        return DB::transaction(function () use ($data, $subject, $body, $category, $phone, $email, $attachment, $actor) {
+        return DB::transaction(function () use ($data, $subject, $body, $category, $phone, $email, $attachment, $actor, $family) {
             $complaint = Complaint::create([
                 'reference_no' => Complaint::nextReference(),
                 'submitted_by' => $actor?->getKey(),
@@ -89,8 +90,29 @@ class ComplaintService
                 $complaint->forceFill(['attachment_media_id' => $media->getKey()])->save();
             }
 
+            $this->acknowledge($complaint, $actor, $family);
+
             return $complaint->refresh();
         });
+    }
+
+    /**
+     * T-481 — `complaint_received` to whoever filed it: the family's own
+     * complaint to the family (by SMS to its file when it has no active
+     * account), any other to the account that filed it. A visitor with no
+     * account reads the reference on the page that took the complaint.
+     * The message carries the reference and nothing else (rule 10).
+     */
+    private function acknowledge(Complaint $complaint, ?User $actor, ?Beneficiary $family): void
+    {
+        $payload = ['reference_no' => $complaint->reference_no];
+        $notifications = app(NotificationService::class);
+
+        if ($family) {
+            $notifications->toFamily($family, 'complaint_received', $payload, 'complaint:'.$complaint->getKey());
+        } elseif ($actor) {
+            $notifications->send($actor->getKey(), 'complaint_received', $payload);
+        }
     }
 
     /**

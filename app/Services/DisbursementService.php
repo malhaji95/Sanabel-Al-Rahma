@@ -668,14 +668,18 @@ class DisbursementService
          | own recording of 28 October — «تم تحويل لك مثلا مبلغ, كل فقير
          | حسب المبلغ اللي له» — and they are right: a household cannot
          | confirm a sum nobody told them.
+         |
+         | T-481 — and a family with no active account hears it too, by SMS
+         | to the phone on its file, once for this transfer.
          */
-        $this->notifications->send(
-            $disbursement->beneficiary?->user_id,
+        $this->notifications->toFamily(
+            $disbursement->beneficiary,
             'disbursement_to_confirm',
             [
                 'file_number' => $disbursement->beneficiary?->file_number,
                 'amount' => number_format($disbursement->amount).' '.Money::short($disbursement->currency),
             ],
+            'disbursement:'.$disbursement->getKey(),
         );
 
         return $disbursement->refresh();
@@ -949,6 +953,19 @@ class DisbursementService
             'beneficiary_responded_at' => now(),
         ])->save();
 
+        /*
+         | T-481 — the account that raised this line (the data desk) hears
+         | that the family confirmed it: it is the desk that follows the line
+         | up (T-214). A line with nobody recorded as raising it tells nobody.
+         */
+        if ($disbursement->confirmed_by) {
+            $this->notifications->send(
+                $disbursement->confirmed_by,
+                'delivery_confirmed',
+                ['file_number' => $disbursement->beneficiary?->file_number],
+            );
+        }
+
         return $disbursement->refresh();
     }
 
@@ -977,11 +994,12 @@ class DisbursementService
              | a disputed transfer drew `sanabel.complaint_status.open` on
              | the panel where a status should be.
              */
+            // T-481 — the family's own complaint: its acknowledgement goes to the file.
             $complaint = app(ComplaintService::class)->file([
                 'subject_ar' => __('sanabel.disbursement.dispute_subject'),
                 'body_ar' => $reasonAr,
                 'category' => 'payment',
-            ], actor: $family);
+            ], actor: $family, family: $disbursement->beneficiary);
 
             $disbursement->forceFill([
                 'status' => 'disputed',

@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\BreakGlassGrant;
+use App\Models\Media;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * T-95 — OPS-03. The audit log told nobody.
@@ -37,17 +40,17 @@ class SecurityAlerts
      */
     public const WATCHED = [
         // Who may do what, and whether an account works at all.
-        \App\Models\User::class => ['role_id', 'is_active', 'region_id', 'password', 'two_factor_secret'],
+        User::class => ['role_id', 'is_active', 'region_id', 'password', 'two_factor_secret'],
         // One row changes a rule for everybody, without a deploy to review it.
-        \App\Models\Setting::class => [],
+        Setting::class => [],
         // What is kept of a family, and what is destroyed of it.
-        \App\Models\Media::class => ['deleted_at'],
+        Media::class => ['deleted_at'],
         /*
          | T-418 — emergency access, when it is opened and when it is closed
          | early. Its use is already written row by row (break_glass_used);
          | what nobody was told is that the glass had been broken at all.
          */
-        \App\Models\BreakGlassGrant::class => ['revoked_at'],
+        BreakGlassGrant::class => ['revoked_at'],
     ];
 
     public function __construct(private readonly NotificationService $notifications) {}
@@ -69,6 +72,26 @@ class SecurityAlerts
                 'id' => $entry->entity_id,
             ]);
         }
+    }
+
+    /**
+     * T-481 — the alert's `ref` (`User.updated`) as the reader says it:
+     * «تعديل حساب مستخدم». The words are in lang/ar, by kind of record and
+     * by action; a pair the file does not name reads as a change to a
+     * watched record. Nothing about the record itself (rule 10).
+     */
+    public static function label(string $ref): string
+    {
+        [$entity, $action] = array_pad(explode('.', $ref, 2), 2, '');
+
+        $entityKey = 'sanabel.security_alert_ref.entities.'.$entity;
+        $actionKey = 'sanabel.security_alert_ref.actions.'.$action;
+
+        if ($entity === '' || $action === '' || ! Lang::has($entityKey) || ! Lang::has($actionKey)) {
+            return __('sanabel.security_alert_ref.generic');
+        }
+
+        return __('sanabel.security_alert_ref.label', ['action' => __($actionKey), 'entity' => __($entityKey)]);
     }
 
     private function isWatched(AuditLog $entry): bool
