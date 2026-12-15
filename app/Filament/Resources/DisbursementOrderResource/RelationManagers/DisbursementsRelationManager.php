@@ -89,11 +89,13 @@ class DisbursementsRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('sanabel.beneficiary.status'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => __('sanabel.disbursement.statuses.'.$state))
+                    // T-474 — «عاد للمالية» only once it has been handed back.
+                    ->formatStateUsing(fn (Disbursement $record) => $record->statusLabel())
                     ->color(fn (string $state) => match ($state) {
                         'reconciled', 'executed' => 'success',
                         'approved' => 'info',
-                        'rejected', 'failed' => 'danger',
+                        // T-474 — «مع تمييزها بأنها محل اعتراض».
+                        'rejected', 'failed', 'disputed' => 'danger',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('transfer_ref')

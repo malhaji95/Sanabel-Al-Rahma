@@ -68,7 +68,7 @@
                                 </p>
                             </div>
 
-                            <span class="badge">{{ __('sanabel.disbursement.statuses.' . $payment->status) }}</span>
+                            <span class="badge">{{ $payment->statusLabel() }}</span>
                         </div>
 
                         @if ($payment->awaitsBeneficiary())
@@ -111,6 +111,17 @@
                                     </button>
                                 </div>
                             @endif
+                        @endif
+
+                        {{-- T-474 — the money turned up after all: the family settles its own objection. --}}
+                        @if ($payment->status === 'disputed')
+                            <p class="mt-3 text-sm">{{ __('sanabel.disbursement.disputed_can_confirm') }}</p>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <button type="button" class="btn-primary"
+                                        wire:click="confirm({{ $payment->id }})">
+                                    {{ __('sanabel.disbursement.confirm_receipt') }}
+                                </button>
+                            </div>
                         @endif
 
                         @if ($payment->status === 'disputed' && $payment->complaint_id)

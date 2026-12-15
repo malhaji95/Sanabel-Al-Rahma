@@ -5,7 +5,7 @@
 
     @php($sections = [
         'money' => ['heading' => __('sanabel.reports.money'), 'money' => true, 'keys' => [
-            'collected', 'earmarked', 'general', 'allocated', 'disbursed', 'pending', 'reserved', 'reversed',
+            'collected', 'earmarked', 'general', 'allocated', 'disbursed', 'disbursed_disputed', 'pending', 'reserved', 'reversed',
         ]],
         'families' => ['heading' => __('sanabel.reports.families'), 'money' => false, 'keys' => [
             'published', 'complete', 'critical', 'middle', 'low', 'awaiting_approval', 'needs_reassessment',

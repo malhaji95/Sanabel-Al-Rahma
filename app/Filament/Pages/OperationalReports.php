@@ -178,9 +178,21 @@ class OperationalReports extends Page implements HasForms
                 ->whereNull('donations.deleted_at')
                 ->whereBetween('donations.verified_at', [$from, $to])
                 ->sum('donation_allocations.amount'),
-            // What left through an approved disbursement order.
+            /*
+             | What left through an approved disbursement order.
+             |
+             | T-474 — «تظهر الدفعات التي تم تحويلها فعلياً ضمن التقارير
+             | المالية، مع تمييزها بأنها محل اعتراض», 15 December. A transfer
+             | the family disputes did leave the fund, so it is in this
+             | figure, and the line under it says how much of it is disputed.
+             | It stays out of every figure of help that reached a family.
+             */
             'disbursed' => (int) Disbursement::query()
-                ->whereIn('status', ['executed', 'received', 'reconciled'])
+                ->whereIn('status', Disbursement::TRANSFERRED)
+                ->whereBetween('executed_at', [$from, $to])
+                ->sum('amount'),
+            'disbursed_disputed' => (int) Disbursement::query()
+                ->where('status', 'disputed')
                 ->whereBetween('executed_at', [$from, $to])
                 ->sum('amount'),
             'pending' => (int) Donation::where('status', 'pending')->sum('amount'),

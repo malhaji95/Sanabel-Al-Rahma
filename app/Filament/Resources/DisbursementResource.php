@@ -156,12 +156,14 @@ class DisbursementResource extends Resource
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('sanabel.beneficiary.status'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => __('sanabel.disbursement.statuses.'.$state))
+                    // T-474 — «عاد للمالية» only once it has been handed back.
+                    ->formatStateUsing(fn (Disbursement $record) => $record->statusLabel())
                     ->color(fn (string $state) => match ($state) {
                         'reconciled', 'executed' => 'success',
                         'approved' => 'info',
                         'in_order' => 'warning',
-                        'rejected', 'failed' => 'danger',
+                        // T-474 — «مع تمييزها بأنها محل اعتراض».
+                        'rejected', 'failed', 'disputed' => 'danger',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('order.reference_no')
@@ -244,6 +246,39 @@ class DisbursementResource extends Resource
                         }
 
                         Notification::make()->title(__('sanabel.disbursement.returned_to_treasurer'))->success()->send();
+                    }),
+
+                // T-474 — «حتى معالجة الاعتراض وتأكيد الاستلام»: finance,
+                // the key that ties a line to the bank, with a note.
+                Tables\Actions\Action::make('settleDispute')
+                    ->label(__('sanabel.disbursement.settle_dispute'))
+                    ->icon('heroicon-o-scale')
+                    ->color('success')
+                    ->visible(fn (Disbursement $record) => $record->status === 'disputed'
+                        && auth()->user()?->can_('reconcile_disbursement'))
+                    ->modalDescription(__('sanabel.disbursement.settle_dispute_help'))
+                    ->form([
+                        Forms\Components\Select::make('outcome')
+                            ->label(__('sanabel.disbursement.settle_outcome'))
+                            ->options(['received' => __('sanabel.disbursement.settle_outcome_received')])
+                            ->default('received')
+                            ->required(),
+                        Forms\Components\Textarea::make('note')
+                            ->label(__('sanabel.disbursement.settle_note'))
+                            ->required()
+                            ->maxLength(1000)
+                            ->rows(3),
+                    ])
+                    ->action(function (Disbursement $record, array $data) {
+                        try {
+                            app(DisbursementService::class)->settleDispute($record, auth()->user(), $data['note']);
+                        } catch (\RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title(__('sanabel.disbursement.dispute_settled'))->success()->send();
                     }),
             ])
             ->filters([

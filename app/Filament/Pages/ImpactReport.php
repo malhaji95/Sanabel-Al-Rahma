@@ -47,7 +47,12 @@ class ImpactReport extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    /** The same set OperationalReports counts as «المصروف فعليًا». */
+    /**
+     * Help that reached a family. T-474 — `disputed` is left out: «ولا تحتسب
+     * ضمن المساعدات المؤكد وصولها حتى معالجة الاعتراض وتأكيد الاستلام», 15
+     * December. The operational reports and the fund ledger read
+     * Disbursement::TRANSFERRED instead, which keeps it, marked.
+     */
     public const DISBURSED_STATUSES = ['executed', 'received', 'reconciled'];
 
     protected static ?string $navigationIcon = 'heroicon-o-presentation-chart-line';

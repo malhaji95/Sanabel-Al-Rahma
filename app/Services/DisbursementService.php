@@ -751,6 +751,37 @@ class DisbursementService
         return $disbursement->refresh();
     }
 
+    /**
+     * T-474 — «حتى معالجة الاعتراض وتأكيد الاستلام», 15 December.
+     *
+     * Finance records that an objection was settled and the money did
+     * arrive: the line goes back to `received` and counts as delivered
+     * again. One outcome only — a transfer that truly never landed is put
+     * right by a new payment, as it always was. A note is required, and the
+     * hand that moved the money does not certify that it landed (T-105).
+     */
+    public function settleDispute(Disbursement $disbursement, User $officer, string $noteAr): Disbursement
+    {
+        if ($disbursement->status !== 'disputed') {
+            throw new \RuntimeException(__('sanabel.disbursement.only_disputed_settles'));
+        }
+
+        if (trim($noteAr) === '') {
+            throw new \RuntimeException(__('sanabel.disbursement.settle_note_required'));
+        }
+
+        $this->refuseSameHand($disbursement, $officer, ['executed_by']);
+
+        $disbursement->forceFill([
+            'status' => 'received',
+            'dispute_settled_by' => $officer->getKey(),
+            'dispute_settled_at' => now(),
+            'dispute_settlement_ar' => trim($noteAr),
+        ])->save();
+
+        return $disbursement->refresh();
+    }
+
     /** The accountant ties the executed line to the bank. */
     public function reconcile(Disbursement $disbursement, User $accountant): Disbursement
     {
@@ -887,12 +918,18 @@ class DisbursementService
         );
     }
 
-    /** The household says the money arrived, and the payment closes. */
+    /**
+     * The household says the money arrived, and the payment closes.
+     *
+     * T-474 — also after they disputed it: «حتى معالجة الاعتراض وتأكيد
+     * الاستلام». A family whose money turned up after all settles its own
+     * objection, and the line counts as delivered again.
+     */
     public function confirmReceipt(Disbursement $disbursement, User $family): Disbursement
     {
         $this->guardTheirOwn($disbursement, $family);
 
-        if (! $disbursement->awaitsBeneficiary()) {
+        if (! $disbursement->awaitsBeneficiary() && $disbursement->status !== 'disputed') {
             throw new \RuntimeException(__('sanabel.disbursement.not_awaiting_receipt'));
         }
 

@@ -30,6 +30,8 @@ class Disbursement extends Model
         'followup_closed_at' => 'datetime',
         'returned_to_treasurer_at' => 'datetime',
         'escalated_at' => 'datetime',
+        // T-474 — the objection settled, by finance.
+        'dispute_settled_at' => 'datetime',
     ];
 
     public const STATUSES = [
@@ -38,6 +40,32 @@ class Disbursement extends Model
         'received', 'disputed',
         'failed', 'reconciled',
     ];
+
+    /*
+     | T-474 — «تظهر الدفعات التي تم تحويلها فعلياً ضمن التقارير المالية، مع
+     | تمييزها بأنها محل اعتراض، ولا تحتسب ضمن المساعدات المؤكد وصولها حتى
+     | معالجة الاعتراض وتأكيد الاستلام», 15 December.
+     |
+     | Money that actually left, whatever the family then said about it. The
+     | financial views (the operational reports' money, the fund ledger) read
+     | this set, so a disputed transfer stays on them, marked. What counts as
+     | help that reached a family (ImpactReport::DISBURSED_STATUSES, which the
+     | public strip reads too) leaves `disputed` out.
+     */
+    public const TRANSFERRED = ['executed', 'received', 'disputed', 'reconciled'];
+
+    /**
+     * T-474 — the status as a person reads it. A disputed line says «عاد
+     * للمالية» only once the desk has actually handed it back (T-214).
+     */
+    public function statusLabel(): string
+    {
+        if ($this->status === 'disputed' && $this->returned_to_treasurer_at !== null) {
+            return __('sanabel.disbursement.disputed_returned');
+        }
+
+        return __('sanabel.disbursement.statuses.'.$this->status);
+    }
 
     /** Transferred, and waiting on the household to say it arrived. */
     public function awaitsBeneficiary(): bool

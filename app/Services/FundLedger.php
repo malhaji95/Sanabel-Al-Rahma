@@ -33,7 +33,7 @@ class FundLedger
     /**
      * One fund's movements, oldest first, each with the balance after it.
      *
-     * @return array<int,array{at: Carbon, kind: string, amount: int, balance: int, ref: ?string, subject: ?string, closed: bool}>
+     * @return array<int,array{at: Carbon, kind: string, amount: int, balance: int, ref: ?string, subject: ?string, closed: bool, disputed: bool}>
      */
     public function for(Fund $fund, ?Carbon $from = null, ?Carbon $until = null): array
     {
@@ -108,12 +108,13 @@ class FundLedger
                 'ref' => $donation->transaction_ref,
                 'subject' => null,
                 'closed' => false,
+                'disputed' => false,
             ])
             ->all();
     }
 
     /**
-     * Money that left this fund: executed payments, each counted by the part
+     * Money that left this fund: transferred payments, each counted by the part
      * of it this fund actually funded.
      *
      * A payment may draw on several donations, so the figure here is the
@@ -125,8 +126,15 @@ class FundLedger
      */
     private function moneyOut(Fund $fund, ?Carbon $from, ?Carbon $until): array
     {
+        /*
+         | T-474 — every payment that actually left, whatever the family said
+         | about it afterwards. Reading `executed` alone dropped a payment from
+         | the ledger the moment the family answered — confirmed, disputed or
+         | reconciled — and the fund read as if the money had come back. A
+         | disputed one stays on, marked «محل اعتراض».
+         */
         $query = Disbursement::withoutGlobalScopes()
-            ->where('status', 'executed')
+            ->whereIn('status', Disbursement::TRANSFERRED)
             ->whereNotNull('executed_at')
             ->whereHas('fundings.allocation.donation', fn ($q) => $q->where('fund_id', $fund->getKey()))
             ->with(['fundings.allocation.donation:id,fund_id']);
@@ -147,6 +155,7 @@ class FundLedger
                     'ref' => $disbursement->transfer_ref,
                     'subject' => $disbursement->period?->format('Y-m'),
                     'closed' => false,
+                    'disputed' => $disbursement->status === 'disputed',
                 ];
             })
             ->filter(fn (array $movement) => $movement['amount'] !== 0)

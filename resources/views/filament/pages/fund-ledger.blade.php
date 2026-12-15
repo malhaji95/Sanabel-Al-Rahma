@@ -59,6 +59,11 @@
                                     @if ($movement['subject'])
                                         <span class="text-xs opacity-70 tabular-nums">{{ $movement['subject'] }}</span>
                                     @endif
+                                    @if ($movement['disputed'])
+                                        <x-filament::badge color="danger" class="mt-1">
+                                            {{ __('sanabel.ledger.disputed') }}
+                                        </x-filament::badge>
+                                    @endif
                                 </td>
                                 <td class="p-2" dir="ltr">{{ $movement['ref'] ?? '—' }}</td>
                                 <td class="p-2 tabular-nums {{ $movement['amount'] < 0 ? 'text-danger-600' : 'text-success-600' }}">
