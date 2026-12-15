@@ -906,15 +906,13 @@ return [
         /*
          | T-438 — short messages through MTN Syria. Off until the association
          | turns it on, and off whatever this says while the server has no
-         | gateway credentials. The list is the notices that may also go by
-         | SMS: out of the box the household's own «money was sent to you»,
-         | the one message a family may not see unless it reaches their phone.
-         | There is no login or verification code sent by message anywhere in
-         | the system (two-factor is an authenticator app, T-38), so none is
-         | listed.
+         | gateway credentials. Which notices go by SMS is each template's
+         | own row since T-480 (notification_templates); out of the box the
+         | household's own «money was sent to you». There is no login or
+         | verification code sent by message anywhere in the system
+         | (two-factor is an authenticator app, T-38).
          */
         'sms_enabled' => false,
-        'sms_types' => ['disbursement_to_confirm'],
 
         'anonymise_admin_allowed' => false,
         /*

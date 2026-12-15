@@ -18,6 +18,7 @@ use App\Models\Donation;
 use App\Models\Donor;
 use App\Models\Gift;
 use App\Models\GiftCard;
+use App\Models\NotificationTemplate;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\DonationService;
@@ -90,7 +91,8 @@ function t469Url(Gift $gift): string
 }
 
 it('puts the card’s link in the giver’s notice, in-app, by email and by SMS where the settings say', function () {
-    Setting::put('sms_types', ['gift_card_ready']);
+    // T-480 — the template's own row decides whether a giver with an account gets it by SMS.
+    NotificationTemplate::query()->where('key', 'gift_card_ready')->sole()->update(['channels' => ['in_app', 'email', 'sms']]);
     $user = userWithRole('donor', ['phone_encrypted' => '0944555666']);
     $donor = Donor::factory()->create(['user_id' => $user->id]);
     $donation = Donation::factory()->create(['donor_id' => $donor->id, 'amount' => 125000, 'status' => 'pending', 'route' => 'platform']);
@@ -233,7 +235,8 @@ it('tells each giver on the form how the card will reach them', function () {
 
 it('keeps every text within one message, the link included, on a long host and a long name', function () {
     URL::forceRootUrl('https://phpstack-1234567-5678901.cloudwaysapps.com');
-    Setting::put('sms_types', ['gift_card_ready']);
+    // T-480 — a giver with no account is sent the link by SMS whatever the template's SMS box says.
+    expect(NotificationTemplate::query()->where('key', 'gift_card_ready')->sole()->channels)->not->toContain('sms');
 
     $donation = t469GuestGives([
         'sms_to_recipient' => true,
@@ -241,6 +244,9 @@ it('keeps every text within one message, the link included, on a long host and a
     ]);
     app(DonationService::class)->verify($donation, $this->verifier->id);
     $gift = Gift::firstOrFail();
+
+    expect(AppNotification::where('channel', 'sms')->pluck('template_key')->sort()->values()->all())
+        ->toBe(['gift_card_ready', 'gift_card_to_recipient']);
 
     foreach (AppNotification::where('channel', 'sms')->get() as $row) {
         $text = app(NotificationService::class)->render($row)['body'];

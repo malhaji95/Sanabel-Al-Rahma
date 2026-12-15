@@ -10,6 +10,7 @@
 use App\Filament\Pages\ManageSettings;
 use App\Models\AppNotification;
 use App\Models\AuditLog;
+use App\Models\NotificationTemplate;
 use App\Models\Region;
 use App\Models\Setting;
 use App\Models\User;
@@ -161,7 +162,8 @@ it('sends no SMS for a notice the list does not name, or to a recipient with no 
 it('refuses a text over the limit without calling the gateway', function () {
     Http::fake();
     smsOn();
-    Setting::put('sms_types', ['donation_rejected']);
+    // T-480 — the template's own row decides which notices go by SMS.
+    NotificationTemplate::query()->where('key', 'donation_rejected')->update(['channels' => json_encode(['in_app', 'email', 'sms'])]);
 
     app(NotificationService::class)->send(phoneUser()->id, 'donation_rejected', [
         'ref' => 'D-1', 'reason' => str_repeat('سبب طويل ', 30),
@@ -200,7 +202,10 @@ it('renders every notice listed for SMS by default within the limit', function (
         'reason' => 'لم يطابق رقم العملية كشف الحساب',
     ];
 
-    $defaults = config('sanabel.setting_defaults.sms_types');
+    // T-480 — the templates whose rows send them by SMS out of the box.
+    $defaults = NotificationTemplate::query()->get()
+        ->filter(fn (NotificationTemplate $template) => in_array('sms', $template->channels, true) && ! $template->byGiver())
+        ->pluck('key')->all();
     expect($defaults)->not->toBeEmpty();
 
     foreach ($defaults as $key) {

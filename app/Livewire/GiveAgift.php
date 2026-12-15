@@ -281,10 +281,11 @@ class GiveAgift extends Component
         $this->transactionRef = '';
         $this->receipt = null;
         // T-469 — a signed-out giver is told only what will reach them: the
-        // link by SMS to a Syrian mobile while the gateway is on, else nothing.
+        // link by SMS to a Syrian mobile while the gateway and (T-480) the
+        // `gift_card_ready` template are on, else nothing.
         $this->notice = __(match (true) {
             auth()->check() => 'sanabel.gift.recorded',
-            MtnSms::enabled() && MtnSms::number((string) IdentityFormat::guestMsisdn($this->phone)) !== null => 'sanabel.gift.recorded_guest_sms',
+            GiftService::guestGiverSms() && MtnSms::number((string) IdentityFormat::guestMsisdn($this->phone)) !== null => 'sanabel.gift.recorded_guest_sms',
             default => 'sanabel.gift.recorded_guest',
         });
         // T-262 — a gift is a donation too, and its giver gets the same receipt.
@@ -313,10 +314,13 @@ class GiveAgift extends Component
         ])->all();
     }
 
-    /** T-469 — ticked, and offered: with the gateway off the choice is not on the page. */
+    /**
+     * T-469 — ticked, and offered: with the gateway off the choice is not on
+     * the page, nor (T-480) with the card's SMS template switched off.
+     */
     private function smsToRecipient(array $card): bool
     {
-        return (bool) ($card['sms_to_recipient'] ?? false) && MtnSms::enabled();
+        return (bool) ($card['sms_to_recipient'] ?? false) && GiftService::recipientSms();
     }
 
     /** The donor record behind a signed-out gift (T-108). */
@@ -368,8 +372,10 @@ class GiveAgift extends Component
             'transferWallet' => app(TransferRouting::class)->wallet(),
             // T-334 — every country, named in Arabic and sorted as Arabic.
             'callingCodes' => app(CallingCodes::class)->all(),
-            // T-469 — whether a short message can go at all.
-            'smsOn' => MtnSms::enabled(),
+            // T-469 — whether the card can be sent to its recipient by SMS,
+            // and (T-480) whether a giver with no account is sent its link.
+            'recipientSmsOn' => GiftService::recipientSms(),
+            'guestSmsOn' => GiftService::guestGiverSms(),
         ])->layout('layouts.app');
     }
 }

@@ -48,20 +48,6 @@ final class MtnSms
             && (bool) Setting::value('sms_enabled', config('sanabel.setting_defaults.sms_enabled'));
     }
 
-    /** @return list<string> the notification templates that may also go by SMS */
-    public static function types(): array
-    {
-        return array_values(array_filter((array) Setting::value(
-            'sms_types',
-            config('sanabel.setting_defaults.sms_types'),
-        ), 'is_string'));
-    }
-
-    public static function wants(string $templateKey): bool
-    {
-        return self::enabled() && in_array($templateKey, self::types(), true);
-    }
-
     /**
      * A Syrian mobile number as the gateway takes it, 9639xxxxxxxx, or null.
      *

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\AuditLog;
 use App\Models\ContentCard;
+use App\Models\NotificationTemplate;
 use App\Models\OfficialHoliday;
 use App\Models\Setting;
 use App\Payments\ManualDriver;
@@ -271,6 +272,8 @@ class AppServiceProvider extends ServiceProvider
             AuditLog::forgetRequestId();
             OfficialHoliday::forget();
             Setting::forgetLoaded();
+            // T-480 — the templates' rows, held the same way.
+            NotificationTemplate::forget();
         });
 
         // Rule 3 — nothing is hard-deleted. Guarded here as well as in the policies.

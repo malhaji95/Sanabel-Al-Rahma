@@ -380,7 +380,7 @@
 
                     {{-- T-469 — the card's link to the recipient by SMS: off unless
                          ticked, and not offered while the gateway is off. --}}
-                    @if ($smsOn)
+                    @if ($recipientSmsOn)
                         <div>
                             <label class="flex items-center gap-2 text-sm">
                                 <input type="checkbox" wire:model="cards.{{ $i }}.sms_to_recipient">
@@ -512,7 +512,7 @@
                 <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
                     @if (auth()->user()?->givesAsThemselves())
                         {{ __('sanabel.gift.issued_after_verification') }}
-                    @elseif ($smsOn)
+                    @elseif ($guestSmsOn)
                         {{ __('sanabel.gift.issued_after_verification_guest_sms') }}
                     @else
                         {{ __('sanabel.gift.issued_after_verification_guest') }}

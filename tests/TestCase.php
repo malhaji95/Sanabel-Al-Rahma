@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Http\Middleware\RequireTwoFactor;
+use App\Models\NotificationTemplate;
 use App\Models\Setting;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -19,6 +20,8 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         Setting::forgetLoaded();
+        // T-480 — the notification templates are held the same way.
+        NotificationTemplate::forget();
     }
 
     /**

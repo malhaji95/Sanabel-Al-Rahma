@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AppNotificationResource\Pages;
 use App\Models\AppNotification;
+use App\Models\NotificationTemplate;
 use App\Models\Region;
 use App\Models\Scopes\RegionScope;
 use App\Services\NotificationService;
@@ -86,10 +87,12 @@ class AppNotificationResource extends Resource
                     ->label(__('sanabel.notification_delivery.channel'))
                     ->badge()
                     ->formatStateUsing(fn (string $state) => __('sanabel.notification_delivery.channels.'.$state)),
-                // The subject line is the same for every recipient and holds no personal data.
+                // The subject line is the same for every recipient and holds no
+                // personal data. T-480 — as the association set it, or the default.
                 Tables\Columns\TextColumn::make('template_key')
                     ->label(__('sanabel.notification_delivery.template'))
-                    ->formatStateUsing(fn (string $state) => __('notifications.'.$state.'.subject')),
+                    ->formatStateUsing(fn (string $state) => NotificationTemplate::for($state)?->subjectText()
+                        ?? __('notifications.'.$state.'.subject')),
                 Tables\Columns\TextColumn::make('recipient.name')
                     ->label(__('sanabel.notification_delivery.recipient'))
                     // T-469 — a message about a gift card to somebody with no

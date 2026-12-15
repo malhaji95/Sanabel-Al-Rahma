@@ -44,6 +44,16 @@ return [
         'from' => env('MTN_SMS_FROM') ?: 'Sanabel',
     ],
 
+    /*
+     | T-480 — WhatsApp Business API, not connected yet. While these are
+     | empty the channel is shown «غير مربوط بعد» and nothing is written or
+     | sent for it (App\Services\Notifications\WhatsAppSender).
+     */
+    'whatsapp' => [
+        'token' => env('WHATSAPP_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

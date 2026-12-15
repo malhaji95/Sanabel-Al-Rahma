@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\Gift;
 use App\Models\GiftCard;
+use App\Models\NotificationTemplate;
 use App\Models\Setting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -178,12 +179,13 @@ class GiftService
      * T-469 — who hears that a card was issued, and how.
      *
      * The giver with an account: the notice in-app and by email, carrying
-     * the card's link, and by SMS too where the settings send this notice so.
+     * the card's link, and by SMS too where its template's SMS box is ticked.
      * The giver with no account: the link by SMS to the number they gave, if
-     * it is a Syrian mobile and the gateway is on — no account asked for.
-     * The recipient: the link by SMS only where the giver ticked it, to a
-     * Syrian mobile, with the gateway on. Never before the card is issued,
-     * which is never before the transfer is verified.
+     * it is a Syrian mobile, the gateway is on and the template is on — no
+     * account asked for. The recipient: the link by SMS only where the giver
+     * ticked it, to a Syrian mobile, with the gateway and its template on.
+     * Never before the card is issued, which is never before the transfer is
+     * verified.
      *
      * Rule 10 — the payload is the card's address and nothing else; a number
      * is read from where it is kept, encrypted, when the row is sent.
@@ -195,13 +197,28 @@ class GiftService
 
         if ($donor?->user_id) {
             $this->notifications->send($donor->user_id, 'gift_card_ready', $payload, giftId: $gift->getKey());
-        } elseif (MtnSms::enabled() && $this->notifications->smsNumberForGift($gift, 'gift_card_ready') !== null) {
+        } elseif (self::guestGiverSms() && $this->notifications->smsNumberForGift($gift, 'gift_card_ready') !== null) {
             $this->notifications->send(null, 'gift_card_ready', $payload, ['sms'], $gift->getKey());
         }
 
-        if (MtnSms::enabled() && $this->notifications->smsNumberForGift($gift, 'gift_card_to_recipient') !== null) {
+        if (self::recipientSms() && $this->notifications->smsNumberForGift($gift, 'gift_card_to_recipient') !== null) {
             $this->notifications->send(null, 'gift_card_to_recipient', $payload, ['sms'], $gift->getKey());
         }
+    }
+
+    /**
+     * T-480 — whether a giver with no account is sent the card's link: the
+     * gateway on and `gift_card_ready` on, whatever its SMS box says.
+     */
+    public static function guestGiverSms(): bool
+    {
+        return MtnSms::enabled() && NotificationTemplate::sendsBySms('gift_card_ready', noAccount: true);
+    }
+
+    /** T-480 — whether the card can go to its recipient by SMS: the gateway on and its template sending by SMS. */
+    public static function recipientSms(): bool
+    {
+        return MtnSms::enabled() && NotificationTemplate::sendsBySms('gift_card_to_recipient', noAccount: true);
     }
 
     /** T-469 — whether a number the giver typed for the recipient can take an SMS. */

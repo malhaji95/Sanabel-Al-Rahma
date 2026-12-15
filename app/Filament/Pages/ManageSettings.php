@@ -403,13 +403,6 @@ class ManageSettings extends Page implements HasForms
             unset($state[$key]);
         }
 
-        // T-438 — held to the templates that exist; anything else is dropped.
-        Setting::put('sms_types', array_values(array_intersect(
-            array_keys(self::smsTemplates()),
-            (array) ($state['sms_types'] ?? []),
-        )));
-        unset($state['sms_types']);
-
         // T-240 — the two audiences and the association's own week. Stored
         // as they came, and held to the keys the screen offered.
         foreach (['data_task_alert_roles', 'data_task_escalation_roles', 'weekend_days', 'break_glass_roles'] as $key) {
@@ -487,12 +480,6 @@ class ManageSettings extends Page implements HasForms
                     ->label(__('sanabel.settings.keys.sms_enabled'))
                     ->helperText(__('sanabel.settings.help.sms_enabled')),
 
-                Forms\Components\Select::make('sms_types')
-                    ->label(__('sanabel.settings.keys.sms_types'))
-                    ->helperText(__('sanabel.settings.help.sms_types'))
-                    ->multiple()
-                    ->options(fn () => self::smsTemplates()),
-
                 Forms\Components\Actions::make([
                     Forms\Components\Actions\Action::make('smsTest')
                         ->label(__('sanabel.sms.test'))
@@ -510,17 +497,6 @@ class ManageSettings extends Page implements HasForms
             ])
             ->columns(1)
             ->columnSpanFull();
-    }
-
-    /** @return array<string,string> template key => its subject line */
-    private static function smsTemplates(): array
-    {
-        return collect(__('notifications'))
-            ->filter(fn ($template) => is_array($template) && isset($template['subject']))
-            // T-469 — a message the giver chooses on the card is not this list's to send.
-            ->reject(fn (array $template) => (bool) ($template['sms_by_giver'] ?? false))
-            ->map(fn (array $template) => (string) $template['subject'])
-            ->all();
     }
 
     /**

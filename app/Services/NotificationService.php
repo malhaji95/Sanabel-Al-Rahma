@@ -5,10 +5,15 @@ namespace App\Services;
 use App\Models\AppNotification;
 use App\Models\Beneficiary;
 use App\Models\Gift;
+use App\Models\NotificationTemplate;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Notifications\ChannelSender;
+use App\Services\Notifications\EmailSender;
+use App\Services\Notifications\InAppSender;
+use App\Services\Notifications\SmsSender;
+use App\Services\Notifications\WhatsAppSender;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
@@ -16,9 +21,21 @@ use Throwable;
  * notices the settings list. Payloads carry a file number, a reference and a
  * link — never a name, ID, phone or wallet (rule 10). An SMS row holds no
  * number either: it is looked up from the recipient when the row is sent.
+ *
+ * T-480 — each template's row (NotificationTemplate) says whether it is sent
+ * and on which channels, and may replace its text; each channel goes out
+ * through its own sender.
  */
 class NotificationService
 {
+    /** @var array<string, class-string<ChannelSender>> */
+    public const SENDERS = [
+        'in_app' => InAppSender::class,
+        'email' => EmailSender::class,
+        'sms' => SmsSender::class,
+        'whatsapp' => WhatsAppSender::class,
+    ];
+
     /**
      * Keys a notification payload is allowed to carry.
      *
@@ -58,22 +75,54 @@ class NotificationService
             return;
         }
 
+        /*
+         | T-480 — the association's switch for the template. A template with
+         | no row yet (added to the language file since) is sent as callers
+         | ask, on in-app and email, until its row is made on the screen.
+         */
+        $template = NotificationTemplate::for($templateKey);
+
+        if ($template && ! $template->sends()) {
+            return;
+        }
+
         $safe = array_intersect_key($payload, array_flip(self::SAFE_KEYS));
 
         /*
-         | T-438 — a notice the settings list for SMS also goes by SMS, to a
+         | T-438 — a notice whose template goes by SMS also goes by SMS, to a
          | recipient with a Syrian mobile number, while the channel is on.
-         | The list decides, whatever channels the caller named.
+         | The template decides, whatever channels the caller named. T-480 —
+         | WhatsApp the same way, once a provider is connected.
          */
-        if ($recipientId && ! in_array('sms', $channels, true) && MtnSms::wants($templateKey)) {
-            $recipient = User::query()->find($recipientId);
+        if ($recipientId && $template) {
+            $recipient = null;
 
-            if ($recipient && $this->smsNumberFor($recipient) !== null) {
-                $channels[] = 'sms';
+            foreach (['sms', 'whatsapp'] as $extra) {
+                if (in_array($extra, $channels, true) || ! $template->allows($extra) || ! self::sender($extra)->ready()) {
+                    continue;
+                }
+
+                $recipient ??= User::query()->find($recipientId);
+
+                if ($recipient && ($extra === 'sms' ? $this->smsNumberFor($recipient) : $this->phoneOf($recipient)) !== null) {
+                    $channels[] = $extra;
+                }
             }
         }
 
-        foreach ($channels as $channel) {
+        foreach (array_unique($channels) as $channel) {
+            /*
+             | T-480 — a channel the template is not sent on is not written,
+             | even where the caller names it; nor one this server cannot
+             | send on (WhatsApp, until a provider is connected). A row
+             | addressed through a gift alone goes to somebody with no account.
+             */
+            if (! isset(self::SENDERS[$channel])
+                || ($template && ! $template->carries($channel, ! $recipientId))
+                || ! self::sender($channel)->ready()) {
+                continue;
+            }
+
             AppNotification::create([
                 'channel' => $channel,
                 'recipient_id' => $recipientId ?: null,
@@ -83,6 +132,11 @@ class NotificationService
                 'status' => 'queued',
             ]);
         }
+    }
+
+    public static function sender(string $channel): ChannelSender
+    {
+        return app(self::SENDERS[$channel]);
     }
 
     /**
@@ -134,87 +188,36 @@ class NotificationService
         $notification = AppNotification::query()->with(['recipient', 'gift'])->findOrFail($notification->getKey());
         $attempts = $notification->attempts;
 
-        if ($notification->channel === 'sms') {
-            return $this->deliverSms($notification, $attempts);
+        if (! isset(self::SENDERS[$notification->channel])) {
+            return $this->refused($notification, $attempts, 'unknown_channel', final: true);
         }
 
         /*
-         | T-446 — a mail with nowhere to go used to be marked `sent`: the
-         | screen of failed sends never showed it, and nobody knew the
-         | recipient had not been told. It is refused for good instead, as
-         | an SMS to an account with no mobile is; trying again changes
-         | nothing until the account has an address.
+         | T-480 — a row written before its template, or its channel, was
+         | switched off is not sent: the switch is the association's word
+         | that the notice should stop, and a row waiting for a retry would
+         | otherwise go out after it. Refused for good, with the reason on
+         | the failures screen. The mandatory alerts are sent whatever.
          */
-        if ($notification->channel === 'email' && blank($notification->recipient?->email)) {
-            return $this->refused($notification, $attempts, 'no_address', final: true);
+        $template = NotificationTemplate::for((string) $notification->template_key);
+
+        if ($template && ! $template->mandatory()
+            && (! $template->sends() || ! $template->carries($notification->channel, $notification->recipient_id === null))) {
+            return $this->refused($notification, $attempts, 'template_off', final: true);
         }
 
-        try {
-            $rendered = $this->render($notification);
+        $outcome = self::sender($notification->channel)->send($notification, $this);
 
-            if ($notification->channel === 'email') {
-                // The body carries a file number and a link — never personal data.
-                // T-469 — a body that already holds its link is not given it twice.
-                Mail::raw(
-                    str_contains($rendered['body'], $rendered['url'])
-                        ? $rendered['body']
-                        : $rendered['body']."\n\n".$rendered['url'],
-                    fn ($message) => $message
-                        ->to($notification->recipient->email)
-                        ->subject($rendered['subject'])
-                );
-            }
-        } catch (Throwable $e) {
-            return $this->refused($notification, $attempts, class_basename($e));
-        }
-
-        return $this->delivered($notification, $attempts);
-    }
-
-    /**
-     * T-438 — one SMS row, through MTN's gateway.
-     *
-     * A channel switched off since the row was queued, a recipient who no
-     * longer has a Syrian mobile, and a text over the gateway's limit are
-     * refused for good: trying again changes none of them, and none of them
-     * makes a request. Any other refusal is the gateway's or the network's,
-     * and takes the same retry policy as a refused mail.
-     */
-    private function deliverSms(AppNotification $notification, int $attempts): bool
-    {
-        if (! MtnSms::enabled()) {
-            return $this->refused($notification, $attempts, 'sms_off', final: true);
-        }
-
-        $number = match (true) {
-            $notification->recipient !== null => $this->smsNumberFor($notification->recipient),
-            $notification->gift !== null => $this->smsNumberForGift($notification->gift, $notification->template_key),
-            default => null,
-        };
-
-        if ($number === null) {
-            return $this->refused($notification, $attempts, 'no_phone', final: true);
-        }
-
-        try {
-            $text = $this->render($notification)['body'];
-        } catch (Throwable $e) {
-            return $this->refused($notification, $attempts, class_basename($e));
-        }
-
-        $result = app(MtnSms::class)->send($number, $text);
-        $reply = $result['reply'] === '' ? null : mb_substr($result['reply'], 0, MtnSms::STORED_REPLY);
-
-        if ($result['sent']) {
-            return $this->delivered($notification, $attempts, $reply);
+        if ($outcome['sent']) {
+            return $this->delivered($notification, $attempts, $outcome['reply']);
         }
 
         return $this->refused(
             $notification,
             $attempts,
-            (string) $result['error'],
-            final: in_array($result['error'], ['too_long', 'bad_number', 'not_configured'], true),
-            reply: $reply,
+            (string) $outcome['error'],
+            final: $outcome['final'],
+            reply: $outcome['reply'],
         );
     }
 
@@ -226,6 +229,15 @@ class NotificationService
      * at the moment of sending and never written onto the row (rule 10).
      */
     public function smsNumberFor(User $user): ?string
+    {
+        return MtnSms::number($this->phoneOf($user));
+    }
+
+    /**
+     * T-480 — the account's phone as it is kept, read at the moment of
+     * sending (SMS now, WhatsApp once connected), or null.
+     */
+    public function phoneOf(User $user): ?string
     {
         try {
             $phone = $user->phone_encrypted;
@@ -242,7 +254,7 @@ class NotificationService
             return null;
         }
 
-        return MtnSms::number($phone);
+        return blank($phone) ? null : (string) $phone;
     }
 
     /**
@@ -323,14 +335,17 @@ class NotificationService
 
         $replace += [':url' => route('login')];
 
-        $body = strtr(__('notifications.'.$notification->template_key.'.body'), $replace);
+        // T-480 — the text the association set for the template, or the default.
+        $template = NotificationTemplate::for((string) $notification->template_key);
+
+        $body = strtr($template?->bodyText() ?? __('notifications.'.$notification->template_key.'.body'), $replace);
 
         if (str_contains($body, ':giver')) {
             $body = $this->withGiver($body, trim((string) $notification->gift?->giver_name_ar));
         }
 
         return [
-            'subject' => __('notifications.'.$notification->template_key.'.subject'),
+            'subject' => $template?->subjectText() ?? __('notifications.'.$notification->template_key.'.subject'),
             'body' => $body,
             'url' => (string) ($payload['url'] ?? route('login')),
         ];
