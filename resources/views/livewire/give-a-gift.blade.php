@@ -551,8 +551,17 @@
                 <article class="m-4 mt-0 overflow-hidden rounded-2xl border"
                          style="border-color: var(--border);">
                     @if ($pcDesign?->imageUrlFor($pc['card_variant'] ?? 'a'))
-                        <img src="{{ $pcDesign->imageUrlFor($pc['card_variant'] ?? 'a') }}"
-                             alt="{{ $pcDesign->name_ar }}" class="h-auto w-full object-cover">
+                        {{-- T-462 — the name in the design's blank, as on the card. --}}
+                        <div class="relative" style="container-type: inline-size;">
+                            <img src="{{ $pcDesign->imageUrlFor($pc['card_variant'] ?? 'a') }}"
+                                 alt="{{ $pcDesign->name_ar }}" class="h-auto w-full object-cover">
+
+                            @if ($pcSlot = $pcDesign->nameSlotStyle($pc['recipient_name_ar'] ?? ''))
+                                <span data-name-slot dir="auto"
+                                      class="absolute -translate-x-1/2 -translate-y-1/2 overflow-hidden text-ellipsis whitespace-nowrap text-center font-bold leading-normal"
+                                      style="{{ $pcSlot }} color: #1b1b1b;">{{ trim((string) $pc['recipient_name_ar']) }}</span>
+                            @endif
+                        </div>
                     @endif
 
                     <div class="space-y-4 p-6 text-center">

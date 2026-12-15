@@ -26,7 +26,7 @@
     const data = JSON.parse(node.textContent);
 
     const WIDTH = 1200;
-    const HEIGHT = 675;
+    const ART = 675;
     const STRIP = 150;
 
     function drawQr(ctx, matrix, x, y, side) {
@@ -74,34 +74,71 @@
         });
     }
 
+    /*
+     | T-462 — the largest bold letter, from `size` down to half of it, at
+     | which `text` is no wider than `width`. A long name is drawn smaller
+     | rather than run over the artwork or off the edge of the card.
+     */
+    function fitted(ctx, text, size, width) {
+        const smallest = Math.max(12, Math.round(size * 0.5));
+
+        ctx.font = 'bold ' + size + 'px Tajawal, sans-serif';
+
+        while (size > smallest && ctx.measureText(text).width > width) {
+            size--;
+            ctx.font = 'bold ' + size + 'px Tajawal, sans-serif';
+        }
+
+        return ctx.font;
+    }
+
+    /*
+     | T-462 — the recipient's name in the design's own blank, «إلى الغالي:
+     | ____». The server says where the blank is and how large a letter it
+     | takes; the canvas measures the real width.
+     */
+    function drawName(ctx, name, slot) {
+        if (!name || !slot) {
+            return;
+        }
+
+        line(ctx, name, slot.x, slot.y, fitted(ctx, name, slot.size, slot.width), '#1b1b1b');
+    }
+
     async function compose() {
+        // T-462 — the artwork whole, then the names and the amount under it,
+        // then the association's strip: the card as its own page shows it.
+        // Before, a white box and the strip were laid over the artwork's foot
+        // and hid the association's own words.
+        const band = data.amount ? 120 : 80;
+        const top = ART + band;
+        const height = top + STRIP;
+
         const canvas = document.createElement('canvas');
         canvas.width = WIDTH;
-        canvas.height = HEIGHT;
+        canvas.height = height;
 
         const ctx = canvas.getContext('2d');
         ctx.textBaseline = 'middle';
 
-        // The artwork fills the card; the strip sits over its foot.
         const art = await load(data.art);
 
-        ctx.drawImage(art, 0, 0, WIDTH, HEIGHT);
+        ctx.drawImage(art, 0, 0, WIDTH, ART);
+        drawName(ctx, data.recipient, data.slot);
 
         // The two names, and the amount where the giver chose to show it.
-        ctx.save();
-        ctx.fillStyle = 'rgba(255,255,255,.82)';
-        ctx.fillRect(60, HEIGHT - STRIP - 150, WIDTH - 120, 120);
-        ctx.restore();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, ART, WIDTH, band);
 
-        line(ctx, data.line, WIDTH / 2, HEIGHT - STRIP - 110, 'bold 34px Tajawal, sans-serif', '#1b1b1b');
-        line(ctx, data.amount, WIDTH / 2, HEIGHT - STRIP - 60, 'bold 28px Tajawal, sans-serif', data.accent);
+        line(ctx, data.line, WIDTH / 2, ART + (data.amount ? 42 : band / 2), fitted(ctx, data.line, 32, WIDTH - 120), '#1b1b1b');
+        line(ctx, data.amount, WIDTH / 2, ART + 88, 'bold 28px Tajawal, sans-serif', data.accent);
 
         // The association's strip: its marks in the middle, the formal
         // details on one side and the verification code on the other.
         ctx.fillStyle = data.accent;
-        ctx.fillRect(0, HEIGHT - STRIP, WIDTH, STRIP);
+        ctx.fillRect(0, top, WIDTH, STRIP);
 
-        const middle = HEIGHT - STRIP / 2;
+        const middle = top + STRIP / 2;
 
         // The association's own mark above its name, as their own drawing
         // of 4 November puts it. A mark that will not load is simply not
@@ -110,7 +147,7 @@
             const logo = await load(data.logo);
             const logoWidth = (logo.width / logo.height) * 44;
 
-            ctx.drawImage(logo, WIDTH / 2 - logoWidth / 2, HEIGHT - STRIP + 8, logoWidth, 44);
+            ctx.drawImage(logo, WIDTH / 2 - logoWidth / 2, top + 8, logoWidth, 44);
         } catch (ignored) {
             // nothing
         }
@@ -125,7 +162,7 @@
         line(ctx, data.licence, WIDTH - 60, middle + 18, '19px Tajawal, sans-serif', 'rgba(255,255,255,.9)', 'right');
         line(ctx, data.reference, WIDTH - 60, middle + 48, '19px Tajawal, sans-serif', 'rgba(255,255,255,.9)', 'right');
 
-        drawQr(ctx, data.qr, 60, HEIGHT - STRIP + 16, 90);
+        drawQr(ctx, data.qr, 60, top + 16, 90);
         line(ctx, data.scan, 165, middle + 10, '18px Tajawal, sans-serif', 'rgba(255,255,255,.9)', 'left');
 
         return canvas;

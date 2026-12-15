@@ -75,6 +75,54 @@ class GiftCard extends Model
             : $this->imageUrl();
     }
 
+    /*
+     | T-462 — «الاسم مايجي في البطاقة», 15 December.
+     |
+     | Where on this design the recipient's name is written, in the design's
+     | own 1200 × 675 pixels, or null: a design with no blank for a name, or
+     | no name to write. The letter is made smaller for a long name, by an
+     | estimate of half a letter-height per Arabic letter; the download
+     | measures the real width again in the browser.
+     */
+    public function nameSlot(?string $name): ?array
+    {
+        $slot = config('sanabel.gift_name_slots.'.$this->name_slot);
+        $length = mb_strlen(trim((string) $name));
+
+        if (! is_array($slot) || $length === 0) {
+            return null;
+        }
+
+        $fits = $slot['width'] / ($slot['size'] * 0.5);
+
+        $slot['size'] = $length > $fits
+            ? max($slot['size'] * 0.5, $slot['size'] * $fits / $length)
+            : $slot['size'];
+
+        return $slot;
+    }
+
+    /** The same slot as CSS over the picture, which keeps the design's shape. */
+    public function nameSlotStyle(?string $name): ?string
+    {
+        $slot = $this->nameSlot($name);
+
+        if (! $slot) {
+            return null;
+        }
+
+        $pct = fn (float $value, float $of) => round($value / $of * 100, 3);
+
+        return sprintf(
+            'left:%s%%;top:%s%%;width:%s%%;font-size:%spx;font-size:%scqw;',
+            $pct($slot['x'], 1200),
+            $pct($slot['y'], 675),
+            $pct($slot['width'], 1200),
+            round($slot['size'] / 2, 1),
+            $pct($slot['size'], 1200),
+        );
+    }
+
     /** What the giver reads under a variant, where the association wrote it. */
     public function variantLabel(string $variant): ?string
     {

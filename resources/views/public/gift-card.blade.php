@@ -26,9 +26,20 @@
             {{-- T-264 — the colour the giver chose, kept on the gift, not
                  whichever of the two the association now lists first. --}}
             @if ($gift->card?->imageUrlFor($gift->card_variant))
-                <img id="gift-art" src="{{ $gift->card->imageUrlFor($gift->card_variant) }}"
-                     alt="{{ $gift->card->name_ar }}"
-                     crossorigin="anonymous" class="h-auto w-full object-cover">
+                {{-- T-462 — the recipient's name in the design's own blank,
+                     «إلى الغالي: ____», placed in the picture's proportions
+                     so it stays on the blank at any width. --}}
+                <div class="relative" style="container-type: inline-size;">
+                    <img id="gift-art" src="{{ $gift->card->imageUrlFor($gift->card_variant) }}"
+                         alt="{{ $gift->card->name_ar }}"
+                         crossorigin="anonymous" class="h-auto w-full object-cover">
+
+                    @if ($slot = $gift->card->nameSlotStyle($gift->recipient_name_ar))
+                        <span data-name-slot dir="auto"
+                              class="absolute -translate-x-1/2 -translate-y-1/2 overflow-hidden text-ellipsis whitespace-nowrap text-center font-bold leading-normal"
+                              style="{{ $slot }} color: #1b1b1b;">{{ $gift->recipient_name_ar }}</span>
+                    @endif
+                </div>
             @endif
 
             <div class="space-y-4 p-6 text-center">
@@ -122,7 +133,10 @@
             @php
                 $composed = [
                     'art' => $gift->card->imageUrlFor($gift->card_variant),
-                    'line' => __('sanabel.gift.card_line', [
+                    // T-462 — the name written into the design's own blank.
+                    'recipient' => $gift->recipient_name_ar,
+                    'slot' => $gift->card->nameSlot($gift->recipient_name_ar),
+                    'line' =>__('sanabel.gift.card_line', [
                         'giver' => $gift->giver_name_ar,
                         'recipient' => $gift->recipient_name_ar,
                     ]),

@@ -480,6 +480,19 @@ return [
     'gift_default_country_code' => '+963',
 
     /*
+     | T-462 — where the recipient's name is written on a design, in the
+     | design's own 1200 × 675 pixels: the middle of the blank, its width,
+     | and the largest letter that fits it. A longer name is drawn smaller.
+     |
+     |   box  — «إلى الغالي: ____», the box beside the phrase.
+     |   line — «إلى روح …:» over a line across the card, the name under it.
+     */
+    'gift_name_slots' => [
+        'box' => ['x' => 772, 'y' => 196, 'width' => 270, 'size' => 30],
+        'line' => ['x' => 778, 'y' => 300, 'width' => 470, 'size' => 30],
+    ],
+
+    /*
      | T-355 — أعلام الميزات: الأبواب التي تُغلَق بلا نشر كود.
      |
      | The association asked for these as an operational function, and the

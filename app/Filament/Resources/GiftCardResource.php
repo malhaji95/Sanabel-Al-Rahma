@@ -59,6 +59,19 @@ class GiftCardResource extends Resource
                 ->default(GiftCard::BOTH)
                 ->required(),
 
+            /*
+             | T-462 — where on the design the recipient's name is written.
+             | Empty for artwork with no blank for it: the name is then only
+             | in the sentence under the picture, and nothing is drawn over it.
+             */
+            Forms\Components\Select::make('name_slot')
+                ->label(__('sanabel.gift.name_slot'))
+                ->helperText(__('sanabel.gift.name_slot_help'))
+                ->options([
+                    'box' => __('sanabel.gift.name_slot_box'),
+                    'line' => __('sanabel.gift.name_slot_line'),
+                ]),
+
             Forms\Components\TextInput::make('sort_order')
                 ->label(__('sanabel.gift.design_sort'))->numeric()->minValue(0)->default(0),
             Forms\Components\Toggle::make('is_published')

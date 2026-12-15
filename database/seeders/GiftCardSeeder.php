@@ -65,6 +65,9 @@ class GiftCardSeeder extends Seeder
         ['16', 'صدقة عن روح صديقي'],
     ];
 
+    /** T-462 — the «صدقة عن روح …» designs, whose name goes under a line. */
+    private const MEMORIAL = ['general-13', 'special-13', 'special-14', 'special-15', 'special-16'];
+
     public function run(): void
     {
         $order = 0;
@@ -80,6 +83,9 @@ class GiftCardSeeder extends Seeder
                         'image_path_alt' => "images/gift-cards/{$section}-{$number}-b.webp",
                         'variant_ar' => self::VIVID,
                         'variant_alt_ar' => self::LUXE,
+                        // T-462 — the blank the name goes in: the box beside
+                        // the phrase, or the line on «صدقة عن روح …».
+                        'name_slot' => in_array("{$section}-{$number}", self::MEMORIAL, true) ? 'line' : 'box',
                         'is_published' => true,
                         'sort_order' => $order,
                     ],
