@@ -93,6 +93,19 @@ class MediaService
         ]);
 
         /*
+         | T-477 — «رفع ... الملفات والوثائق الحساسة» is written down. Every
+         | paper this service stores is private, so every one of them is
+         | sensitive; the public pictures never come this way. Its kind and
+         | whose it is, by class and number — the file's name is the
+         | uploader's and may carry a family's, so it is not written.
+         */
+        AuditTrail::uploaded($media, $uploader, [
+            'kind' => $kind,
+            'owner_type' => class_basename($owner),
+            'owner_id' => $owner->getKey(),
+        ]);
+
+        /*
          | T-424 — «إثبات مكرر». The one place every family upload passes —
          | the desk, the documents tab and the field app — so the one place
          | to compare it. It holds the file for review; the upload stands.

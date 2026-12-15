@@ -32,10 +32,19 @@ use Illuminate\Support\Facades\Auth;
  * carries no family's details, and logging it would take a script in the
  * browser.
  *
+ * T-477 — the association decided the rest on 15 December: «رفع وتنزيل
+ * وتصدير الملفات والوثائق الحساسة». Every private paper stored through
+ * MediaService and every accountant's statement writes `uploaded`. A
+ * private paper handed out writes `downloaded`: the refund proof, a story's
+ * signed consent, a governance document above `public`, and a family's paper
+ * taken as a file — one shown in the browser stays the `read` of T-426. The
+ * public pictures — banners, campaign and gift-card artwork, the site's own
+ * images — are not sensitive and are not written down.
+ *
  * What is deliberately still NOT logged: every masked card a donor scrolls
- * past, every list a desk opens, every glance at the staff handbook. T-291
- * settled that and the reasoning holds — logging every read buries the lines
- * that matter under the ones that do not.
+ * past, every list a desk opens, every glance at a public governance
+ * document. T-291 settled that and the reasoning holds — logging every read
+ * buries the lines that matter under the ones that do not.
  *
  * Rule 10 is not relaxed by any of it. A row says that a number was searched
  * for; it never says which number.
@@ -62,6 +71,35 @@ class AuditTrail
     public static function exported(Model|string $entity, ?User $actor = null, array $context = []): AuditLog
     {
         return self::write('exported', $entity, $actor, $context);
+    }
+
+    /**
+     * T-477 — a sensitive file put into the system.
+     *
+     * «تحميل الملفات: المقصود هو رفع وتنزيل وتصدير الملفات والوثائق
+     * الحساسة، مع توثيق جميع هذه العمليات في السجل الرقابي» (15 December).
+     * The entity is what was stored: the paper itself, or the statement it
+     * was read into. The context names its kind and its owner by class and
+     * number, never what the file holds.
+     */
+    public static function uploaded(Model $entity, ?User $actor = null, array $context = []): AuditLog
+    {
+        return self::write('uploaded', $entity, $actor, $context);
+    }
+
+    /**
+     * T-477 — and one handed out.
+     *
+     * The papers are served straight from the private store behind a link
+     * that lives five minutes, so this is written when that link is issued
+     * to the person who asked: once it is in their hands the application
+     * never sees the bytes go. A family's own paper shown in the browser
+     * keeps the `read` T-426 gave it; FamilyDocumentController writes this
+     * one when the paper leaves as a file, or when it cannot tell.
+     */
+    public static function downloaded(Model $entity, ?User $actor = null, array $context = []): AuditLog
+    {
+        return self::write('downloaded', $entity, $actor, $context);
     }
 
     /**

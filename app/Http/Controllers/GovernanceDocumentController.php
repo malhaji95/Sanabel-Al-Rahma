@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\GovernanceDocument;
 use App\Models\GovernanceDocumentVersion;
+use App\Models\Media;
+use App\Services\AuditTrail;
 use App\Services\GovernanceAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * down, and the bytes are streamed. The public and internal ones keep the
  * signed link, because logging every glance at the staff handbook would bury
  * the lines that matter.
+ *
+ * T-477 — «رفع وتنزيل وتصدير الملفات والوثائق الحساسة» reaches the internal
+ * ones too. Everything above `public` writes `downloaded` in the audit log
+ * as it is handed over, as every other sensitive paper does; a guarded one
+ * keeps its own book as well. Only the public documents go unlogged. The
+ * internal ones still leave by the store's link, so this door cannot tell
+ * a glance from a download and writes the download.
  */
 class GovernanceDocumentController extends Controller
 {
@@ -47,6 +56,8 @@ class GovernanceDocumentController extends Controller
 
         // Not guarded: the ordinary signed link, as everywhere else.
         if (! $document->isRestricted()) {
+            $this->writeDown($request, $version, $media);
+
             return redirect()->away($media->signedUrl());
         }
 
@@ -54,11 +65,31 @@ class GovernanceDocumentController extends Controller
 
         abort_unless($disk->exists($media->storage_key), 404);
 
+        $this->writeDown($request, $version, $media);
+
         return $disk->download(
             $media->storage_key,
             $this->filename($document, $version, $media->storage_key),
             ['X-Robots-Tag' => 'noindex, nofollow'],
         );
+    }
+
+    /** T-477 — the audit log's row, for anything above `public`. */
+    private function writeDown(Request $request, GovernanceDocumentVersion $version, Media $media): void
+    {
+        $document = $version->document;
+
+        if ($document->classification === 'public') {
+            return;
+        }
+
+        AuditTrail::downloaded($media, $request->user(), [
+            'kind' => $media->kind,
+            'owner_type' => class_basename($document),
+            'owner_id' => $document->getKey(),
+            'version_no' => $version->version_no,
+            'classification' => $document->classification,
+        ]);
     }
 
     /** A name that says what it is and which version, and nothing about anybody. */

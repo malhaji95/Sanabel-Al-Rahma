@@ -107,6 +107,10 @@ class AccountantStatement
 
             $import->forceFill(['summary_json' => $tally])->save();
 
+            // T-477 — a bank's statement is a sensitive file: how many lines
+            // it held, never a reference or a figure from them.
+            AuditTrail::uploaded($import, $uploader, ['rows' => count($lines)]);
+
             return $import->refresh();
         });
     }

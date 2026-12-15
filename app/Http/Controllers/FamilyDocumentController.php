@@ -8,6 +8,9 @@ use App\Services\AuditTrail;
 use App\Services\MedicalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * T-426 — the door a family's own paper is opened through.
@@ -21,12 +24,26 @@ use Illuminate\Http\Request;
  * The link is still the store's short-lived one. What changes is that it is
  * made at the moment of opening, after the permission is asked, and the
  * opening is written down.
+ *
+ * T-477 — and it is written down as what it was. A paper shown in the
+ * browser is a `read`; a paper handed over as a file is `downloaded`, so
+ * «تنزيل ملف» in the log finds the family's papers too. Asked for as a
+ * download (`?download=1`), it is streamed from here as an attachment. A
+ * HEIC or HEIF photograph is one most browsers cannot show and save
+ * instead, so its link is a download whatever was asked: this door cannot
+ * tell it was only looked at.
  */
 class FamilyDocumentController extends Controller
 {
-    public function show(Request $request, Media $media): RedirectResponse
+    /** What a browser shows in its own window rather than saving (T-477). */
+    private const SHOWN_INLINE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+    public function show(Request $request, Media $media): RedirectResponse|StreamedResponse
     {
         $user = $request->user();
+        $download = $request->boolean('download')
+            || ! in_array($media->mime, self::SHOWN_INLINE, true);
+        $action = $download ? 'downloaded' : 'read';
 
         /*
          | The owner is loaded through the family's region scope, so a paper
@@ -45,7 +62,7 @@ class FamilyDocumentController extends Controller
          | served at all (above), so no other owner type reaches here.
          */
         if (! $user->can('view', $media) || ! $user->can('view', $media->owner)) {
-            AuditTrail::refused('read', $media, $user, __('sanabel.permissions.denied'));
+            AuditTrail::refused($action, $media, $user, __('sanabel.permissions.denied'));
 
             abort(403, __('sanabel.permissions.denied'));
         }
@@ -56,7 +73,7 @@ class FamilyDocumentController extends Controller
          | for a reader of the file who may not see them.
          */
         if ($media->kind === MedicalAccess::MEDIA_KIND && ! MedicalAccess::canView($user, $media->owner)) {
-            AuditTrail::refused('read', $media, $user, __('sanabel.health.details_restricted'));
+            AuditTrail::refused($action, $media, $user, __('sanabel.health.details_restricted'));
 
             abort(403, __('sanabel.health.details_restricted'));
         }
@@ -64,11 +81,37 @@ class FamilyDocumentController extends Controller
         // Nothing that has not cleared its checks is served, whoever asks.
         abort_unless($media->isServable(), 404);
 
-        AuditTrail::read($media, $user, [
+        $disk = Storage::disk(config('sanabel.media_disk'));
+
+        // A file streamed from here has to be there before it is written down.
+        abort_if($request->boolean('download') && ! $disk->exists($media->storage_key), 404);
+
+        $context = [
             'file_number' => $media->owner->file_number,
             'kind' => $media->kind,
-        ]);
+        ];
 
-        return redirect()->away($media->signedUrl());
+        if ($download) {
+            AuditTrail::downloaded($media, $user, $context);
+        } else {
+            AuditTrail::read($media, $user, $context);
+        }
+
+        if (! $request->boolean('download')) {
+            return redirect()->away($media->signedUrl());
+        }
+
+        // Named by its kind and number, never by the family; a kind with no
+        // name of its own is a plain «وثيقة», never a translation key.
+        $extension = pathinfo($media->storage_key, PATHINFO_EXTENSION) ?: 'pdf';
+        $label = Lang::has('sanabel.document.kinds.'.$media->kind)
+            ? __('sanabel.document.kinds.'.$media->kind)
+            : __('sanabel.document.kind_fallback');
+
+        return $disk->download(
+            $media->storage_key,
+            $label.' '.$media->getKey().'.'.$extension,
+            ['X-Robots-Tag' => 'noindex, nofollow'],
+        );
     }
 }

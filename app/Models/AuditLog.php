@@ -33,9 +33,14 @@ class AuditLog extends Model
      |   break_glass_used        — a key the role does not hold (T-356)
      |   legal_hold_placed/…     — the law overruling an erasure (T-357)
      |   anonymised              — the erasure itself (T-75)
+     |   downloaded              — a private paper handed out (T-477), as
+     |                             `read` is for a family's own
+     |
+     | `uploaded` (T-477) is not here: a paper coming in is the ordinary work
+     | of every desk, and the risk is in what leaves.
      */
     public const HIGH_RISK_ACTIONS = [
-        'read', 'read_by_national_id', 'exported',
+        'read', 'read_by_national_id', 'exported', 'downloaded',
         'break_glass_used', 'legal_hold_placed', 'legal_hold_released',
         'anonymised',
     ];

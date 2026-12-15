@@ -149,6 +149,16 @@ class DocumentsRelationManager extends RelationManager
                     ->url(fn (Media $record) => route('family.document', $record))
                     ->openUrlInNewTab(),
 
+                // T-477 — the same door, handing the paper over as a file,
+                // and written down as a download rather than a reading.
+                Tables\Actions\Action::make('download')
+                    ->label(__('sanabel.document.download'))
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->visible(fn (Media $record) => $record->isServable()
+                        && ($record->kind !== MedicalAccess::MEDIA_KIND
+                            || MedicalAccess::canView(auth()->user(), $this->getOwnerRecord())))
+                    ->url(fn (Media $record) => route('family.document', ['media' => $record, 'download' => 1])),
+
                 /*
                  | T-357 — ت-٣: the hold, and letting it go.
                  |

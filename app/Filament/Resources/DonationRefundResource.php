@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\DonationRefundResource\Pages;
 use App\Models\DonationRefund;
+use App\Services\AuditTrail;
 use App\Services\DonationRefundService;
 use Filament\Forms;
 use Filament\Notifications\Notification;
@@ -157,7 +158,19 @@ class DonationRefundResource extends Resource
                     ->visible(fn (DonationRefund $record) => $record->status === 'executed'
                         && ($record->proof?->isServable() ?? false)
                         && auth()->user()->can('view', $record))
-                    ->action(fn (DonationRefund $record) => redirect()->away($record->proof->signedUrl())),
+                    ->action(function (DonationRefund $record) {
+                        // T-477 — the link is the store's; it is written down
+                        // as it is issued, since the bytes never pass here.
+                        $url = $record->proof->signedUrl();
+
+                        AuditTrail::downloaded($record->proof, auth()->user(), [
+                            'kind' => $record->proof->kind,
+                            'owner_type' => class_basename($record),
+                            'owner_id' => $record->getKey(),
+                        ]);
+
+                        return redirect()->away($url);
+                    }),
             ])
             ->defaultSort('id', 'desc')
             ->paginated([25, 50, 100]);

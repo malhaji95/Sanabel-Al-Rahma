@@ -3,12 +3,16 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\PostResource\Pages;
+use App\Models\Media;
 use App\Models\Post;
+use App\Services\MediaService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class PostResource extends Resource
 {
@@ -110,11 +114,24 @@ class PostResource extends Resource
                         ->label(__('sanabel.post.consent_signed_on'))
                         ->required(fn (Forms\Get $get) => filled($get('beneficiary_id'))),
 
-                    Forms\Components\FileUpload::make('consent_media_id')
+                    /*
+                     | T-477 — the family's signed paper is a family's paper,
+                     | not artwork: it went to the public disk and its path
+                     | into `consent_media_id`, a key to `media`. It is now
+                     | kept by the form unstored and filed by the page
+                     | through MediaService (storeConsentPaper below), in
+                     | the private store behind a signed link, and the
+                     | column holds the Media row's id.
+                     */
+                    Forms\Components\FileUpload::make('consent_paper')
                         ->label(__('sanabel.post.consent_document'))
-                        ->disk('public')
-                        ->directory('consents')
-                        ->required(fn (Forms\Get $get) => filled($get('beneficiary_id'))),
+                        ->helperText(fn (?Post $record) => $record?->consent_media_id
+                            ? __('sanabel.post.consent_document_on_file')
+                            : __('sanabel.post.consent_document_help'))
+                        ->maxSize(8192)
+                        ->storeFiles(false)
+                        ->required(fn (Forms\Get $get, ?Post $record) => filled($get('beneficiary_id'))
+                            && $record?->consent_media_id === null),
                 ]),
         ])->columns(2);
     }
@@ -153,6 +170,31 @@ class PostResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->paginated([25, 50, 100]);
+    }
+
+    /**
+     * T-477 — takes the consent paper out of the form's data, so no column
+     * is written with it.
+     */
+    public static function pullConsentPaper(array &$data): ?TemporaryUploadedFile
+    {
+        $paper = $data['consent_paper'] ?? null;
+        unset($data['consent_paper']);
+
+        return $paper instanceof TemporaryUploadedFile ? $paper : null;
+    }
+
+    /**
+     * And files it as the post's own private paper. A file the store refuses
+     * is the form's error, under the field, not a broken page.
+     */
+    public static function storeConsentPaper(TemporaryUploadedFile $paper, Post $post): Media
+    {
+        try {
+            return app(MediaService::class)->store($paper, $post, 'consent', auth()->user());
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['data.consent_paper' => $e->getMessage()]);
+        }
     }
 
     public static function getPages(): array
