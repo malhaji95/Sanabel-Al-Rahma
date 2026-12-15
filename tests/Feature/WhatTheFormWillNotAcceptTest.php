@@ -223,10 +223,13 @@ it('refuses a three-year-old who works, and one who has been widowed', function 
         ->call('save')
         ->assertHasFormErrors(['marital_status']);
 
-    // The age itself is not refused: a household headed by a minor exists,
-    // and what cannot be true is the work and the marriage.
+    // The work and the marriage answered as a child's, the two refusals
+    // above are gone. T-484 — the age itself is refused now, on its own
+    // box: an applicant under eighteen cannot be paid, and the message
+    // says to file the adult caretaker instead.
     livewire(EditBeneficiary::class, ['record' => $case->getRouteKey()])
         ->fillForm(['birth_date' => $threeYearsOld, 'work_status' => 'no', 'marital_status' => 'single'])
         ->call('save')
-        ->assertHasNoFormErrors();
+        ->assertHasFormErrors(['birth_date'])
+        ->assertHasNoFormErrors(['work_status', 'marital_status']);
 });

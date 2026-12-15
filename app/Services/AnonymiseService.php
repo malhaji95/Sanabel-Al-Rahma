@@ -115,6 +115,12 @@ class AnonymiseService
             'workplace_ar', 'school_grade_ar', 'certificate_ar', 'skills_ar', 'notes_ar',
             // T-129 — the member's own health note and the doctor on it.
             'condition_description_ar', 'doctor_phone_encrypted',
+            // T-484 — the HMAC of the number cleared above. The sweep saves
+            // quietly, so the model's own hook that keeps the two in step
+            // does not run; and a hash left behind is the number for anyone
+            // holding the key and a list of candidates. Nullable and not
+            // unique, so emptied rather than scrambled.
+            'national_id_hash',
         ],
         Housing::class => ['landlord_name_ar', 'landlord_phone_encrypted', 'type_other_ar'],
         HealthRecord::class => [

@@ -72,6 +72,24 @@ class DisbursementService
          */
         app(PeriodClose::class)->refuseIfClosed($period);
 
+        /*
+         | T-484 — «استمرار منع الصرف المباشر لمن هم دون 18 عاماً، مع السماح
+         | بالصرف بالنيابة عنهم». Every payment goes to the applicant's own
+         | wallet, so the applicant is who is paid: an adult caretaker
+         | receives for the minors on the file, and a minor is not paid.
+         | Asked before the status, which mayReceiveMoney() also reads, so
+         | the refusal names the age and not a status that is in order.
+         */
+        if ($beneficiary->applicantIsMinor()) {
+            $this->refuse(
+                __('sanabel.disbursement.applicant_under_18'),
+                'applicant_under_18',
+                $beneficiary,
+                $officer,
+                ['file_number' => $beneficiary->file_number, 'amount' => $amount],
+            );
+        }
+
         if (! $beneficiary->mayReceiveMoney()) {
             $this->refuse(
                 __('sanabel.disbursement.file_may_not_receive', [
@@ -391,6 +409,15 @@ class DisbursementService
             $files = $ineligible->pluck('beneficiary.file_number')->filter()->values();
 
             /*
+             | T-484 — a line whose applicant is under 18 is named by that
+             | reason, not as a file «no longer eligible» whose status is in
+             | order: the desk has a birth date to look at, not a status.
+             */
+            [$minors, $others] = $ineligible->partition(
+                fn (Disbursement $line) => (bool) $line->beneficiary?->applicantIsMinor(),
+            );
+
+            /*
              | T-237 — «ويرجع الأمر للموظف المسؤول عن تجهيزه حتى يستبعد
              | السطر غير المؤهل، وبعدها يعيد تقديم الأمر للاعتماد»,
              | 3 November.
@@ -415,9 +442,14 @@ class DisbursementService
                 );
             });
 
+            $named = fn ($lines) => $lines->pluck('beneficiary.file_number')->filter()->implode('، ');
+
             $this->refuse(
-                __('sanabel.disbursement.order_holds_ineligible', ['files' => $files->implode('، ')]),
-                'order_holds_ineligible',
+                collect([
+                    $others->isNotEmpty() ? __('sanabel.disbursement.order_holds_ineligible', ['files' => $named($others)]) : null,
+                    $minors->isNotEmpty() ? __('sanabel.disbursement.order_holds_minor', ['files' => $named($minors)]) : null,
+                ])->filter()->implode(' '),
+                $others->isEmpty() ? 'order_holds_minor' : 'order_holds_ineligible',
                 $order,
                 $approver,
                 ['ref' => $order->reference_no, 'files' => $files->all()],
@@ -678,6 +710,10 @@ class DisbursementService
             [
                 'file_number' => $disbursement->beneficiary?->file_number,
                 'amount' => number_format($disbursement->amount).' '.Money::short($disbursement->currency),
+                // T-484 — said to a caretaker in the message itself.
+                'on_behalf' => $disbursement->beneficiary?->receivesForMinors()
+                    ? __('sanabel.beneficiary.on_behalf_clause')
+                    : '',
             ],
             'disbursement:'.$disbursement->getKey(),
         );
@@ -907,6 +943,17 @@ class DisbursementService
 
         if ($case && $case->mayReceiveMoney()) {
             return;
+        }
+
+        // T-484 — a file in order whose applicant is under 18: said so.
+        if ($case && $case->applicantIsMinor()) {
+            $this->refuse(
+                __('sanabel.disbursement.applicant_under_18'),
+                'applicant_under_18',
+                $disbursement,
+                $actor,
+                ['file_number' => $case->file_number, 'amount' => $disbursement->amount],
+            );
         }
 
         $this->refuse(

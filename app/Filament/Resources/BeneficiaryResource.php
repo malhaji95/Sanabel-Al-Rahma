@@ -184,6 +184,12 @@ class BeneficiaryResource extends Resource
                             if ($existing) {
                                 $fail(__('sanabel.cases.duplicate_national_id'));
                             }
+                        })
+                        // T-484 — nor a member of another live file.
+                        ->rule(fn (?Beneficiary $record) => function ($attribute, $value, $fail) use ($record) {
+                            if ($why = app(DuplicateService::class)->heldByAnotherFile((string) $value, $record)) {
+                                $fail($why);
+                            }
                         }),
 
                     /*
@@ -221,7 +227,21 @@ class BeneficiaryResource extends Resource
                         // applicant is priced at, so it is not optional.
                         ->helperText(__('sanabel.beneficiary.birth_date_help'))
                         ->required()
-                        ->maxDate(now()),
+                        ->maxDate(now())
+                        /*
+                         | T-484 — «وبالنظام الحالي لا يمكن الصرف مباشرة
+                         | لمن هم دون 18 عاماً». The money goes to the
+                         | applicant's wallet and nowhere else, so a minor
+                         | here is a file nobody can pay: the screen says how
+                         | to file it instead.
+                         */
+                        ->rule(fn () => function ($attribute, $value, $fail) {
+                            $age = self::ageFromDate($value);
+
+                            if ($age !== null && $age < Beneficiary::ADULT_FROM) {
+                                $fail(__('sanabel.cases.minor_applicant'));
+                            }
+                        }),
 
                     /*
                      | T-301 — the two answers every other person in this file
@@ -260,6 +280,58 @@ class BeneficiaryResource extends Resource
                         ->label(__('sanabel.beneficiary.counted_in_need'))
                         ->helperText(__('sanabel.beneficiary.counted_in_need_help'))
                         ->default(true),
+
+                    /*
+                     | T-484 — «إمكانية تحديد الشخص المسؤول عن رعاية القاصرين
+                     | والمخوّل باستلام الدعم نيابة عنهم بعد التحقق
+                     | والاعتماد، دون اشتراط أن يكون مستحقاً للدعم شخصياً»,
+                     | 15 December.
+                     |
+                     | The applicant is that person: the adult who holds the
+                     | file and the wallet, with the orphans as members. Not a
+                     | new kind of file. Whether they are also in the need is
+                     | their «معال» above; the proof of care is asked here and
+                     | required before approval, and approving the file is
+                     | the verification.
+                     */
+                    Forms\Components\Select::make('applicant_capacity')
+                        ->label(__('sanabel.beneficiary.applicant_capacity'))
+                        ->helperText(__('sanabel.beneficiary.applicant_capacity_help'))
+                        ->options(__('sanabel.applicant_capacity'))
+                        ->default('in_need')
+                        ->selectablePlaceholder(false)
+                        ->required()
+                        /*
+                         | T-484 — on a live file there is no approval left
+                         | to verify a caretaker, so the switch needs the
+                         | proof with it or already on the file. The model
+                         | holds the same rule on every other path.
+                         */
+                        ->rule(fn (?Beneficiary $record, Forms\Get $get) => function ($attribute, $value, $fail) use ($record, $get) {
+                            if ($value === Beneficiary::CARETAKER
+                                && $record !== null
+                                && ! $record->receivesForMinors()
+                                && in_array($record->status, ChangeRequest::LIVE_STATUSES, true)
+                                && blank($get('guardianship_proof'))
+                                && ! $record->hasGuardianshipProof()) {
+                                $fail(__('sanabel.cases.caretaker_proof_before_change'));
+                            }
+                        })
+                        ->live(),
+
+                    Forms\Components\Placeholder::make('receives_on_behalf')
+                        ->hiddenLabel()
+                        ->content(__('sanabel.beneficiary.receives_on_behalf'))
+                        ->extraAttributes(['class' => 'rounded-xl bg-warning-50 p-4 dark:bg-warning-950'])
+                        ->visible(fn (Forms\Get $get) => $get('applicant_capacity') === Beneficiary::CARETAKER),
+
+                    Forms\Components\FileUpload::make('guardianship_proof')
+                        ->label(__('sanabel.beneficiary.guardianship_proof'))
+                        ->helperText(__('sanabel.beneficiary.guardianship_proof_help'))
+                        ->visible(fn (Forms\Get $get) => $get('applicant_capacity') === Beneficiary::CARETAKER)
+                        ->maxSize(8192)
+                        ->storeFiles(false)
+                        ->columnSpanFull(),
 
                     Forms\Components\TextInput::make('phone_encrypted')
                         ->label(__('sanabel.beneficiary.phone'))
@@ -814,6 +886,14 @@ class BeneficiaryResource extends Resource
                                     IdentityFormat::NATIONAL_ID_DIGITS,
                                     __('sanabel.cases.national_id_digits'),
                                 ))
+                                // T-484 — one person, one live file.
+                                ->rule(fn ($livewire) => function ($attribute, $value, $fail) use ($livewire) {
+                                    $file = $livewire->record ?? null;
+
+                                    if ($why = app(DuplicateService::class)->heldByAnotherFile((string) $value, $file instanceof Beneficiary ? $file : null)) {
+                                        $fail($why);
+                                    }
+                                })
                                 ->dehydrateStateUsing(fn (?string $state) => IdentityFormat::digits($state)),
 
                             /*
@@ -884,10 +964,12 @@ class BeneficiaryResource extends Resource
                                         $get('relation'),
                                     ));
                                     // T-173 — the orphan mark follows the age.
-                                    $set('is_orphan', FamilyAges::countsAsOrphan(
+                                    $set('is_orphan', FamilyAges::orphanMark(
+                                        $get('relation'),
                                         (int) date('Y') - $year,
                                         $get('../../marital_status'),
                                         $get('../../gender'),
+                                        (bool) $get('is_orphan'),
                                     ));
                                 }),
 
@@ -904,10 +986,12 @@ class BeneficiaryResource extends Resource
                                             (int) date('Y') - (int) $state,
                                             $get('relation'),
                                         ));
-                                        $set('is_orphan', FamilyAges::countsAsOrphan(
+                                        $set('is_orphan', FamilyAges::orphanMark(
+                                            $get('relation'),
                                             (int) date('Y') - (int) $state,
                                             $get('../../marital_status'),
                                             $get('../../gender'),
+                                            (bool) $get('is_orphan'),
                                         ));
                                     }
                                 }),
@@ -979,22 +1063,36 @@ class BeneficiaryResource extends Resource
                              | every orphan mark on it recomputed the next time
                              | it is saved.
                              */
+                            /*
+                             | T-484 — and typed, for a child who is not the
+                             | applicant's own. The head's widowhood says
+                             | whose father died only for her sons and
+                             | daughters; a grandson kept by his grandmother,
+                             | a nephew kept by his uncle, a brother kept by
+                             | his older brother are orphans the researcher
+                             | knows about and the file cannot work out. The
+                             | age bound stays the association's fifteen.
+                             */
                             Forms\Components\Toggle::make('is_orphan')
                                 ->label(__('sanabel.household_member.is_orphan'))
                                 ->helperText(__('sanabel.household_member.is_orphan_help'))
-                                ->disabled()
+                                ->disabled(fn (Forms\Get $get) => ! FamilyAges::orphanTypedByHand($get('relation')))
                                 ->dehydrated()
-                                ->afterStateHydrated(fn (Forms\Components\Toggle $component, Forms\Get $get) => $component->state(
-                                    FamilyAges::countsAsOrphan(
+                                ->afterStateHydrated(fn (Forms\Components\Toggle $component, Forms\Get $get, $state) => $component->state(
+                                    FamilyAges::orphanMark(
+                                        $get('relation'),
                                         self::memberAge($get),
                                         $get('../../marital_status'),
                                         $get('../../gender'),
+                                        (bool) $state,
                                     ),
                                 ))
-                                ->dehydrateStateUsing(fn (Forms\Get $get) => FamilyAges::countsAsOrphan(
+                                ->dehydrateStateUsing(fn (Forms\Get $get, $state) => FamilyAges::orphanMark(
+                                    $get('relation'),
                                     self::memberAge($get),
                                     $get('../../marital_status'),
                                     $get('../../gender'),
+                                    (bool) $state,
                                 )),
 
                             /*
@@ -3781,6 +3879,19 @@ class BeneficiaryResource extends Resource
         'son' => 'male',
         'father' => 'male',
         'brother' => 'male',
+        // T-484
+        'grandson' => 'male',
+        'brothers_son' => 'male',
+        'sisters_son' => 'male',
+        'paternal_uncle' => 'male',
+        'maternal_uncle' => 'male',
+        'grandfather' => 'male',
+        'granddaughter' => 'female',
+        'brothers_daughter' => 'female',
+        'sisters_daughter' => 'female',
+        'paternal_aunt' => 'female',
+        'maternal_aunt' => 'female',
+        'grandmother' => 'female',
     ];
 
     public static function genderOfRelation(?string $relation): ?string

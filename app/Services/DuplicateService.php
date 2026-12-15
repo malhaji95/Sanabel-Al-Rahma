@@ -15,6 +15,7 @@ use App\Models\Income;
 use App\Models\Media;
 use App\Models\Referral;
 use App\Models\Region;
+use App\Models\Scopes\RegionScope;
 use App\Models\Setting;
 use App\Models\Sponsorship;
 use App\Models\User;
@@ -65,6 +66,78 @@ class DuplicateService
             ->where('national_id_hash', Beneficiary::hashNationalId($nationalId))
             ->when($except?->exists, fn ($q) => $q->whereKeyNot($except->getKey()))
             ->first();
+    }
+
+    /**
+     * T-484 — «منع ازدواج التسجيل واحتساب الاستحقاقات بين الملفات».
+     *
+     * The applicant's number has been unique since T-16, and a member's was
+     * never compared with anything: the same orphan could be a member of his
+     * grandmother's file and of his uncle's, and counted in the need of both.
+     *
+     * Answers why this person may not be written on `$file`, or null when
+     * they may: their number is the applicant's or a member's on another file
+     * that has not freed its people (closed, refused, graduated, merged —
+     * Beneficiary::FREES_ITS_PEOPLE) and is not in the bin. The other file is
+     * named only to a reader who may open it (BeneficiaryPolicy::view);
+     * anybody else is told to ask the management.
+     *
+     * A person with no number is not compared (docs/07-decisions.md, T-484).
+     * Not counted as a search (T-437): it is the file being written checking
+     * itself, asked again on every step that validates.
+     */
+    public function heldByAnotherFile(?string $nationalId, ?Beneficiary $file, ?User $reader = null): ?string
+    {
+        $digits = IdentityFormat::digits($nationalId);
+
+        if (blank($digits)) {
+            return null;
+        }
+
+        return $this->hashHeldByAnotherFile(Beneficiary::hashNationalId($digits), $file, $reader);
+    }
+
+    /**
+     * T-484 — the same question asked of a number already hashed: what a
+     * file holds on its rows, read back when it is approved or reopened.
+     */
+    public function hashHeldByAnotherFile(?string $hash, ?Beneficiary $file, ?User $reader = null): ?string
+    {
+        if (blank($hash)) {
+            return null;
+        }
+
+        $exceptId = $file?->exists ? $file->getKey() : null;
+
+        $live = fn ($q) => $q->withoutGlobalScope(RegionScope::class)
+            ->whereNotIn('status', Beneficiary::FREES_ITS_PEOPLE)
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId));
+
+        $other = $live(Beneficiary::query())->where('national_id_hash', $hash)->first()
+            ?? HouseholdMember::query()
+                ->where('national_id_hash', $hash)
+                ->whereHas('beneficiary', $live)
+                ->first()
+                ?->beneficiary()->withoutGlobalScope(RegionScope::class)->first();
+
+        if ($other === null) {
+            return null;
+        }
+
+        return $this->readerSees($other, $reader ?? auth()->user())
+            ? __('sanabel.cases.person_in_file', ['file' => $other->file_number])
+            : __('sanabel.cases.person_in_another_file');
+    }
+
+    /**
+     * Whether the reader may open the other file, as the file's own policy
+     * answers it: the region, and also who an association may see (its own
+     * files) and what the health path opens (its files alone). The region
+     * alone named an association a file another body registered in its city.
+     */
+    private function readerSees(Beneficiary $file, ?User $reader): bool
+    {
+        return $reader !== null && $reader->can('view', $file);
     }
 
     public function guardAgainstDuplicate(string $nationalId): void

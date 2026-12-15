@@ -161,6 +161,22 @@ it('sweeps every record hanging off the file, not just the file', function () {
     }
 })->group('FILE-04');
 
+it('takes the member\'s number hash with the number', function () {
+    // T-484 — the member's identity number has its own HMAC, written by the
+    // model's saving hook; the sweep saves quietly and must clear it itself.
+    $case = familyWithEverything($this->region);
+    $member = $case->members()->firstOrFail();
+    $member->forceFill(['national_id_encrypted' => '12345678901'])->save();
+
+    expect($member->refresh()->national_id_hash)->not->toBeNull();
+
+    $this->service->request($case, $this->chairman, 'سند قانوني');
+    $this->service->execute($case->fresh(), $this->director);
+
+    expect($member->refresh()->national_id_encrypted)->toBeNull()
+        ->and($member->national_id_hash)->toBeNull();
+})->group('FILE-04');
+
 it('destroys the papers themselves, not only their rows', function () {
     $case = familyWithEverything($this->region);
     $media = app(MediaService::class)->store(

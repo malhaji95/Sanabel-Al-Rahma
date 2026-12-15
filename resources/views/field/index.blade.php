@@ -411,7 +411,8 @@
                     for (const field of group.fields) {
                         if (this.values[group.table][field.name] === undefined) {
                             // T-482 — a box the form says starts ticked («معال») does.
-                            this.values[group.table][field.name] = field.type === 'bool' ? (field.default ?? false) : ''
+                            // T-484 — and a list the form says starts chosen.
+                            this.values[group.table][field.name] = field.default ?? (field.type === 'bool' ? false : '')
                         }
                     }
                 }

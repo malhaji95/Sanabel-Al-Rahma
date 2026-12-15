@@ -111,7 +111,10 @@ class FamilyActivation
                 : 'sanabel.family_activation.account_disabled');
         }
 
-        if ($case->isAnonymised() || ! $case->mayReceiveMoney()) {
+        // The file's standing, as before T-484 made an applicant under 18 a
+        // file that is not paid: whether a portal account is given to one is
+        // not what that rule decided.
+        if ($case->isAnonymised() || ! in_array($case->status, Beneficiary::MAY_RECEIVE_MONEY, true)) {
             return __('sanabel.family_activation.file_not_live');
         }
 

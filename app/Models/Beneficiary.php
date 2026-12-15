@@ -79,10 +79,66 @@ class Beneficiary extends Model
      */
     public const MAY_RECEIVE_MONEY = ['approved', 'published', 'needs_reassessment'];
 
-    /** Whether the association may commit money on this file at all. */
+    /*
+     | T-484 — the endings after which the people on a file are free to be
+     | registered on another: the file was closed, refused, graduated out of
+     | need, or folded into its twin. A suspended file is not among them — it
+     | can come back, and the child on it would then be counted twice.
+     */
+    public const FREES_ITS_PEOPLE = ['closed', 'rejected', 'graduated', 'merged'];
+
+    /*
+     | T-484 — «صفة صاحب الطلب». `in_need` is every file before this: the
+     | applicant is one of the family the support is for. `minors_caretaker`
+     | is the adult relative who holds the file and the wallet for orphaned
+     | minors and receives on their behalf; whether they are themselves in
+     | the need is their «معال» (T-482), not this.
+     */
+    public const APPLICANT_CAPACITIES = ['in_need', 'minors_caretaker'];
+
+    public const CARETAKER = 'minors_caretaker';
+
+    /** The age from which a person may hold a file and be paid. */
+    public const ADULT_FROM = 18;
+
+    public function receivesForMinors(): bool
+    {
+        return $this->applicant_capacity === self::CARETAKER;
+    }
+
+    /**
+     * T-484 — «إثبات الرعاية أو الوصاية» is among the file's documents, and
+     * is not one the checks turned away: a rejected upload (T-58) is kept
+     * because nothing is erased, not because it proves anything. One still
+     * waiting on the scanner counts; the approver opens it before signing.
+     */
+    public function hasGuardianshipProof(): bool
+    {
+        return $this->documents()
+            ->where('kind', 'guardianship_proof')
+            ->where('scan_status', '!=', Media::REJECTED)
+            ->exists();
+    }
+
+    /** T-484 — known to be under 18. An unknown date of birth is not guessed. */
+    public function applicantIsMinor(): bool
+    {
+        return $this->birth_date !== null
+            && (int) $this->birth_date->diffInYears(now()) < self::ADULT_FROM;
+    }
+
+    /**
+     * Whether the association may commit money on this file at all.
+     *
+     * T-484 — and to whom: every payment goes to the applicant's wallet, so
+     * an applicant under 18 is not paid at any step (confirming the line,
+     * gathering it, approving the order, the transfer). A birth date
+     * corrected after a line was written is read again at each of them.
+     */
     public function mayReceiveMoney(): bool
     {
-        return in_array($this->status, self::MAY_RECEIVE_MONEY, true);
+        return in_array($this->status, self::MAY_RECEIVE_MONEY, true)
+            && ! $this->applicantIsMinor();
     }
 
     /**
@@ -141,6 +197,8 @@ class Beneficiary extends Model
         'dependent', 'has_documented_condition', 'unable_to_earn',
         // T-482 — «معال»: هل هو من الأسرة التي يُطلب لها الدعم.
         'counted_in_need',
+        // T-484 — «صفة صاحب الطلب».
+        'applicant_capacity',
         // T-299 — كيف غطّت الأسرة مصاريفها خلال آخر ثلاثين يومًا. وصفٌ لا حساب.
         'livelihood_means', 'livelihood_means_other_ar',
         'donor_visit_consent', 'donor_visit_consent_on',
@@ -391,6 +449,7 @@ class Beneficiary extends Model
         $applicant = (object) [
             'is_applicant' => true,
             'relation' => 'head',
+            'is_orphan' => false,
             'person_class' => $this->birth_date === null
                 ? null
                 : DependencyRules::personClass(
@@ -407,6 +466,8 @@ class Beneficiary extends Model
             ->map(fn (HouseholdMember $m) => (object) [
                 'is_applicant' => false,
                 'relation' => $m->relation,
+                // T-484 — the orphans factor reads the mark, not the kinship.
+                'is_orphan' => (bool) $m->is_orphan,
                 'person_class' => $m->person_class,
                 'dependent' => (bool) $m->dependent,
                 'unable_to_earn' => (bool) $m->unable_to_earn,
@@ -715,6 +776,26 @@ class Beneficiary extends Model
             }
 
             throw new \RuntimeException(__('sanabel.cases.payment_change_needs_approval'));
+        });
+
+        /*
+         | T-484 — the approval was the verification of a caretaker, and on a
+         | live file there is no approval left to come. So a file already
+         | being paid becomes a caretaker's only with the proof of care on it
+         | — the desk files the paper before the row (EditBeneficiary), and a
+         | change request is checked when it is approved (approveChange).
+         */
+        static::updating(function (self $case) {
+            if (self::$applyingApprovedChange
+                || ! $case->isDirty('applicant_capacity')
+                || ! $case->receivesForMinors()
+                || ! in_array($case->getOriginal('status'), ChangeRequest::LIVE_STATUSES, true)) {
+                return;
+            }
+
+            if (! $case->hasGuardianshipProof()) {
+                throw new \RuntimeException(__('sanabel.cases.caretaker_proof_before_change'));
+            }
         });
 
         /*

@@ -129,8 +129,14 @@ class ScoreService
         $earners = $people->filter(fn ($p) => ! $p->dependent && ! $p->unable_to_earn);
         $singleCaregiver = ($earners->count() === 1 && $dependants > 0) ? 1 : 0;
 
+        /*
+         | T-484 — the orphan is the member marked «يتيم» (T-69, T-173), as
+         | well as a kinship named in the list. T-08 read the kinship alone,
+         | and no kinship the form offers is «يتيم», so the factor never
+         | counted anybody — least of all a grandson kept by his grandmother.
+         */
         $orphanKeys = config('sanabel.orphan_relation_keys');
-        $orphans = $people->contains(fn ($p) => in_array($p->relation, $orphanKeys, true)) ? 1 : 0;
+        $orphans = $people->contains(fn ($p) => ($p->is_orphan ?? false) || in_array($p->relation, $orphanKeys, true)) ? 1 : 0;
 
         $unsupportedElderly = ($people->contains(fn ($p) => $p->person_class === 'elderly')
             && $earners->isEmpty()) ? 1 : 0;

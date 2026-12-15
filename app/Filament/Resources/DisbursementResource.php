@@ -118,6 +118,10 @@ class DisbursementResource extends Resource
                  */
                 Tables\Columns\TextColumn::make('beneficiary.file_number')
                     ->label(__('sanabel.beneficiary.file_number'))->searchable()->sortable()
+                    // T-484 — a caretaker is paid for the minors on the file.
+                    ->description(fn (Disbursement $record) => $record->beneficiary?->receivesForMinors()
+                        ? __('sanabel.beneficiary.receives_on_behalf')
+                        : null)
                     /*
                      | T-141 — «اول شي حالة امر صرف ما عم تفتح, لازم تفتح لان
                      | المدير التنفيذي ممكن يحتاج يطلع على الحالة قبل اعتماد»,

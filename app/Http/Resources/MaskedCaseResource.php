@@ -7,6 +7,7 @@ use App\Models\HealthRecord;
 use App\Models\HouseholdMember;
 use App\Models\Setting;
 use App\Services\CoverageService;
+use App\Services\FamilyAges;
 use App\Services\RankingService;
 use App\Services\ScoreService;
 use Illuminate\Http\Request;
@@ -745,10 +746,10 @@ class MaskedCaseResource extends JsonResource
                         : null,
                     'gender_label' => $member->gender ? __('sanabel.gender.'.$member->gender) : null,
                     'is_under_15' => $member->birth_year ? $member->age() < 15 : null,
-                    'is_orphan' => $widowed ? (bool) $member->is_orphan : false,
+                    'is_orphan' => $orphan = $this->shownAsOrphan($member, $widowed),
                     // T-235 — the word, feminised where the child is a girl.
                     // The flag above stays the fact; this is what is read.
-                    'orphan_label' => $widowed && $member->is_orphan
+                    'orphan_label' => $orphan
                         ? __('sanabel.masked.'.($member->gender === 'female' ? 'orphan_f' : 'orphan'))
                         : null,
                     'marital_label' => $member->marital_status
@@ -794,6 +795,23 @@ class MaskedCaseResource extends JsonResource
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * «يتيم اذا كانت ارملة» for the head's own sons and daughters, whose
+     * father is the head's husband. T-484 — for a grandchild, a nephew, a
+     * brother or «أخرى» the head's widowhood says nothing about the child's
+     * father, and the mark is the researcher's (FamilyAges::orphanMark): it
+     * is read as written, so the labels agree with the count of orphans free
+     * to sponsor, which reads the same mark.
+     */
+    private function shownAsOrphan($member, bool $widowed): bool
+    {
+        if (FamilyAges::orphanTypedByHand($member->relation)) {
+            return (bool) $member->is_orphan;
+        }
+
+        return $widowed && $member->is_orphan;
     }
 
     /**

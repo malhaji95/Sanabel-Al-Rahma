@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\IdentityFormat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,6 +47,8 @@ class HouseholdMember extends Model
 
     protected $hidden = [
         'national_id_encrypted', 'spouse_national_id_encrypted',
+        // T-484 — the number's HMAC, as on the applicant.
+        'national_id_hash',
         // T-129 — a doctor's number is a telephone number, like the head's.
         'doctor_phone_encrypted',
     ];
@@ -104,6 +107,18 @@ class HouseholdMember extends Model
          | says the same thing as a row typed in the panel.
          */
         static::saving(function (self $member) {
+            /*
+             | T-484 — the number as the applicant's has carried it since
+             | T-16, so one child sitting in two files can be found. Written
+             | on every path that saves a member — the panel, the field sync,
+             | an approved change — and null when there is no number.
+             */
+            if ($member->isDirty('national_id_encrypted')) {
+                $digits = IdentityFormat::digits((string) $member->national_id_encrypted);
+
+                $member->national_id_hash = filled($digits) ? Beneficiary::hashNationalId($digits) : null;
+            }
+
             if ($member->isDirty('occupation') && $member->occupation !== null) {
                 $member->works = in_array($member->occupation, self::WORKING_OCCUPATIONS, true);
                 $member->is_student = $member->occupation === 'student';

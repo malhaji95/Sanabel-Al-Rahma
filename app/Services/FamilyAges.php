@@ -23,6 +23,42 @@ class FamilyAges
     public const BORN_BEFORE_HEAD = ['father', 'mother'];
 
     /**
+     * T-484 — the kinships whose «يتيم» the researcher answers.
+     *
+     * The rule below reads the head's widowhood, which says whose father died
+     * only for the head's own sons and daughters. For a grandchild, a nephew
+     * or niece, a younger brother or sister, or «أخرى», the file cannot know,
+     * and the person who sat with the family does.
+     */
+    public const ORPHAN_TYPED_BY_HAND = [
+        'grandson', 'granddaughter', 'brothers_son', 'brothers_daughter',
+        'sisters_son', 'sisters_daughter', 'brother', 'sister', 'other',
+    ];
+
+    public static function orphanTypedByHand(?string $relation): bool
+    {
+        return in_array($relation, self::ORPHAN_TYPED_BY_HAND, true);
+    }
+
+    /**
+     * T-484 — the mark a member's row keeps: the researcher's answer for the
+     * kinships above, bounded by the same age, and the rule for every other.
+     */
+    public static function orphanMark(
+        ?string $relation,
+        ?int $age,
+        ?string $headMaritalStatus,
+        ?string $headGender,
+        bool $typed,
+    ): bool {
+        if (self::orphanTypedByHand($relation)) {
+            return $typed && $age !== null && $age < DependencyRules::ANSWERS_AS_ADULT_FROM;
+        }
+
+        return self::countsAsOrphan($age, $headMaritalStatus, $headGender);
+    }
+
+    /**
      * Whether a member's year of birth can be true beside the head's.
      *
      * Unanswered is not refused: a file is filled over weeks and half a

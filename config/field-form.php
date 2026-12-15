@@ -35,6 +35,8 @@ return [
             // T-482 — «معال»: one of the family the support is for, ON
             // unless the delegate switches it off. `dependent` is the rules'.
             ['name' => 'counted_in_need', 'type' => 'bool', 'required' => false, 'default' => true, 'label' => 'sanabel.beneficiary.counted_in_need'],
+            // T-484 — «صفة صاحب الطلب»: in need, or the caretaker of minors.
+            ['name' => 'applicant_capacity', 'type' => 'select', 'required' => false, 'default' => 'in_need', 'label' => 'sanabel.beneficiary.applicant_capacity'],
             ['name' => 'phone_encrypted', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.phone'],
             ['name' => 'wallet_encrypted', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.wallet'],
             ['name' => 'association_id', 'type' => 'select', 'required' => false, 'label' => 'sanabel.beneficiary.association'],

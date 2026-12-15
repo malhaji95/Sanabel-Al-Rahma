@@ -98,6 +98,12 @@ class CaseController extends Controller
 
         app(DuplicateService::class)->guardAgainstDuplicate($validated['national_id']);
 
+        // T-484 — nor a member of another live file, as on the desk and from
+        // the field sync.
+        if ($why = app(DuplicateService::class)->heldByAnotherFile($validated['national_id'], null, $request->user())) {
+            throw ValidationException::withMessages(['national_id' => $why]);
+        }
+
         $case = Beneficiary::create([
             'file_number' => Beneficiary::nextFileNumber(),
             'national_id_encrypted' => $validated['national_id'],

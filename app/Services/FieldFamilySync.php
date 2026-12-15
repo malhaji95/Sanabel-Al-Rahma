@@ -122,6 +122,8 @@ class FieldFamilySync
             throw new \RuntimeException(__('sanabel.field.file_number_taken', ['file' => $wanted]));
         }
 
+        $this->refuseMinorOrHeldElsewhere($payload, $delegate);
+
         $schema = $this->schema($delegate);
         $own = $this->allowed($schema, 'beneficiaries');
         $values = Arr::only((array) ($payload['values']['beneficiaries'] ?? []), $own);
@@ -233,6 +235,46 @@ class FieldFamilySync
 
             return $family->refresh();
         });
+    }
+
+    /**
+     * T-484 — the refusals the desk's form makes, in the same words, and a
+     * «صفة صاحب الطلب» that is not on the list.
+     *
+     * A minor in the applicant's place is a file nobody can pay: the
+     * delegate is told to file the adult caretaker instead. And a person
+     * already on another live file — as its applicant or as a member — is
+     * not written onto this one, so one orphan is not counted twice.
+     */
+    private function refuseMinorOrHeldElsewhere(array $payload, User $delegate): void
+    {
+        $applicant = (array) ($payload['values']['beneficiaries'] ?? []);
+
+        // Refused by name, not by the CHECK constraint's SQL, which would
+        // carry the family's own answers into the report (T-375).
+        if (filled($applicant['applicant_capacity'] ?? null)
+            && ! in_array($applicant['applicant_capacity'], Beneficiary::APPLICANT_CAPACITIES, true)) {
+            throw new \RuntimeException(__('sanabel.field.unknown_applicant_capacity'));
+        }
+
+        if (filled($applicant['birth_date'] ?? null)
+            && Carbon::parse($applicant['birth_date'])->age < Beneficiary::ADULT_FROM) {
+            throw new \RuntimeException(__('sanabel.cases.minor_applicant'));
+        }
+
+        $numbers = [
+            $applicant['national_id_encrypted'] ?? null,
+            ...array_map(
+                fn ($row) => ((array) $row)['national_id_encrypted'] ?? null,
+                (array) ($payload['rows']['household_members'] ?? []),
+            ),
+        ];
+
+        foreach ($numbers as $number) {
+            if ($why = $this->duplicates->heldByAnotherFile((string) $number, null, $delegate)) {
+                throw new \RuntimeException($why);
+            }
+        }
     }
 
     /**
@@ -375,6 +417,7 @@ class FieldFamilySync
 
             if ($group['table'] === 'household_members') {
                 $clean['dependent'] = $this->memberDependency($clean);
+                $clean['is_orphan'] = $this->orphanMark($family, $clean);
             }
 
             $family->{$relation}()->create($clean);
@@ -428,6 +471,27 @@ class FieldFamilySync
             isStudent: false,
             hasOwnIncome: (int) ($values['work_income'] ?? 0) > 0,
         )];
+    }
+
+    /**
+     * T-484 — «يتيم» as the desk keeps it (FamilyAges::orphanMark): the
+     * delegate's answer for a grandchild, a nephew, a brother or «أخرى»
+     * under fifteen, and the head's widowhood for her own sons and
+     * daughters, whatever the device sent.
+     */
+    private function orphanMark(Beneficiary $family, array $row): bool
+    {
+        $age = filled($row['birth_date'] ?? null)
+            ? (int) Carbon::parse($row['birth_date'])->diffInYears(now())
+            : (int) date('Y') - (int) $row['birth_year'];
+
+        return FamilyAges::orphanMark(
+            $row['relation'] ?? null,
+            $age,
+            $family->marital_status,
+            $family->gender,
+            filter_var($row['is_orphan'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        );
     }
 
     private function memberDependency(array $row): bool

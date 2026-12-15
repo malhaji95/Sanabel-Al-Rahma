@@ -129,5 +129,7 @@ it('refuses work, and the search for it, from a three-year-old', function () {
             'work_status' => 'no',
         ])
         ->call('save')
-        ->assertHasNoFormErrors();
+        // T-484 — only the applicant's age is refused now, on its own box.
+        ->assertHasNoFormErrors(['work_status', 'marital_status'])
+        ->assertHasFormErrors(['birth_date']);
 });

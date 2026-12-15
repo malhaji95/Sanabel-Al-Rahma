@@ -61,6 +61,8 @@ class NotificationService
         'count',
         // T-469 — the address of a gift card: its token, nothing personal.
         'url',
+        // T-484 — «يستلم نيابة عن القاصرين», or nothing.
+        'on_behalf',
     ];
 
     /**
@@ -415,6 +417,9 @@ class NotificationService
         if ($notification->template_key === 'security_alert' && isset($payload['ref'])) {
             $replace[':ref'] = SecurityAlerts::label((string) $payload['ref']);
         }
+
+        // T-484 — a notice written before the clause existed says nothing.
+        $replace += [':on_behalf' => ''];
 
         // T-480 — the text the association set for the template, or the default.
         $template = NotificationTemplate::for((string) $notification->template_key);

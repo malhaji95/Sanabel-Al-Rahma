@@ -134,6 +134,9 @@ class Media extends Model
         'death_certificate',
         // T-152 — «ولما يتم اختيار مطلقة يظهر خيار ارفاق صك الطلاق».
         'divorce_deed',
+        // T-484 — required of an applicant who cares for minors, before the
+        // file is approved.
+        'guardianship_proof',
         'other',
     ];
 

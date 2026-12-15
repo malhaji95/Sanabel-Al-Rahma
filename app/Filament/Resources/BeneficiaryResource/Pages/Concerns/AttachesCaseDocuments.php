@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BeneficiaryResource\Pages\Concerns;
 
 use App\Filament\Resources\BeneficiaryResource;
+use App\Models\Beneficiary;
 use App\Services\MediaService;
 use Filament\Notifications\Notification;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -52,6 +53,10 @@ trait AttachesCaseDocuments
                 default => null,
             },
             'medical_report' => 'medical',
+            // T-484 — the caretaker's proof, asked beside the answer.
+            'guardianship_proof' => ($data['applicant_capacity'] ?? null) === Beneficiary::CARETAKER
+                ? 'guardianship_proof'
+                : null,
         ];
     }
 

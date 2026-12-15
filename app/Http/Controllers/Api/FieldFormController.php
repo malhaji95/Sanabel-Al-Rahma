@@ -34,6 +34,8 @@ class FieldFormController extends Controller
         'school_stage', 'housing_type', 'rent_period', 'missing_items', 'medicine_kinds',
         'support_source.kinds', 'support_source.purposes', 'need_addition.kinds',
         'zakat_category', 'gender', 'bands',
+        // T-484
+        'applicant_capacity',
     ];
 
     public function show(Request $request): JsonResponse

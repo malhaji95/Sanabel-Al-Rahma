@@ -175,6 +175,19 @@ class CaseService
         // of a cousin's is the same conflict read the other way round.
         app(ConflictOfInterest::class)->guard($case, $approver, 'approve');
 
+        /*
+         | T-484 — «المخوّل باستلام الدعم نيابة عنهم بعد التحقق والاعتماد».
+         | A caretaker receives other people's money, so the paper that says
+         | they care for these minors is on the file before it is approved;
+         | approving it is the verification.
+         */
+        if ($case->receivesForMinors() && ! $case->hasGuardianshipProof()) {
+            throw new \RuntimeException(__('sanabel.cases.caretaker_proof_missing'));
+        }
+
+        // T-484 — one person, one live file, read again at the decision.
+        $this->refuseIfPeopleHeldElsewhere($case, $approver);
+
         return DB::transaction(function () use ($case, $approver) {
             $case->forceFill([
                 'status' => 'approved',
@@ -449,6 +462,13 @@ class CaseService
     ): CaseReopenRequest {
         $this->guardReopenDecision($request, $decider);
 
+        /*
+         | T-484 — a closed file freed its people, and one of them may have
+         | been filed elsewhere since: a grandson moved to his uncle's file.
+         | Reopening this one would put him on two live files again.
+         */
+        $this->refuseIfPeopleHeldElsewhere($request->beneficiary, $decider);
+
         return DB::transaction(function () use ($request, $decider) {
             $case = $request->beneficiary;
             $target = $this->reopenTarget($case);
@@ -497,6 +517,27 @@ class CaseService
         );
 
         return $request->refresh();
+    }
+
+    /**
+     * T-484 — the applicant's number and every member's, as the file holds
+     * them now, against every other live file. The forms ask the same of a
+     * number as it is typed; this is asked where a file becomes live again
+     * or for the first time, so two files that came to share a person
+     * (before the check existed, or through a reopening) do not both pay.
+     */
+    private function refuseIfPeopleHeldElsewhere(Beneficiary $case, User $reader): void
+    {
+        $hashes = [
+            $case->national_id_hash,
+            ...$case->members()->whereNotNull('national_id_hash')->pluck('national_id_hash')->all(),
+        ];
+
+        foreach ($hashes as $hash) {
+            if ($why = app(DuplicateService::class)->hashHeldByAnotherFile($hash, $case, $reader)) {
+                throw new \RuntimeException($why);
+            }
+        }
     }
 
     private function guardReopenDecision(CaseReopenRequest $request, User $decider): void
@@ -643,6 +684,33 @@ class CaseService
                 $payload['national_id_hash'] = Beneficiary::hashNationalId(
                     (string) $payload['national_id_encrypted']
                 );
+            }
+
+            /*
+             | T-484 — a corrected number is checked as a typed one is: a
+             | person already on another live file is not written onto this.
+             */
+            if (array_key_exists('national_id_encrypted', $payload)
+                && ($model instanceof Beneficiary || $model instanceof HouseholdMember)) {
+                $file = $model instanceof Beneficiary
+                    ? $model
+                    : $model->beneficiary()->withoutGlobalScope(RegionScope::class)->first();
+
+                if ($why = app(DuplicateService::class)->heldByAnotherFile((string) $payload['national_id_encrypted'], $file, $reviewer)) {
+                    throw new \RuntimeException($why);
+                }
+            }
+
+            /*
+             | T-484 — «صفة صاحب الطلب» changed by a request: the approval
+             | of the request is the verification, so the proof of care is
+             | on the file before it is given (the model's guard stands
+             | aside while an approved change is applied).
+             */
+            if ($model instanceof Beneficiary
+                && ($payload['applicant_capacity'] ?? null) === Beneficiary::CARETAKER
+                && ! $model->hasGuardianshipProof()) {
+                throw new \RuntimeException(__('sanabel.cases.caretaker_proof_before_change'));
             }
 
             // The one path allowed to write a live file's payment details.

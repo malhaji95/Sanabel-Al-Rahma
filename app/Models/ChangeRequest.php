@@ -77,6 +77,9 @@ class ChangeRequest extends Model
         'has_documented_condition', 'unable_to_earn',
         // T-482 — «معال» on the applicant, corrected like the rest of them.
         'counted_in_need',
+        // T-484 — «صفة صاحب الطلب»; to the caretaker only with the proof of
+        // care on the file (CaseService::approveChange).
+        'applicant_capacity',
         // T-127 — the three-valued answer and the questions behind it. A
         // breadwinner who finds work after approval is corrected this way.
         'work_status', 'profession_ar', 'sought_trade_ar', 'has_certificate', 'experience_years', 'can_teach_quran',

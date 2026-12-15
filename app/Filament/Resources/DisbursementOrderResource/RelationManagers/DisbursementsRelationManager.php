@@ -41,6 +41,10 @@ class DisbursementsRelationManager extends RelationManager
                  */
                 Tables\Columns\TextColumn::make('beneficiary.file_number')
                     ->label(__('sanabel.beneficiary.file_number'))->searchable()
+                    // T-484 — a caretaker is paid for the minors on the file.
+                    ->description(fn (Disbursement $record) => $record->beneficiary?->receivesForMinors()
+                        ? __('sanabel.beneficiary.receives_on_behalf')
+                        : null)
                     ->url(fn (Disbursement $record) => $record->beneficiary
                         && auth()->user()->can('view', $record->beneficiary)
                             ? BeneficiaryResource::getUrl('view', ['record' => $record->beneficiary_id])
@@ -75,9 +79,12 @@ class DisbursementsRelationManager extends RelationManager
                         : __('sanabel.disbursement.not_eligible_now'))
                     ->badge()
                     ->color('danger')
-                    ->tooltip(fn (Disbursement $record) => app(DisbursementService::class)->mayBeTransferred($record)
-                        ? null
-                        : __('sanabel.disbursement.not_eligible_now_help'))
+                    ->tooltip(fn (Disbursement $record) => match (true) {
+                        app(DisbursementService::class)->mayBeTransferred($record) => null,
+                        // T-484 — its own reason: the age, not the status.
+                        (bool) $record->beneficiary?->applicantIsMinor() => __('sanabel.disbursement.applicant_under_18'),
+                        default => __('sanabel.disbursement.not_eligible_now_help'),
+                    })
                     ->placeholder(''),
 
                 Tables\Columns\TextColumn::make('beneficiary.region.name_ar')

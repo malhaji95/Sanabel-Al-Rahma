@@ -45,6 +45,11 @@ class DependencyRules
      * the age itself: a household headed by a minor exists, and the system has
      * no business telling an orphan they are too young to hold their own file.
      *
+     * T-484 — the association answered that on 15 December: nobody under 18
+     * is paid, so an applicant under 18 is refused (Beneficiary::ADULT_FROM)
+     * and the minors are filed as members of their adult caretaker's file.
+     * This fifteen still decides only the work and marriage answers.
+     *
      * If the association would rather draw it at another age, it is this one
      * number.
      */

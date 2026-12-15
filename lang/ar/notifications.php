@@ -139,8 +139,9 @@ return [
      */
     'disbursement_to_confirm' => [
         'subject' => 'تم تحويل مبلغ لملفكم',
-        'body' => 'جرى تحويل مبلغ :amount لملفكم رقم :file_number. أكدوا استلامه من صفحتكم أو عبر مندوبكم, وأبلغوا إن لم يصلكم.',
+        'body' => 'جرى تحويل مبلغ :amount لملفكم رقم :file_number:on_behalf. أكدوا استلامه من صفحتكم أو عبر مندوبكم, وأبلغوا إن لم يصلكم.',
     ],
+    // T-484 — «:on_behalf» هو sanabel.beneficiary.on_behalf_clause أو لا شيء.
 
     'disbursement_disputed' => [
         'subject' => 'مبلغ لم يؤكد وصوله',

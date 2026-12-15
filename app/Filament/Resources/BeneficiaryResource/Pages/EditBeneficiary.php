@@ -4,10 +4,12 @@ namespace App\Filament\Resources\BeneficiaryResource\Pages;
 
 use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Beneficiary;
+use App\Models\ChangeRequest;
 use App\Services\AuditTrail;
 use App\Services\MedicalAccess;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditBeneficiary extends EditRecord
 {
@@ -106,6 +108,33 @@ class EditBeneficiary extends EditRecord
         if ($this->refusesToDropMedicalRows()) {
             $this->halt(shouldRollbackDatabaseTransaction: true);
         }
+    }
+
+    /*
+     | T-484 — the proof of care handed over with the answer is filed before
+     | the row that names the caretaker, so the model's guard on a live file
+     | finds it there. Every other paper still waits for afterSave.
+     */
+    protected function handleRecordUpdate(Model $record, array $data): Model
+    {
+        if (isset($this->pendingDocuments['guardianship_proof'])) {
+            $rest = array_diff_key($this->pendingDocuments, ['guardianship_proof' => true]);
+            $this->pendingDocuments = array_intersect_key($this->pendingDocuments, ['guardianship_proof' => true]);
+            $this->storeDocuments();
+            $this->pendingDocuments = $rest;
+        }
+
+        // A proof the store turned away (a wrong file type) leaves the switch
+        // without its paper: said on the screen, not as a server error.
+        if (($data['applicant_capacity'] ?? null) === 'minors_caretaker'
+            && $record->applicant_capacity !== 'minors_caretaker'
+            && in_array($record->status, ChangeRequest::LIVE_STATUSES, true)
+            && ! $record->hasGuardianshipProof()) {
+            Notification::make()->title(__('sanabel.cases.caretaker_proof_before_change'))->danger()->send();
+            $this->halt(shouldRollbackDatabaseTransaction: true);
+        }
+
+        return parent::handleRecordUpdate($record, $data);
     }
 
     private function refusesToDropMedicalRows(): bool

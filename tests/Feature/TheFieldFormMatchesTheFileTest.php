@@ -62,8 +62,9 @@ it('describes the whole file and not a short version of it', function () {
     $repeats = collect($steps)->flatten(1)->where('repeats', true);
 
     // T-403 — ١٨٥ بعدَ أن سقطَ صندوقُ رقمِ الملف: الخادمُ يُعطيه.
+    // T-484 — ١٨٦ بـ«صفة صاحب الطلب».
     expect($steps)->toHaveCount(10)
-        ->and(schemaFields())->toHaveCount(185)
+        ->and(schemaFields())->toHaveCount(186)
         ->and($repeats)->toHaveCount(8);
 });
 
@@ -107,7 +108,8 @@ it('sends those words to the device, already in Arabic', function () {
 
     // A telephone with no signal cannot ask what to call a box.
     // T-403 — ١٨٥ بعدَ أن سقطَ صندوقُ رقمِ الملف: الخادمُ يُعطيه.
-    expect($fields)->toHaveCount(185);
+    // T-484 — ١٨٦ بـ«صفة صاحب الطلب».
+    expect($fields)->toHaveCount(186);
 
     foreach ($fields as $field) {
         expect($field['label'])->not->toStartWith('sanabel.');
