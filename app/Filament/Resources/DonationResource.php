@@ -76,6 +76,10 @@ class DonationResource extends Resource
         // twenty-five transfers stays two queries rather than fifty.
         $query->with('allocations.beneficiary');
 
+        // T-476 — and what the Sharia hold reads on every row
+        // (GeneralMoneyService::held()), for the same reason.
+        $query->with(['donor', 'gifts']);
+
         if ($user?->can_('verify_payment') || $user?->isAdmin() || $user?->hasRole('council')) {
             return $query;
         }
@@ -439,7 +443,10 @@ class DonationResource extends Resource
                         // T-434 — general money, or a finished campaign's
                         // surplus released to the general fund.
                         && $record->status === 'verified'
-                        && app(GeneralMoneyService::class)->placeable($record)
+                        // T-476 — or held, and offered on its own campaign only.
+                        && (app(GeneralMoneyService::class)->placeable($record)
+                            || (app(GeneralMoneyService::class)->placeableAsBuilt($record)
+                                && app(GeneralMoneyService::class)->ownCampaign($record)))
                         && $record->reversal_of_id === null
                         && app(GeneralMoneyService::class)->remaining($record) > 0)
                     ->form(fn (Donation $record) => [
@@ -454,9 +461,14 @@ class DonationResource extends Resource
                             ->label(__('sanabel.general.to_campaign'))
                             ->options(fn () => Campaign::query()
                                 ->where('is_published', true)
-                                ->whereIn('status', ['active', 'funded', 'awaiting_execution'])
+                                ->whereIn('status', GeneralMoneyService::PLACEABLE_CAMPAIGN_STATUSES)
+                                // T-476 — held money goes only to the campaign its donor named.
+                                ->when(app(GeneralMoneyService::class)->held($record),
+                                    fn ($q) => $q->whereKey($record->campaign_id))
                                 ->orderByDesc('id')
                                 ->pluck('title_ar', 'id'))
+                            ->helperText(app(GeneralMoneyService::class)->held($record)
+                                ? __('sanabel.general.own_campaign_only') : null)
                             ->searchable()
                             ->required(),
 

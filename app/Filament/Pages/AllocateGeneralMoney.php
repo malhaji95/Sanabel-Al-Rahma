@@ -79,12 +79,16 @@ class AllocateGeneralMoney extends Page implements HasForms
             ->schema([
                 Forms\Components\Select::make('beneficiary_id')
                     ->label(__('sanabel.general.to_case'))
-                    ->options(fn () => Beneficiary::query()
-                        ->whereIn('status', ['approved', 'published'])
-                        ->orderBy('file_number')
-                        // File number only: this screen is about money, and the
-                        // family behind it is not what the operator chooses by.
-                        ->pluck('file_number', 'id'))
+                    ->options(fn () => ($own = $this->ownFamily())
+                        // T-476 — held money goes only to the family its donor named.
+                        ? [$own->id => $own->file_number]
+                        : Beneficiary::query()
+                            ->whereIn('status', GeneralMoneyService::PLACEABLE_FAMILY_STATUSES)
+                            ->orderBy('file_number')
+                            // File number only: this screen is about money, and the
+                            // family behind it is not what the operator chooses by.
+                            ->pluck('file_number', 'id'))
+                    ->helperText(fn () => $this->ownFamily() ? __('sanabel.general.own_family_only') : null)
                     ->searchable()
                     ->required(),
 
@@ -136,8 +140,28 @@ class AllocateGeneralMoney extends Page implements HasForms
 
     public function select(int $donationId): void
     {
+        $donation = Donation::find($donationId);
+
+        // T-476 — a held donation is never opened for placing, except on
+        // the family its donor gave it to.
+        $service = app(GeneralMoneyService::class);
+
+        if ($donation && $service->held($donation) && ! $service->ownFamily($donation)) {
+            Notification::make()->title(__('sanabel.general.held_refused'))->danger()->send();
+
+            return;
+        }
+
         $this->donationId = $donationId;
         $this->doorId = null;
+    }
+
+    /** T-476 — the selected donation's own family, when it is held from every other. */
+    private function ownFamily(): ?Beneficiary
+    {
+        $donation = $this->donationId ? Donation::find($this->donationId) : null;
+
+        return $donation ? app(GeneralMoneyService::class)->ownFamily($donation) : null;
     }
 
     public function selectDoor(int $doorId): void
@@ -178,16 +202,24 @@ class AllocateGeneralMoney extends Page implements HasForms
     {
         $service = app(GeneralMoneyService::class);
 
+        $donations = $service->undistributed()->map(fn (Donation $d) => [
+            'id' => $d->id,
+            'transaction_ref' => $d->transaction_ref,
+            'donor' => $d->donor?->name_ar,
+            'amount' => $d->amount,
+            'remaining' => $service->remaining($d),
+            'verified_at' => $d->verified_at?->translatedFormat('Y-m-d'),
+            // T-476 — shown, and not offered; or offered on its own family only.
+            'held' => $service->held($d),
+            'own_family' => $service->ownFamily($d)?->file_number,
+        ]);
+
         return [
-            'donations' => $service->undistributed()->map(fn (Donation $d) => [
-                'id' => $d->id,
-                'transaction_ref' => $d->transaction_ref,
-                'donor' => $d->donor?->name_ar,
-                'amount' => $d->amount,
-                'remaining' => $service->remaining($d),
-                'verified_at' => $d->verified_at?->translatedFormat('Y-m-d'),
-            ]),
-            'balance' => $service->balance(),
+            'donations' => $donations,
+            // The two figures balance() and heldBalance() give, read from the
+            // rows already on the page rather than from the database again.
+            'balance' => $donations->reject(fn (array $d) => $d['held'])->sum('remaining'),
+            'held' => $donations->filter(fn (array $d) => $d['held'])->sum('remaining'),
             /*
              | Only the doors that are actually holding something. A list of
              | every door, most of them at zero, is a list nobody reads.

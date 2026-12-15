@@ -9,6 +9,7 @@ use App\Models\Disbursement;
 use App\Models\DisbursementFunding;
 use App\Models\DisbursementOrder;
 use App\Models\DonationAllocation;
+use App\Models\Donor;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -162,6 +163,16 @@ class DisbursementService
             ->where('donations.status', 'verified')
             ->whereNull('donations.deleted_at')
             ->whereNull('donations.reversal_of_id')
+            /*
+             | T-476 — «أو إتاحة الحوالات غير المطابقة للصرف»: an unmatched
+             | transfer (the unknown donor's) placed on this family before
+             | the hold is not paid out while it is on. Left undrawn, the
+             | line is made up by the general fund as any shortfall is.
+             */
+            ->when(GeneralMoneyService::shariaHold(), fn ($q) => $q->whereNotIn(
+                'donations.donor_id',
+                Donor::query()->where('is_unknown', true)->select('id'),
+            ))
             ->whereColumn('donation_allocations.drawn_amount', '<', 'donation_allocations.amount')
             ->orderBy('donation_allocations.id')
             ->select('donation_allocations.*')

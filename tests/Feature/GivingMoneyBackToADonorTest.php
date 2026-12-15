@@ -145,6 +145,9 @@ function askBack(Donation $donation, $by, array $data = []): DonationRefund
 }
 
 it('releases a completed campaign’s unspent money to the general fund, and never refunds it as surplus', function () {
+    // T-476 — T-434 as built: the Sharia hold lifted, as the ruling may.
+    Setting::put('sharia_hold', false);
+
     $campaign = refundCampaign();
     // Earmarked by the donor, through the basket: not the association's to
     // move while the campaign runs.
@@ -182,6 +185,9 @@ it('releases a completed campaign’s unspent money to the general fund, and nev
 });
 
 it('leaves a cancelled campaign’s money in the general fund when nobody asks', function () {
+    // T-476 — T-434 as built: the Sharia hold lifted, as the ruling may.
+    Setting::put('sharia_hold', false);
+
     $campaign = refundCampaign();
     $donation = givenToCampaign($campaign, 40_000);
 
@@ -477,6 +483,9 @@ it('shows the hand that sends a refund where to send it, and nobody else, and op
 });
 
 it('never gives back a completed campaign’s money, whatever reason is typed', function () {
+    // T-476 — T-434 as built: the Sharia hold lifted, as the ruling may.
+    Setting::put('sharia_hold', false);
+
     $campaign = refundCampaign();
     $gift = givenToCampaign($campaign, 40_000);
     $campaign->forceFill(['status' => 'completed'])->save();

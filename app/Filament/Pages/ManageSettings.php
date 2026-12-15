@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\AnonymiseService;
 use App\Services\Features;
+use App\Services\GeneralMoneyService;
 use App\Services\MtnSms;
 use App\Services\SocialLinks;
 use Filament\Forms;
@@ -89,7 +90,10 @@ class ManageSettings extends Page implements HasForms
     {
         $user = auth()->user();
 
-        if ($key === AnonymiseService::ADMIN_SWITCH) {
+        // T-476 — the Sharia hold is the association's to lift, as the
+        // anonymisation door is, and never the technical account's. T-473 —
+        // the chairman's deputy only under a delegation of every key.
+        if (in_array($key, [AnonymiseService::ADMIN_SWITCH, GeneralMoneyService::SHARIA_HOLD], true)) {
             return $user !== null && AnonymiseService::holdsAnAuthorisedOffice($user);
         }
 

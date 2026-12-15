@@ -143,6 +143,10 @@ class CampaignResource extends Resource
                     ->visible(fn (Campaign $record) => in_array($record->status, ['completed', 'cancelled'], true)
                         && (auth()->user()?->can_('manage_distribution') ?? false)
                         && app(GeneralMoneyService::class)->campaignSurplus($record) > 0)
+                    // T-476 — held until the Sharia committee rules on item 21:
+                    // the surplus stays on the campaign, and the button says why.
+                    ->disabled(fn () => GeneralMoneyService::shariaHold())
+                    ->tooltip(fn () => GeneralMoneyService::shariaHold() ? __('sanabel.campaign.release_held') : null)
                     ->requiresConfirmation()
                     ->modalDescription(fn (Campaign $record) => __('sanabel.campaign.release_surplus_help', [
                         'amount' => number_format(app(GeneralMoneyService::class)->campaignSurplus($record)),

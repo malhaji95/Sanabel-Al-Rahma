@@ -8,6 +8,18 @@
         <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ __('sanabel.general.help') }}</p>
     </div>
 
+    {{-- T-476 — what the Sharia hold keeps: shown, never placed. --}}
+    @if ($held > 0)
+        <div class="fi-section rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('sanabel.general.held_balance') }}</p>
+            <p class="mt-1 text-3xl font-bold tabular-nums">
+                {{ number_format($held) }}
+                <span class="text-sm font-normal text-gray-500">{{ \App\Services\Money::short() }}</span>
+            </p>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ __('sanabel.general.held_help') }}</p>
+        </div>
+    @endif
+
     @if ($donations->isEmpty())
         <div class="fi-section rounded-xl bg-white p-6 text-sm text-gray-500 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:text-gray-400 dark:ring-white/10">
             {{ __('sanabel.general.none') }}
@@ -36,9 +48,18 @@
                             </td>
                             <td class="px-4 py-3 text-gray-500">{{ $donation['verified_at'] ?? '—' }}</td>
                             <td class="px-4 py-3 text-end">
-                                <x-filament::button size="sm" wire:click="select({{ $donation['id'] }})">
-                                    {{ __('sanabel.general.choose') }}
-                                </x-filament::button>
+                                @if ($donation['held'] && $donation['own_family'])
+                                    {{-- T-476 — held from everybody but the family its donor named. --}}
+                                    <x-filament::button size="sm" wire:click="select({{ $donation['id'] }})">
+                                        {{ __('sanabel.general.choose_own_family', ['file' => $donation['own_family']]) }}
+                                    </x-filament::button>
+                                @elseif ($donation['held'])
+                                    <x-filament::badge color="warning">{{ __('sanabel.general.held') }}</x-filament::badge>
+                                @else
+                                    <x-filament::button size="sm" wire:click="select({{ $donation['id'] }})">
+                                        {{ __('sanabel.general.choose') }}
+                                    </x-filament::button>
+                                @endif
                             </td>
                         </tr>
                     @endforeach

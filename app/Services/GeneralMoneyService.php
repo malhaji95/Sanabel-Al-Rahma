@@ -6,6 +6,9 @@ use App\Models\Beneficiary;
 use App\Models\Campaign;
 use App\Models\Donation;
 use App\Models\DonationAllocation;
+use App\Models\Donor;
+use App\Models\Gift;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +23,110 @@ use Illuminate\Support\Facades\DB;
  */
 class GeneralMoneyService
 {
+    /*
+     | T-476 — «تمت إحالة البندين 21 و22 (رد التبرعات والحوالات غير المطابقة)
+     | إلى الهيئة الشرعية لبيان الحكم الشرعي… وحتى ذلك الحين، لا يتم تحويل
+     | الأموال المقيدة تلقائياً إلى الصندوق العام أو إتاحة الحوالات غير المطابقة
+     | للصرف», 15 December.
+     |
+     | Three ways restricted or unmatched money reached the general pool here:
+     |
+     |   · T-370 — a gift from a family's page above that month's need, or for
+     |     a file withdrawn before the transfer was confirmed, stayed general
+     |     and placeable on anybody, with no one deciding it;
+     |   · T-434 — a campaign's undrawn money, released to the general fund;
+     |   · T-435 — a statement line nobody claimed, recorded as a general
+     |     donation from «متبرع غير معروف».
+     |
+     | While the hold is on, none of it is placed and no surplus is released.
+     | The money stays where it is — on the donation, on the campaign — and
+     | the general money screen shows it, held, beside the balance. The
+     | general money donors left to the association is placed as before.
+     */
+    public const SHARIA_HOLD = 'sharia_hold';
+
+    /**
+     * The files general money is placed on, and the campaigns it is put on:
+     * the lists «توزيع المال العام» and «وضعه على حملة» offer. A held
+     * donation's own family or campaign is offered only while it is on them.
+     */
+    public const PLACEABLE_FAMILY_STATUSES = ['approved', 'published'];
+
+    public const PLACEABLE_CAMPAIGN_STATUSES = ['active', 'funded', 'awaiting_execution'];
+
+    public static function shariaHold(): bool
+    {
+        return (bool) Setting::value(self::SHARIA_HOLD, config('sanabel.setting_defaults.'.self::SHARIA_HOLD, true));
+    }
+
+    /**
+     * Is what is left of this donation held by the Sharia hold — from
+     * anywhere, or from the family or campaign it would be placed on?
+     *
+     * A donation that names a family or a campaign was given to it; an
+     * earmarked one reaches this screen only as a released surplus; a
+     * transfer carrying a gift card for a project (T-241) is earmarked money
+     * too; and the unknown donor's are the unmatched transfers.
+     *
+     * The family or the campaign the donor named is not held from: placing a
+     * family's own gift on that family (another month), or a campaign's on
+     * that campaign, moves nothing into the general pool. The unknown
+     * donor's money is held from everywhere.
+     *
+     * Only while that family or campaign is still one money is placed on —
+     * the same statuses the screens offer. A closed file or a finished
+     * campaign takes nothing more, and the money waits for the ruling.
+     */
+    public function held(Donation $donation, ?Beneficiary $on = null, ?Campaign $onCampaign = null): bool
+    {
+        if (! self::shariaHold()) {
+            return false;
+        }
+
+        if ((bool) $donation->donor?->is_unknown) {
+            return true;
+        }
+
+        if ($on !== null && $donation->beneficiary_id !== null
+            && (int) $donation->beneficiary_id === (int) $on->getKey()
+            && in_array($on->status, self::PLACEABLE_FAMILY_STATUSES, true)) {
+            return false;
+        }
+
+        if ($onCampaign !== null && $donation->campaign_id !== null
+            && (int) $donation->campaign_id === (int) $onCampaign->getKey()
+            && $onCampaign->is_published
+            && in_array($onCampaign->status, self::PLACEABLE_CAMPAIGN_STATUSES, true)) {
+            return false;
+        }
+
+        return $donation->designation !== 'general'
+            || $donation->beneficiary_id !== null
+            || $donation->campaign_id !== null
+            || $donation->gifts->contains(fn (Gift $gift) => $gift->campaign_id !== null);
+    }
+
+    /**
+     * T-476 — the one family a held donation may still be placed on: the
+     * file its donor gave it to, while that file is still approved or
+     * published. Null when the donation is not held, or is held from
+     * everywhere.
+     */
+    public function ownFamily(Donation $donation): ?Beneficiary
+    {
+        $family = $donation->beneficiary_id ? $donation->beneficiary : null;
+
+        return $family && $this->held($donation) && ! $this->held($donation, on: $family) ? $family : null;
+    }
+
+    /** T-476 — and the one campaign, while it is published and still taking money. */
+    public function ownCampaign(Donation $donation): ?Campaign
+    {
+        $campaign = $donation->campaign_id ? $donation->campaign : null;
+
+        return $campaign && $this->held($donation) && ! $this->held($donation, onCampaign: $campaign) ? $campaign : null;
+    }
+
     /**
      * What remains of one donation after what has been allocated from it.
      *
@@ -45,6 +152,12 @@ class GeneralMoneyService
      */
     public function placeable(Donation $donation): bool
     {
+        return $this->placeableAsBuilt($donation) && ! $this->held($donation);
+    }
+
+    /** T-434's rule, before the Sharia hold of T-476 is read. */
+    public function placeableAsBuilt(Donation $donation): bool
+    {
         return $donation->designation === 'general'
             || $donation->allocations()
                 ->whereHas('campaign', fn ($q) => $q->whereIn('status', ['completed', 'cancelled']))
@@ -59,16 +172,30 @@ class GeneralMoneyService
                 ->orWhereHas('allocations.campaign', fn ($c) => $c->whereIn('status', ['completed', 'cancelled'])))
             ->where('status', 'verified')
             ->whereNull('reversal_of_id')
-            ->with('donor')
+            ->with(['donor', 'gifts', 'beneficiary'])
             ->get()
             ->filter(fn (Donation $d) => $this->remaining($d) > 0)
             ->values();
     }
 
-    /** The whole balance still waiting to be placed, across all general money. */
+    /**
+     * The whole balance still waiting to be placed, across all general money.
+     *
+     * T-476 — what the Sharia hold keeps is not part of it.
+     */
     public function balance(): int
     {
-        return $this->undistributed()->sum(fn (Donation $d) => $this->remaining($d));
+        return $this->undistributed()
+            ->reject(fn (Donation $d) => $this->held($d))
+            ->sum(fn (Donation $d) => $this->remaining($d));
+    }
+
+    /** T-476 — what is left of the held donations, shown beside the balance. */
+    public function heldBalance(): int
+    {
+        return $this->undistributed()
+            ->filter(fn (Donation $d) => $this->held($d))
+            ->sum(fn (Donation $d) => $this->remaining($d));
     }
 
     /**
@@ -87,8 +214,14 @@ class GeneralMoneyService
         return DB::transaction(function () use ($donation, $case, $amount, $month) {
             $locked = Donation::whereKey($donation->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeable($locked)) {
+            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeableAsBuilt($locked)) {
                 throw new \RuntimeException(__('sanabel.general.not_general'));
+            }
+
+            // T-476 — general money as built, and held until the ruling,
+            // except on the family its donor gave it to.
+            if ($this->held($locked, on: $case)) {
+                throw new \RuntimeException(__('sanabel.general.held_refused'));
             }
 
             if ($amount > $this->remaining($locked)) {
@@ -139,8 +272,14 @@ class GeneralMoneyService
         return DB::transaction(function () use ($donation, $campaign, $amount) {
             $locked = Donation::whereKey($donation->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeable($locked)) {
+            if ($locked->status !== 'verified' || $locked->reversal_of_id !== null || ! $this->placeableAsBuilt($locked)) {
                 throw new \RuntimeException(__('sanabel.general.not_general'));
+            }
+
+            // T-476 — general money as built, and held until the ruling,
+            // except on the campaign its donor gave it to.
+            if ($this->held($locked, onCampaign: $campaign)) {
+                throw new \RuntimeException(__('sanabel.general.held_refused'));
             }
 
             if ($amount > $this->remaining($locked)) {
@@ -194,6 +333,11 @@ class GeneralMoneyService
     /** Moves that surplus to the general fund, and says how much moved. */
     public function releaseCampaignSurplus(Campaign $campaign, User $by): int
     {
+        // T-476 — the surplus stays on the campaign until the ruling.
+        if (self::shariaHold()) {
+            throw new \RuntimeException(__('sanabel.campaign.release_held'));
+        }
+
         if (! in_array($campaign->status, ['completed', 'cancelled'], true)) {
             throw new \RuntimeException(__('sanabel.campaign.release_not_finished'));
         }
@@ -355,6 +499,12 @@ class GeneralMoneyService
             ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
             ->where('donations.status', 'verified')
             ->whereNull('donations.reversal_of_id')
-            ->whereNull('donations.deleted_at');
+            ->whereNull('donations.deleted_at')
+            // T-476 — an unmatched transfer put on the door before the hold
+            // is not placed on a family while it is on.
+            ->when(self::shariaHold(), fn ($q) => $q->whereNotIn(
+                'donations.donor_id',
+                Donor::query()->where('is_unknown', true)->select('id'),
+            ));
     }
 }

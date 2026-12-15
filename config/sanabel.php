@@ -914,6 +914,18 @@ return [
 
         'anonymise_admin_allowed' => false,
         /*
+         | T-476 — «تمت إحالة البندين 21 و22 إلى الهيئة الشرعية لبيان الحكم
+         | الشرعي… وحتى ذلك الحين، لا يتم تحويل الأموال المقيدة تلقائياً إلى
+         | الصندوق العام أو إتاحة الحوالات غير المطابقة للصرف», 15 December.
+         |
+         | On: money a donor gave to a named family or campaign is not placed as
+         | general money, a campaign's surplus is not released, and a statement
+         | line recorded from «متبرع غير معروف» is not placed. It all stays where
+         | it is, shown as held. A switch because the ruling may confirm T-434
+         | and T-435 as built; who may lift it is ManageSettings::maySwitch().
+         */
+        'sharia_hold' => true,
+        /*
          | T-78 — the share of a family's monthly need the donor is asked for.
          | 100 means the whole need, which is what the system did before this
          | existed, so nothing changes until the association lowers it. A region
