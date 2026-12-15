@@ -1,21 +1,24 @@
 <x-filament-panels::page>
     {{--
         T-125 — the two queues, by whoever is holding them and by how long.
-        The hours are measured from a different column in each table, and
-        each table says which one rather than leaving it to be guessed.
+        T-470 — both tables age a file from the moment it entered its present
+        status, and the delegate's table breaks each account down by the four
+        statuses it counts; every number opens the files it counts.
     --}}
     @php($tables = [
         [
             'heading' => __('sanabel.follow_up.awaiting_delegate'),
             'who' => __('sanabel.follow_up.opened_by'),
-            'since' => __('sanabel.follow_up.since_opened'),
+            'since' => __('sanabel.follow_up.since_status'),
             'rows' => $this->awaitingDelegate(),
+            'statuses' => \App\Services\CaseService::AWAITING_FIELD,
         ],
         [
             'heading' => __('sanabel.follow_up.awaiting_supervisor'),
             'who' => __('sanabel.follow_up.area'),
-            'since' => __('sanabel.follow_up.since_field_sign_off'),
+            'since' => __('sanabel.follow_up.since_status'),
             'rows' => $this->awaitingSupervisor(),
+            'statuses' => [],
         ],
     ])
 
@@ -31,6 +34,9 @@
                         <thead>
                             <tr class="text-xs text-gray-500 dark:text-gray-400">
                                 <th class="p-2 text-start">{{ $table['who'] }}</th>
+                                @foreach ($table['statuses'] as $status)
+                                    <th class="p-2 text-start">{{ __('sanabel.status.'.$status) }}</th>
+                                @endforeach
                                 <th class="p-2 text-start">{{ __('sanabel.follow_up.total') }}</th>
                                 {{-- T-316 — the heading says the hour the
                                      association set, not the hour we once
@@ -55,13 +61,50 @@
                                         @endif
                                     </td>
 
-                                    <td class="p-2 tabular-nums">{{ $row['total'] }}</td>
+                                    {{-- T-470 — each status of the account, its count
+                                         opening its files, its late ones under it. --}}
+                                    @foreach ($row['statuses'] as $cell)
+                                        <td class="p-2 tabular-nums">
+                                            @if ($cell['total'])
+                                                <a href="{{ $cell['url'] }}" class="font-medium text-primary-600 dark:text-primary-400">
+                                                    {{ $cell['total'] }}
+                                                </a>
+
+                                                @if ($cell['late'] || $cell['very_late'])
+                                                    <span class="block text-xs font-semibold">
+                                                        @if ($cell['late'])
+                                                            <a href="{{ $cell['late_url'] }}" class="block text-warning-600 dark:text-warning-400">
+                                                                {{ __('sanabel.follow_up.late_count', ['count' => $cell['late']]) }}
+                                                            </a>
+                                                        @endif
+                                                        @if ($cell['very_late'])
+                                                            <a href="{{ $cell['very_late_url'] }}" class="block text-danger-600 dark:text-danger-400">
+                                                                {{ __('sanabel.follow_up.very_late_count', ['count' => $cell['very_late']]) }}
+                                                            </a>
+                                                        @endif
+                                                    </span>
+                                                @endif
+
+                                                <span class="block text-xs text-gray-500 dark:text-gray-400">
+                                                    {{ __('sanabel.follow_up.oldest_in_status', ['count' => $cell['oldest_hours']]) }}
+                                                </span>
+                                            @else
+                                                —
+                                            @endif
+                                        </td>
+                                    @endforeach
+
+                                    <td class="p-2 tabular-nums">
+                                        <a href="{{ $row['url'] }}" class="font-medium text-primary-600 dark:text-primary-400">
+                                            {{ $row['total'] }}
+                                        </a>
+                                    </td>
 
                                     <td class="p-2 tabular-nums">
                                         @if ($row['late'])
-                                            <span class="font-semibold text-warning-600 dark:text-warning-400">
+                                            <a href="{{ $row['late_url'] }}" class="font-semibold text-warning-600 dark:text-warning-400">
                                                 {{ $row['late'] }}
-                                            </span>
+                                            </a>
                                         @else
                                             —
                                         @endif
@@ -69,9 +112,9 @@
 
                                     <td class="p-2 tabular-nums">
                                         @if ($row['very_late'])
-                                            <span class="font-semibold text-danger-600 dark:text-danger-400">
+                                            <a href="{{ $row['very_late_url'] }}" class="font-semibold text-danger-600 dark:text-danger-400">
                                                 {{ $row['very_late'] }}
-                                            </span>
+                                            </a>
                                         @else
                                             —
                                         @endif

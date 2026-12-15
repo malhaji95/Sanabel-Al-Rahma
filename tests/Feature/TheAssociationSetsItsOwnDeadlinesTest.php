@@ -32,6 +32,8 @@ function waitingFor(int $hours): void
         'created_by' => test()->delegate->id,
         'status' => CaseService::AWAITING_FIELD[0],
         'created_at' => now()->subHours($hours),
+        // T-470 — the page ages a file by the time in its present status.
+        'status_changed_at' => now()->subHours($hours),
     ])->saveQuietly();
 }
 

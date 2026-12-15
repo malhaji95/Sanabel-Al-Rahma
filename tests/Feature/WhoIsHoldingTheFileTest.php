@@ -125,7 +125,8 @@ it('breaks the delegate queue down by who opened each file and how long it has w
     foreach ([2, 30, 60, 90] as $hoursAgo) {
         $case = familyOf($this->region);
         $case->forceFill(['created_by' => $delegate->id, 'status' => 'pending_visit'])->save();
-        $case->forceFill(['created_at' => now()->subHours($hoursAgo)])->saveQuietly();
+        // T-470 — aged by the time in its present status, not by its opening.
+        $case->forceFill(['status_changed_at' => now()->subHours($hoursAgo)])->saveQuietly();
     }
 
     $rows = collect((new ApprovalFollowUp)->awaitingDelegate())
@@ -147,6 +148,8 @@ it('breaks the supervisor queue down by area, and names who covers it', function
     $case->forceFill([
         'status' => 'verified',
         'field_verified_at' => now()->subHours(72),
+        // T-470 — the sign-off is when the file entered «verified».
+        'status_changed_at' => now()->subHours(72),
     ])->save();
 
     $rows = collect((new ApprovalFollowUp)->awaitingSupervisor());

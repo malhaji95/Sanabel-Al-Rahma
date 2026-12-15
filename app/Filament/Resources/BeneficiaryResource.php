@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Forms\SavingStep;
+use App\Filament\Pages\ApprovalFollowUp;
 use App\Filament\Resources\BeneficiaryResource\Pages;
 use App\Models\Beneficiary;
 use App\Models\ChangeRequest;
@@ -2879,6 +2880,38 @@ class BeneficiaryResource extends Resource
                             ->map(fn (string $key) => __('sanabel.risk_reason.'.$key))
                             ->implode('، ')
                         : null),
+                /*
+                 | T-470 — «ونحتاج معرفة مدة بقاء الملفات في كل حالة», 15
+                 | December. The hours the file has been in its present status,
+                 | in the colour of the follow-up page's band when it is one of
+                 | the two queues that page follows. Shown to the accounts that
+                 | read that page; one click away under «الأعمدة» for the rest,
+                 | which keeps T-132's six columns for everybody else.
+                 */
+                Tables\Columns\TextColumn::make('status_changed_at')
+                    ->label(__('sanabel.beneficiary.in_status_for'))
+                    ->state(fn (Beneficiary $record) => $record->statusSince())
+                    ->formatStateUsing(fn ($state) => $state ? __('sanabel.beneficiary.in_status_hours', [
+                        'count' => (int) floor($state->diffInRealHours(now())),
+                    ]) : null)
+                    ->tooltip(fn (Beneficiary $record) => $record->statusSince()?->format('Y-m-d H:i'))
+                    ->color(function (Beneficiary $record) {
+                        if (! in_array($record->status, ApprovalFollowUp::FOLLOWED, true) || ! $record->statusSince()) {
+                            return null;
+                        }
+
+                        $hours = $record->statusSince()->diffInRealHours(now());
+
+                        return match (true) {
+                            $hours >= ApprovalFollowUp::veryLateHours() => 'danger',
+                            $hours >= ApprovalFollowUp::lateHours() => 'warning',
+                            default => null,
+                        };
+                    })
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByRaw(
+                        'COALESCE(beneficiaries.status_changed_at, beneficiaries.created_at) '.($direction === 'desc' ? 'desc' : 'asc')
+                    ))
+                    ->toggleable(isToggledHiddenByDefault: fn () => ! ApprovalFollowUp::canAccess()),
                 Tables\Columns\TextColumn::make('next_assessment_due_at')
                     ->label(__('sanabel.beneficiary.next_assessment'))
                     ->date()
@@ -2918,6 +2951,18 @@ class BeneficiaryResource extends Resource
                     ->label(__('sanabel.beneficiary.awaiting_field'))
                     ->toggle()
                     ->query(fn (Builder $query) => $query->whereIn('status', CaseService::AWAITING_FIELD)),
+                /*
+                 | T-470 — «وإظهار الملفات المتأخرة». The two bands of the
+                 | follow-up page, from the same settings over the same clock,
+                 | so a late count there opens exactly its files here.
+                 */
+                Tables\Filters\SelectFilter::make('overdue')
+                    ->label(__('sanabel.beneficiary.overdue'))
+                    ->options(fn () => [
+                        'late' => __('sanabel.beneficiary.overdue_late', ['hours' => ApprovalFollowUp::lateHours()]),
+                        'very_late' => __('sanabel.beneficiary.overdue_very_late', ['hours' => ApprovalFollowUp::veryLateHours()]),
+                    ])
+                    ->query(fn (Builder $query, array $data) => ApprovalFollowUp::overdue($query, $data['value'] ?? null)),
                 /*
                  | T-124 — «احتاج يكون المناطق بشكل رئيسي ثم القرى بشكل فرعي
                  | لكل شيء تابع له», 26 October.

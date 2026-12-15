@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class Beneficiary extends Model
@@ -282,6 +283,7 @@ class Beneficiary extends Model
             'approved_at' => 'datetime',
             'field_verified_at' => 'datetime',
             'endorsed_at' => 'datetime',
+            'status_changed_at' => 'datetime',
             'urgency_deadline_at' => 'datetime',
             'documented_debt' => 'integer',
             'published_at' => 'datetime',
@@ -595,6 +597,35 @@ class Beneficiary extends Model
     public function scopeFormFinished(Builder $query): Builder
     {
         return $query->whereNull('draft_step');
+    }
+
+    /*
+     | T-470 — «ونحتاج معرفة مدة بقاء الملفات في كل حالة وإظهار الملفات
+     | المتأخرة», 15 December.
+     |
+     | Nothing said when a file entered the status it is in. The delegate's
+     | sign-off has its own column and the other waiting statuses had none, so
+     | the follow-up page measured a draft, a visit and a file sent back all
+     | from the day the file was opened.
+     |
+     | Written here, on the attribute, rather than in a `saving` listener: a
+     | listener is skipped by saveQuietly, and this has to hold on every path
+     | that writes a status. Only a real change moves it; writing the status
+     | the file already has does not restart its clock.
+     */
+    public function setStatusAttribute(?string $value): void
+    {
+        if ($value !== ($this->attributes['status'] ?? null)) {
+            $this->attributes['status_changed_at'] = $this->fromDateTime($this->freshTimestamp());
+        }
+
+        $this->attributes['status'] = $value;
+    }
+
+    /** When the file entered its present status; a file older than the column, from its opening. */
+    public function statusSince(): ?Carbon
+    {
+        return $this->status_changed_at ?? $this->created_at;
     }
 
     /** T-65 — the personal data is gone; the record and its history are not. */

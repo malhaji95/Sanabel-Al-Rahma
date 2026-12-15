@@ -23,8 +23,11 @@ return [
         'awaiting_supervisor' => 'بانتظار تصديق مشرف المنطقة',
         'opened_by' => 'فتح الملف',
         'area' => 'المنطقة',
-        'since_opened' => 'المدة محسوبة من فتح الملف.',
-        'since_field_sign_off' => 'المدة محسوبة من توقيع المندوب الميداني.',
+        // T-470 — one clock for both tables: the time in the present status.
+        'since_status' => 'المدة محسوبة من دخول الملف حالته الحالية.',
+        'late_count' => ':count متأخر',
+        'very_late_count' => ':count متأخر جداً',
+        'oldest_in_status' => 'أقدمها :count ساعة',
         'total' => 'الإجمالي',
         'late' => 'تجاوز :hours ساعة',
         'very_late' => 'تجاوز :hours ساعة',
@@ -1056,6 +1059,12 @@ return [
         'opened_by' => 'المندوب الذي فتح الملف',
         // T-460 — الحالات الأربع التي يعدّها «بانتظار اعتماد المندوب».
         'awaiting_field' => 'بانتظار المندوب (مسودة، بانتظار الزيارة، أُعيد للتعديل، يحتاج إعادة تقييم)',
+        // T-470 — how long a file has been in its status, and the late ones.
+        'in_status_for' => 'في حالته منذ',
+        'in_status_hours' => ':count ساعة',
+        'overdue' => 'متأخرة',
+        'overdue_late' => 'متأخرة (تجاوزت :hours ساعة)',
+        'overdue_very_late' => 'متأخرة جداً (تجاوزت :hours ساعة)',
         'next_assessment' => 'إعادة التقييم',
         'urgency_deadline' => 'الموعد النهائي للحاجة',
         'urgency_help' => 'اتركه فارغاً إن لم يكن هناك موعد محدد.',

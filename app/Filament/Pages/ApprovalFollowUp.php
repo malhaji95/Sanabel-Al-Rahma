@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\CaseService;
 use App\Services\PermissionService;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -36,6 +37,14 @@ use Illuminate\Support\Collection;
  * Nothing here is new data. It is the same rows the lists hold, counted the
  * way the association asked to read them, and every row opens the list it
  * was counted from.
+ *
+ * T-470 — 15 December: «توزيع عدد الملفات لدى كل مندوب بحسب حالتها … ونحتاج
+ * معرفة مدة بقاء الملفات في كل حالة وإظهار الملفات المتأخرة». The two clocks
+ * above became one: every file is now aged from the moment it entered the
+ * status it is in (`status_changed_at`), which for a file the delegate signed
+ * is that sign-off, and for a file sent back is the day it came back rather
+ * than the day it was first opened. Each delegate's row is broken down by its
+ * four statuses, and every count — a status, a late band — opens its files.
  */
 class ApprovalFollowUp extends Page
 {
@@ -108,8 +117,43 @@ class ApprovalFollowUp extends Page
         );
     }
 
+    /*
+     | T-470 — the two bands, as the beneficiary list asks them.
+     |
+     | «وإظهار الملفات المتأخرة», 15 December: a late count on this page has to
+     | open the files it counts, so the list filters on the very lines this
+     | page draws, from the same settings, over the same clock — the time a
+     | file has spent in its present status. Only the two queues followed here
+     | can be late: a published file has not been «waiting» since it was
+     | published.
+     */
+    public const FOLLOWED = [...CaseService::AWAITING_FIELD, 'verified'];
+
+    public static function overdue(Builder $query, ?string $band): Builder
+    {
+        if (! in_array($band, ['late', 'very_late'], true)) {
+            return $query;
+        }
+
+        $since = 'COALESCE(beneficiaries.status_changed_at, beneficiaries.created_at)';
+
+        $query->whereIn('beneficiaries.status', self::FOLLOWED);
+
+        if ($band === 'very_late') {
+            return $query->whereRaw("{$since} <= ?", [now()->subHours(static::veryLateHours())]);
+        }
+
+        return $query
+            ->whereRaw("{$since} <= ?", [now()->subHours(static::lateHours())])
+            ->whereRaw("{$since} > ?", [now()->subHours(static::veryLateHours())]);
+    }
+
     /**
      * Files waiting on a field visit, by the account that opened each one.
+     *
+     * T-470 — and by status within each account: «توزيع عدد الملفات لدى كل
+     * مندوب بحسب حالتها، سواء مسودة أو بانتظار الزيارة أو معادة للتعديل أو
+     * بحاجة لإعادة تقييم، مع إمكانية الضغط على كل حالة وفتح ملفاتها».
      *
      * @return array<int,array<string,mixed>>
      */
@@ -117,12 +161,11 @@ class ApprovalFollowUp extends Page
     {
         $cases = Beneficiary::whereIn('status', CaseService::AWAITING_FIELD)
             ->with('region')
-            ->get(['id', 'created_by', 'region_id', 'created_at']);
+            ->get(['id', 'created_by', 'region_id', 'status', 'status_changed_at', 'created_at']);
 
         return $this->rowsBy(
             $cases,
             fn (Beneficiary $case) => $case->created_by,
-            fn (Beneficiary $case) => $case->created_at,
             fn (?int $id) => User::find($id)?->name ?? __('sanabel.follow_up.unassigned'),
             /*
              | T-460 — the row counts the four statuses of AWAITING_FIELD for
@@ -132,9 +175,10 @@ class ApprovalFollowUp extends Page
              | account opens the four statuses alone.
              */
             fn (?int $id) => array_filter([
-                'awaiting_field' => ['isActive' => true],
                 'created_by' => $id ? ['value' => $id] : null,
             ]),
+            ['awaiting_field' => ['isActive' => true]],
+            CaseService::AWAITING_FIELD,
         );
     }
 
@@ -151,36 +195,42 @@ class ApprovalFollowUp extends Page
     {
         $cases = Beneficiary::where('status', 'verified')
             ->with('region')
-            ->get(['id', 'region_id', 'field_verified_at', 'created_at']);
+            ->get(['id', 'region_id', 'status', 'status_changed_at', 'created_at']);
 
         return $this->rowsBy(
             $cases,
             fn (Beneficiary $case) => $this->areaIdOf($case->region),
-            fn (Beneficiary $case) => $case->field_verified_at ?? $case->created_at,
             fn (?int $id) => Region::find($id)?->name_ar ?? __('sanabel.follow_up.no_area'),
             // T-460 — and each area's row opens that area's files, not the
             // association's.
             fn (?int $id) => array_filter([
-                'status' => ['value' => 'verified'],
                 'place' => $id ? ['area_id' => $id] : null,
             ]),
+            ['status' => ['value' => 'verified']],
+            [],
             fn (?int $id) => $this->supervisorsOf($id),
         );
     }
 
     /**
      * One table, built twice: group the files, count the three age bands,
-     * and remember the oldest.
+     * and remember the oldest — for the row, and for each status in it.
+     *
+     * T-470 — every age is the time in the present status
+     * (Beneficiary::statusSince), the clock the list's «متأخرة» filter reads.
      *
      * @param  Collection<int,Beneficiary>  $cases
+     * @param  array<string,mixed>  $queue  the list filters that are the whole queue
+     * @param  array<int,string>  $statuses  the statuses each row is broken down by
      * @return array<int,array<string,mixed>>
      */
     private function rowsBy(
         $cases,
         callable $key,
-        callable $since,
         callable $label,
-        callable $filters,
+        callable $owner,
+        array $queue,
+        array $statuses,
         ?callable $people = null,
     ): array {
         $now = now();
@@ -189,24 +239,40 @@ class ApprovalFollowUp extends Page
         $late = static::lateHours();
         $veryLate = static::veryLateHours();
 
+        $count = function ($group, array $filters) use ($now, $late, $veryLate) {
+            $hours = $group->map(fn (Beneficiary $case) => $this->hoursSince($case->statusSince(), $now));
+
+            $url = fn (array $with) => BeneficiaryResource::getUrl('index', [
+                'tableFilters' => [...$filters, ...$with],
+            ]);
+
+            return [
+                'total' => $group->count(),
+                'late' => $hours->filter(fn (float $h) => $h >= $late && $h < $veryLate)->count(),
+                'very_late' => $hours->filter(fn (float $h) => $h >= $veryLate)->count(),
+                'oldest_hours' => (int) floor($hours->max() ?? 0),
+                'url' => $url([]),
+                'late_url' => $url(['overdue' => ['value' => 'late']]),
+                'very_late_url' => $url(['overdue' => ['value' => 'very_late']]),
+            ];
+        };
+
         return $cases
             ->groupBy($key)
-            ->map(function ($group, $id) use ($since, $label, $filters, $people, $now, $late, $veryLate) {
-                $hours = $group->map(fn (Beneficiary $case) => $this->hoursSince($since($case), $now));
-
+            ->map(function ($group, $id) use ($label, $owner, $queue, $statuses, $people, $count) {
                 $id = $id === '' ? null : (int) $id;
 
                 return [
                     'id' => $id,
                     'label' => $label($id),
                     'people' => $people ? $people($id) : null,
-                    'total' => $group->count(),
-                    'late' => $hours->filter(fn (float $h) => $h >= $late && $h < $veryLate)->count(),
-                    'very_late' => $hours->filter(fn (float $h) => $h >= $veryLate)->count(),
-                    'oldest_hours' => (int) floor($hours->max() ?? 0),
-                    'url' => BeneficiaryResource::getUrl('index', [
-                        'tableFilters' => $filters($id),
-                    ]),
+                    ...$count($group, [...$queue, ...$owner($id)]),
+                    'statuses' => collect($statuses)
+                        ->mapWithKeys(fn (string $status) => [$status => $count(
+                            $group->where('status', $status),
+                            ['status' => ['value' => $status], ...$owner($id)],
+                        )])
+                        ->all(),
                 ];
             })
             // The longest wait first: this screen exists to be acted on.
