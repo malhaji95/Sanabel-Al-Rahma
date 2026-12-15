@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Exceptions\DuplicateTransactionRef;
 use App\Exceptions\ReservationUnavailable;
 use App\Http\Resources\MaskedCaseResource;
+use App\Livewire\Concerns\CarriesAmbassadorCode;
 use App\Models\Basket;
 use App\Models\BasketItem;
 use App\Models\Donation;
@@ -25,6 +26,7 @@ use Livewire\WithFileUploads;
  */
 class DonorBasket extends Component
 {
+    use CarriesAmbassadorCode;
     use WithFileUploads;
 
     public ?string $error = null;
@@ -168,6 +170,11 @@ class DonorBasket extends Component
         if ($basket->items()->count() === 0) {
             $this->error = __('sanabel.basket.empty');
 
+            return;
+        }
+
+        // T-485 — a code typed on the form wins over any link.
+        if (! $this->useAmbassadorCode()) {
             return;
         }
 

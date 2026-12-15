@@ -57,6 +57,11 @@ class Ambassador extends Model
         'activated_at', 'activated_by',
         'suspended_at', 'suspended_by', 'suspend_reason_ar',
         'closed_at', 'closed_by',
+        // T-485 / T-486 / T-488 — stage two: activity, the hold, what was told.
+        'first_link_opened_at', 'last_link_opened_at',
+        'points_held_at', 'points_held_by', 'points_hold_reason_ar',
+        'sunbulas_notified', 'level_notified', 'first_donation_notified_at',
+        'recognition_consent_at',
     ];
 
     protected function casts(): array
@@ -67,6 +72,12 @@ class Ambassador extends Model
             'activated_at' => 'datetime',
             'suspended_at' => 'datetime',
             'closed_at' => 'datetime',
+            'first_link_opened_at' => 'datetime',
+            'last_link_opened_at' => 'datetime',
+            'points_held_at' => 'datetime',
+            'first_donation_notified_at' => 'datetime',
+            'recognition_consent_at' => 'datetime',
+            'sunbulas_notified' => 'integer',
         ];
     }
 
@@ -80,6 +91,18 @@ class Ambassador extends Model
     {
         return $this->morphMany(DonationAssignment::class, 'subject')
             ->where('kind', DonationAssignment::AMBASSADOR);
+    }
+
+    /** T-485 — the points ledger, append-only. */
+    public function points()
+    {
+        return $this->hasMany(AmbassadorPoint::class);
+    }
+
+    /** T-485 — under a suspicion hold (T-488): nothing of theirs settles. */
+    public function pointsHeld(): bool
+    {
+        return $this->points_held_at !== null;
     }
 
     public function scopeActive(Builder $query): Builder

@@ -78,6 +78,8 @@
                 @enderror
             </div>
 
+            <x-ambassador-code-field id="portal-ambassador-code" />
+
             <div class="sm:col-span-2">
                 <button type="submit" class="btn-primary">
                     <span wire:loading.remove wire:target="recordGeneral">{{ __('sanabel.public.record_transfer') }}</span>
@@ -143,6 +145,17 @@
                                      it. «مرفوضة» on its own leaves the donor
                                      guessing whether to send the money again
                                      or to photograph the slip again. --}}
+                                {{-- T-485 — the ambassador's tag on a transfer still
+                                     waiting, which the donor may take off. --}}
+                                @if ($donation['attributed'] && $donation['status'] === 'pending')
+                                    <p class="mt-1.5 text-xs" style="color: var(--text-muted);">
+                                        {{ __('sanabel.ambassador_points.attributed') }} ·
+                                        <button type="button" class="underline" wire:click="removeAttribution({{ $donation['id'] }})">
+                                            {{ __('sanabel.ambassador_points.remove_attribution') }}
+                                        </button>
+                                    </p>
+                                @endif
+
                                 @if ($donation['reject_reason'])
                                     <p class="mt-1.5 max-w-xs text-xs leading-relaxed" style="color: var(--text-muted);">
                                         {{ $donation['reject_reason'] }}

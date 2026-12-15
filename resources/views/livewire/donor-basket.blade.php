@@ -169,6 +169,8 @@
                         @enderror
                     </div>
 
+                    <x-ambassador-code-field id="basket-ambassador-code" />
+
                     {{-- T-123 — «لازم يتم رفع صورة الحوالة سواء pdf او أي صورة». --}}
                     <div>
                         <label class="field-label" for="basket-receipt">

@@ -44,6 +44,10 @@ class ManageSettings extends Page implements HasForms
         // T-442 — a link good for no days, or closed before its first try.
         'family_activation_days',
         'family_activation_max_attempts',
+        // T-485 — the unit A is divided by, and the windows of the points.
+        'ambassador_unit',
+        'ambassador_referral_days',
+        'ambassador_instalment_months',
     ];
 
     /**

@@ -496,6 +496,8 @@
                     @enderror
                 </div>
 
+                <x-ambassador-code-field id="gift-ambassador-code" />
+
                 <div>
                     <label class="field-label" for="gift-receipt">{{ __('sanabel.donation.receipt_upload') }}</label>
                     <input id="gift-receipt" type="file" wire:model="receipt" class="field"

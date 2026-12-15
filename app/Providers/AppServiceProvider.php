@@ -9,6 +9,7 @@ use App\Models\OfficialHoliday;
 use App\Models\Setting;
 use App\Payments\ManualDriver;
 use App\Payments\PaymentGateway;
+use App\Services\AmbassadorAttribution;
 use App\Services\Features;
 use App\Services\SocialLinks;
 use App\Services\TransferRouting;
@@ -49,6 +50,10 @@ class AppServiceProvider extends ServiceProvider
         // Shared so the two routing settings are read once for a whole donor
         // list rather than once per card.
         $this->app->singleton(TransferRouting::class);
+
+        // T-485 — a code typed on a donation form reaches the donation
+        // recorded in the same request, and no other.
+        $this->app->scoped(AmbassadorAttribution::class);
     }
 
     /**

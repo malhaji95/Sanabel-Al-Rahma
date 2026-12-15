@@ -281,6 +281,25 @@
             <div class="alert-success mb-6" role="status">{{ session('status') }}</div>
         @endif
 
+        {{-- T-485 — «آخر رابط صالح خلال 30 يومًا بموافقة التخزين». The visit
+             remembers the link; the device keeps it only when the visitor
+             says so, and the visitor may take it off. --}}
+        @if (app(\App\Services\AmbassadorAttribution::class)->awaitsConsent())
+            <div class="card mb-6 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between" role="note">
+                <p>{{ __('sanabel.ambassador_points.referral_notice', ['days' => \App\Services\AmbassadorAttribution::referralDays()]) }}</p>
+                <div class="flex shrink-0 gap-2">
+                    <form method="POST" action="{{ route('ambassador.consent') }}">
+                        @csrf
+                        <button type="submit" class="btn-primary text-xs">{{ __('sanabel.ambassador_points.referral_keep') }}</button>
+                    </form>
+                    <form method="POST" action="{{ route('ambassador.forget') }}">
+                        @csrf
+                        <button type="submit" class="btn-secondary text-xs">{{ __('sanabel.ambassador_points.referral_drop') }}</button>
+                    </form>
+                </div>
+            </div>
+        @endif
+
         @yield('content')
         {{ $slot ?? '' }}
     </main>

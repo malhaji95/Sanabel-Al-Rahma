@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
 use App\Http\Resources\MaskedCaseResource;
+use App\Livewire\Concerns\CarriesAmbassadorCode;
 use App\Models\Beneficiary;
 use App\Models\Campaign;
 use App\Models\Donor;
@@ -59,6 +60,7 @@ use Throwable;
  */
 class GeneralDonation extends Component
 {
+    use CarriesAmbassadorCode;
     use WithFileUploads;
 
     /*
@@ -219,6 +221,11 @@ class GeneralDonation extends Component
         }
 
         RateLimiter::hit($key, 3600);
+
+        // T-485 — a code typed on the form wins over any link.
+        if (! $this->useAmbassadorCode()) {
+            return;
+        }
 
         $donor = $signedIn ? auth()->user()->donorAccount() : $this->guestDonor();
 

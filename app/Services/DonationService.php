@@ -114,6 +114,9 @@ class DonationService
 
             $donation->donor->refreshBadge();
 
+            // T-485 — what the confirmed money earns the ambassador who brought it.
+            app(AmbassadorPoints::class)->recomputeDonor($donation->donor, 'formula');
+
             $this->notifications->send(
                 $donation->donor->user_id,
                 'donation_verified',
@@ -205,6 +208,9 @@ class DonationService
             $donation->save();
 
             $donation->donor->refreshBadge();
+
+            // T-485 — the points come off in the original's own period.
+            app(AmbassadorPoints::class)->recomputeDonor($donation->donor, 'reversal');
 
             return $reversal;
         });

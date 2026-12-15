@@ -227,4 +227,8 @@ Route::middleware(['auth', RequireTwoFactor::class])
 Route::get('/s/{code}', [AmbassadorLinkController::class, 'visit'])
     ->middleware('throttle:api')->name('ambassador.link');
 
+// T-485 — the visitor keeps the link on this device, or takes it off.
+Route::post('/s/consent', [AmbassadorLinkController::class, 'consent'])->name('ambassador.consent');
+Route::post('/s/forget', [AmbassadorLinkController::class, 'forget'])->name('ambassador.forget');
+
 Route::get('/{slug}', [PublicController::class, 'page'])->name('page');

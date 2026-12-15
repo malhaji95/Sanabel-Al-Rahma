@@ -32,7 +32,12 @@ class DonationAssignment extends Model
     /** Whose file it belongs to, in the Baraem path. */
     public const CHILD = 'child';
 
-    protected $fillable = ['donation_id', 'kind', 'subject_type', 'subject_id', 'created_by'];
+    /** T-485 — how the donor named the ambassador. */
+    public const VIA_LINK = 'link';
+
+    public const VIA_CODE = 'code';
+
+    protected $fillable = ['donation_id', 'kind', 'subject_type', 'subject_id', 'created_by', 'via', 'correction_id'];
 
     public function donation(): BelongsTo
     {

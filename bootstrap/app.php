@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureFeatureIsOpen;
+use App\Http\Middleware\RememberAmbassadorRef;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\StopDeactivatedAccounts;
 use Illuminate\Foundation\Application;
@@ -50,6 +51,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             AuthenticateSession::class,
             StopDeactivatedAccounts::class,
+            // T-485 — `?ref=CODE` on the donation and registration pages.
+            RememberAmbassadorRef::class,
         ]);
 
         $middleware->api(append: [StopDeactivatedAccounts::class]);

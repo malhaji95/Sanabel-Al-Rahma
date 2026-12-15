@@ -4,7 +4,9 @@ namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
 use App\Http\Resources\MaskedCaseResource;
+use App\Livewire\Concerns\CarriesAmbassadorCode;
 use App\Models\Donation;
+use App\Models\DonationAssignment;
 use App\Models\Gift;
 use App\Payments\PaymentGateway;
 use App\Services\GiftService;
@@ -22,6 +24,8 @@ use Livewire\Component;
  */
 class DonorPortal extends Component
 {
+    use CarriesAmbassadorCode;
+
     public ?int $generalAmount = null;
 
     public string $generalRef = '';
@@ -47,6 +51,11 @@ class DonorPortal extends Component
         if (! $donor) {
             $this->error = __('sanabel.public.donor_account_required');
 
+            return;
+        }
+
+        // T-485 — a code typed on the form wins over any link.
+        if (! $this->useAmbassadorCode()) {
             return;
         }
 
@@ -95,6 +104,36 @@ class DonorPortal extends Component
             ->values();
     }
 
+    /**
+     * T-485 — «للمتبرع حذف الإسناد». The donor takes the ambassador's tag off
+     * a donation of their own that is still pending. Once the money is
+     * confirmed the tag is frozen (T-345) and only an approved correction
+     * moves it.
+     */
+    public function removeAttribution(int $donationId): void
+    {
+        $this->error = $this->notice = null;
+
+        $donation = Donation::query()
+            ->whereKey($donationId)
+            ->where('donor_id', auth()->user()->donor?->getKey())
+            ->first();
+
+        if (! $donation) {
+            return;
+        }
+
+        if ($donation->status !== 'pending') {
+            $this->error = __('sanabel.ambassador_points.attribution_frozen');
+
+            return;
+        }
+
+        $donation->assignments()->where('kind', DonationAssignment::AMBASSADOR)->get()->each->delete();
+
+        $this->notice = __('sanabel.ambassador_points.attribution_removed');
+    }
+
     public function render()
     {
         $donor = auth()->user()->donor;
@@ -108,6 +147,7 @@ class DonorPortal extends Component
                     'basket.items.beneficiary',
                     'transferRecord',
                     'receipt',
+                    'assignments',
                 ])
                 ->latest('id')->take(50)->get()
             : collect();
@@ -159,6 +199,10 @@ class DonorPortal extends Component
                 // A short-lived signed link, so the file itself stays private.
                 // A record still waiting on its checks (T-58) simply does not
                 // appear: the donor's own page is not the place to explain it.
+                // T-485 — a pending donation carrying an ambassador's tag,
+                // which the donor may take off («للمتبرع حذف الإسناد»).
+                'id' => $donation->getKey(),
+                'attributed' => $donation->assignments->contains('kind', DonationAssignment::AMBASSADOR),
                 'transfer_record' => $donation->transferRecord?->isServable()
                     ? app(MediaService::class)->temporaryUrl($donation->transferRecord, 15)
                     : null,

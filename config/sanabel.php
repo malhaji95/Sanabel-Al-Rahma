@@ -599,6 +599,32 @@ return [
         'refund_request_days' => 30,
 
         /*
+         | T-485 — سفير سنابل الوفاء, the points (V4.1 §09, §12 «القيم تحتاج
+         | محاكاة واعتمادًا»). Every number is the document's own and a row
+         | here, so the association moves it on the settings screen; a point
+         | already written keeps the rule it was worked out under.
+         |
+         |   P = min(cap, per_unit × min(n, full_rate_units) + max(0, n − full_rate_units)),
+         |   n = floor(A / unit), for each donor, ambassador and month.
+         |
+         | And the answers of 15 December: points settle thirty days after the
+         | donor's first confirmed donation (2), an instalment counts for
+         | twelve months (3), a link is valid for thirty days (4).
+         */
+        'ambassador_unit' => 1000,
+        'ambassador_points_per_unit' => 10,
+        'ambassador_full_rate_units' => 30,
+        'ambassador_monthly_cap' => 600,
+        'ambassador_reach_points' => 10,
+        'ambassador_reach_threshold' => 1000,
+        'ambassador_new_points' => 20,
+        'ambassador_new_threshold' => 1000,
+        'ambassador_new_window_days' => 30,
+        'ambassador_settle_days' => 30,
+        'ambassador_referral_days' => 30,
+        'ambassador_instalment_months' => 12,
+
+        /*
          | T-442 — «الرابط بيضل صالح 7 ايام» (item 13). And the wrong tries a
          | link takes before it closes: four digits are ten thousand guesses,
          | so five is a starting value the association may lower or raise.

@@ -321,6 +321,11 @@ class DonationRefundService
 
             $donation->donor?->refreshBadge();
 
+            // T-485 — «الاسترداد يعكس النقاط», in the original's own period.
+            if ($donation->donor) {
+                app(AmbassadorPoints::class)->recomputeDonor($donation->donor, 'refund');
+            }
+
             return $refund;
         });
     }

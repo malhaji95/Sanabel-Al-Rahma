@@ -30,6 +30,9 @@ Schedule::command('sanabel:chase-complaints')->dailyAt('07:15');
 // T-423 — exceptional access that ended and nobody has reviewed.
 Schedule::command('sanabel:chase-exception-reviews')->dailyAt('07:30');
 
+// T-485 — the ambassadors' points: the daily reconciliation, then what has settled.
+Schedule::command('sanabel:ambassador-points')->dailyAt('07:45')->withoutOverlapping();
+
 // T-241 — gift cards whose scheduled hour has come.
 Schedule::command('sanabel:issue-gifts')->everyFifteenMinutes()->withoutOverlapping();
 

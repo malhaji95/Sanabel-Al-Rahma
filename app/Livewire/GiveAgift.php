@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
+use App\Livewire\Concerns\CarriesAmbassadorCode;
 use App\Models\Campaign;
 use App\Models\Donor;
 use App\Models\GiftCard;
@@ -38,6 +39,7 @@ use Livewire\WithFileUploads;
  */
 class GiveAgift extends Component
 {
+    use CarriesAmbassadorCode;
     use WithFileUploads;
 
     /** One row per card. «إمكانية إضافة أكثر من بطاقة إهداء ضمن العملية نفسها». */
@@ -236,6 +238,11 @@ class GiveAgift extends Component
         }
 
         RateLimiter::hit($key, 3600);
+
+        // T-485 — a code typed on the form wins over any link.
+        if (! $this->useAmbassadorCode()) {
+            return;
+        }
 
         $donor = $signedIn ? auth()->user()->donorAccount() : $this->guestDonor();
 

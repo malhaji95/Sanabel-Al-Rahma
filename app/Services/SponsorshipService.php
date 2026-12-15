@@ -95,8 +95,18 @@ class SponsorshipService
 
             $from = ($startingFrom ? $startingFrom->copy() : now())->startOfMonth();
 
+            /*
+             | T-485 — answer (3): the sponsorship remembers who brought it,
+             | so its instalments count for that ambassador for twelve
+             | months. The same refusals a donation's tag has; a sponsorship
+             | recorded by staff for a donor is the desk's, not a link's.
+             */
+            [$ambassador] = $actor !== null && $actor->donor === null
+                ? [null]
+                : app(AmbassadorAttribution::class)->resolveFor($donor);
+
             return $available->take($count)->map(function (HouseholdMember $orphan) use (
-                $family, $donor, $actor, $rate, $from
+                $family, $donor, $actor, $rate, $from, $ambassador
             ) {
                 /*
                  | T-248 — «إذا توقفت الكفالة، الأقساط المدفوعة بتضل محفوظة
@@ -122,6 +132,8 @@ class SponsorshipService
                     'end_date' => $end->toDateString(),
                     'status' => 'active',
                     'created_by' => $actor?->getKey(),
+                    'ambassador_id' => $ambassador?->getKey(),
+                    'ambassador_attributed_at' => $ambassador ? now() : null,
                 ]);
             })->values();
         });
@@ -347,6 +359,10 @@ class SponsorshipService
             }
 
             $locked->forceFill(['status' => 'paid', 'donation_id' => $donation->getKey()])->save();
+
+            // T-485 — answer (3): a paid instalment counts under the
+            // sponsorship's original attribution.
+            app(AmbassadorPoints::class)->recomputeDonor($donation->donor, 'formula');
 
             return $locked->refresh();
         });

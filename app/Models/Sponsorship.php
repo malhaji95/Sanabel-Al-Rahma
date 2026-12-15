@@ -19,9 +19,14 @@ class Sponsorship extends Model
         'donor_id', 'beneficiary_id', 'amount', 'currency', 'start_date', 'end_date', 'status', 'created_by',
         // T-238 — which member of the household this sponsorship is for.
         'household_member_id',
+        // T-485 — who brought the sponsorship, and when (answer 3: twelve months).
+        'ambassador_id', 'ambassador_attributed_at',
     ];
 
-    protected $casts = ['start_date' => 'date', 'end_date' => 'date', 'amount' => 'integer'];
+    protected $casts = [
+        'start_date' => 'date', 'end_date' => 'date', 'amount' => 'integer',
+        'ambassador_attributed_at' => 'datetime',
+    ];
 
     public function donor(): BelongsTo
     {
