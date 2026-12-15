@@ -176,6 +176,8 @@ class ConflictOfInterest
         return ConflictWaiver::query()
             ->where('beneficiary_id', $case->getKey())
             ->where('user_id', $user->getKey())
+            // T-466 — and a waiver ended when its task was done lifts nothing.
+            ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('expires_on')
                 ->orWhereDate('expires_on', '>=', now()->startOfDay()))
             ->exists();
@@ -265,7 +267,8 @@ class ConflictOfInterest
                 ->lockForUpdate()
                 ->first();
 
-            if ($previous && $previous->hasRunOut() && $previous->reviewed_at === null) {
+            // T-466 — ended early is ended: its review waits the same way.
+            if ($previous && $previous->hasEnded() && $previous->reviewed_at === null) {
                 throw new RuntimeException(__('sanabel.conflict.waiver_previous_unreviewed'));
             }
 
@@ -285,8 +288,40 @@ class ConflictOfInterest
                     'reviewed_by' => null,
                     'review_note_ar' => null,
                     'review_alerted_at' => null,
+                    // T-466 — and a new term is not one somebody ended.
+                    'revoked_at' => null,
+                    'revoked_by' => null,
                 ],
             );
+        });
+    }
+
+    /**
+     * T-466 — «وإنهاء الاستثناء عند انتهاء المهمة», the association, 15
+     * December.
+     *
+     * A waiver is granted for a task, and the task can be done before the
+     * term is. Ending it is for the hands that hold the key that grants it;
+     * it writes who and when, and from then on the bar stands again. The
+     * row stays, as it does when a term runs out, and goes to its review.
+     */
+    public function endWaiver(ConflictWaiver $waiver, User $by): ConflictWaiver
+    {
+        if (! $this->permissions->has($by, self::WAIVER_KEY)) {
+            throw new RuntimeException(__('sanabel.conflict.waiver_end_not_permitted'));
+        }
+
+        return DB::transaction(function () use ($waiver, $by) {
+            $row = ConflictWaiver::query()->whereKey($waiver->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($row->hasEnded()) {
+                throw new RuntimeException(__('sanabel.conflict.waiver_already_ended'));
+            }
+
+            // Rule 4 — through the model, so the audit log holds it.
+            $row->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save();
+
+            return $row;
         });
     }
 }

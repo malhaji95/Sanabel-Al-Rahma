@@ -577,6 +577,12 @@ return [
          | changes it on the settings screen.
          */
         'exception_review_days' => 7,
+        /*
+         | T-466 — «موافقون على مدة 30 يوماً كحد أقصى للاستثناء», 15 December.
+         | The longest term a conflict-of-interest waiver may be granted for,
+         | counting the day it is granted. The settings screen takes 1 to 30.
+         */
+        'conflict_waiver_max_days' => 30,
 
         /*
          | T-434 — «يرد مبلغ الخطأ. او عند الغاء ... ويبقى بالصندوق العام ألا

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Filament\Pages\ManageSettings;
 use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use RuntimeException;
 
 /**
  * T-305 — a bar lifted for one named person on one named file, by somebody
@@ -30,7 +33,66 @@ class ConflictWaiver extends Model
             // T-423
             'reviewed_at' => 'datetime',
             'review_alerted_at' => 'datetime',
+            // T-466
+            'revoked_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        /*
+         | T-466 — «موافقون على مدة 30 يوماً كحد أقصى للاستثناء», the
+         | association, 15 December.
+         |
+         | Here rather than on the form or in the service alone, because
+         | neither is the only way a row is written. Only a term being
+         | written is held to it: ending a waiver early or reviewing it
+         | touches neither column, and a row granted before this rule, or
+         | under a longer setting, keeps the term it was given.
+         |
+         | An empty term is left to ConflictOfInterest::waive, which refuses
+         | it on every new grant (T-420); rows written before T-420 hold one.
+         */
+        static::saving(function (self $waiver) {
+            if ($waiver->expires_on === null
+                || ($waiver->exists && ! $waiver->isDirty(['expires_on', 'granted_at']))) {
+                return;
+            }
+
+            $last = self::lastDayFor($waiver->granted_at ?? now());
+
+            if ($waiver->expires_on->gt($last)) {
+                throw new RuntimeException(__('sanabel.conflict.waiver_too_long', [
+                    'days' => self::maxDays(),
+                    'date' => $last->toDateString(),
+                ]));
+            }
+        });
+    }
+
+    /**
+     * T-466 — the longest term a waiver may be granted for, in days. The
+     * association's thirty is the ceiling the settings screen allows; it may
+     * be set shorter, never longer.
+     */
+    public static function maxDays(): int
+    {
+        [$fewest, $most] = ManageSettings::RANGES['conflict_waiver_max_days'];
+
+        return max($fewest, min($most, (int) Setting::value(
+            'conflict_waiver_max_days',
+            config('sanabel.setting_defaults.conflict_waiver_max_days'),
+        )));
+    }
+
+    /**
+     * The last day a waiver granted on this day may run to. The day it is
+     * granted is the first of its days, and the last day is inside the term
+     * (hasRunOut), so thirty days granted on the 1st run to the 30th.
+     */
+    public static function lastDayFor(Carbon $grantedAt): Carbon
+    {
+        return $grantedAt->copy()->startOfDay()->addDays(self::maxDays() - 1);
     }
 
     /*
@@ -50,6 +112,21 @@ class ConflictWaiver extends Model
             && $this->expires_on->lt(now()->startOfDay());
     }
 
+    /*
+     | T-466 — «وإنهاء الاستثناء عند انتهاء المهمة»: ended by a hand before its
+     | term, because the task it was granted for is done.
+     */
+    public function wasEndedEarly(): bool
+    {
+        return $this->revoked_at !== null;
+    }
+
+    /** No longer lifting anything: ended early, or past its term. */
+    public function hasEnded(): bool
+    {
+        return $this->wasEndedEarly() || $this->hasRunOut();
+    }
+
     public function beneficiary(): BelongsTo
     {
         return $this->belongsTo(Beneficiary::class);
@@ -63,5 +140,10 @@ class ConflictWaiver extends Model
     public function grantedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'granted_by');
+    }
+
+    public function revokedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'revoked_by');
     }
 }

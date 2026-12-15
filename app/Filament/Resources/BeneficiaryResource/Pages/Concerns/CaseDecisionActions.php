@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BeneficiaryResource\Pages\Concerns;
 use App\Filament\Resources\BeneficiaryResource;
 use App\Models\Assessment;
 use App\Models\Beneficiary;
+use App\Models\ConflictWaiver;
 use App\Models\User;
 use App\Services\AnonymiseService;
 use App\Services\AssessmentService;
@@ -166,10 +167,18 @@ trait CaseDecisionActions
                  | before that carry no term and keep none: giving them one now
                  | would change a decision already made.
                  */
+                /*
+                 | T-466 — and no more than the association's thirty days
+                 | (ConflictWaiver refuses a longer term however it is written).
+                 */
                 Forms\Components\DatePicker::make('expires_on')
                     ->label(__('sanabel.conflict.waiver_expires_on'))
-                    ->helperText(__('sanabel.conflict.waiver_expires_help'))
+                    ->helperText(fn () => __('sanabel.conflict.waiver_expires_help', [
+                        'days' => ConflictWaiver::maxDays(),
+                        'date' => ConflictWaiver::lastDayFor(now())->toDateString(),
+                    ]))
                     ->minDate(today())
+                    ->maxDate(fn () => ConflictWaiver::lastDayFor(now()))
                     ->required(),
             ])
             ->action(function (Beneficiary $record, array $data) {
@@ -190,6 +199,56 @@ trait CaseDecisionActions
                 }
 
                 Notification::make()->title(__('sanabel.conflict.waived'))->success()->send();
+            });
+    }
+
+    /**
+     * T-466 — «وإنهاء الاستثناء عند انتهاء المهمة».
+     *
+     * Beside the lifting, for the same key: shown only while a waiver on this
+     * file still lifts something.
+     */
+    protected function endConflictWaiverAction(): Actions\Action
+    {
+        $inForce = fn (Beneficiary $record) => ConflictWaiver::query()
+            ->with('user')
+            ->where('beneficiary_id', $record->getKey())
+            ->whereNull('revoked_at')
+            ->get()
+            ->reject(fn (ConflictWaiver $w) => $w->hasEnded());
+
+        return Actions\Action::make('end_conflict_waiver')
+            ->label(__('sanabel.conflict.waiver_end'))
+            ->icon('heroicon-o-lock-closed')
+            ->color('danger')
+            ->visible(fn (Beneficiary $record) => auth()->user()?->can_(ConflictOfInterest::WAIVER_KEY)
+                && $inForce($record)->isNotEmpty())
+            ->modalDescription(__('sanabel.conflict.waiver_end_help'))
+            ->form([
+                Forms\Components\Select::make('waiver_id')
+                    ->label(__('sanabel.conflict.waiver_end_whom'))
+                    ->options(fn (Beneficiary $record) => $inForce($record)
+                        ->mapWithKeys(fn (ConflictWaiver $w) => [
+                            $w->getKey() => __('sanabel.conflict.waiver_end_option', [
+                                'name' => $w->user?->name,
+                                'date' => $w->expires_on?->toDateString() ?? __('sanabel.conflict.waiver_no_end'),
+                            ]),
+                        ]))
+                    ->required(),
+            ])
+            ->action(function (Beneficiary $record, array $data) {
+                try {
+                    app(ConflictOfInterest::class)->endWaiver(
+                        ConflictWaiver::where('beneficiary_id', $record->getKey())->findOrFail($data['waiver_id']),
+                        auth()->user(),
+                    );
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+
+                    return;
+                }
+
+                Notification::make()->title(__('sanabel.conflict.waiver_ended'))->success()->send();
             });
     }
 
@@ -237,6 +296,8 @@ trait CaseDecisionActions
             // T-305 — before the decisions, because it stands in front of them.
             $this->conflictDisclosureAction(),
             $this->conflictWaiverAction(),
+            // T-466
+            $this->endConflictWaiverAction(),
             // T-424
             $this->riskFlagReviewAction(),
             /*

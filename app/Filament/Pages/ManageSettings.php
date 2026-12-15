@@ -17,6 +17,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * Every operational default from docs/07-decisions.md lives in one table so it
@@ -50,6 +51,8 @@ class ManageSettings extends Page implements HasForms
      */
     public const RANGES = [
         'campaigns_autoplay_seconds' => [3, 15],
+        // T-466 — the association's thirty days is a ceiling, not a default.
+        'conflict_waiver_max_days' => [1, 30],
     ];
 
     public static function getNavigationGroup(): ?string
@@ -121,6 +124,8 @@ class ManageSettings extends Page implements HasForms
             ->filter(fn ($default) => is_int($default))
             ->map(fn ($default, $key) => Forms\Components\TextInput::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
+                // T-466 — the sentence under a number, where one is written.
+                ->helperText(Lang::has('sanabel.settings.help.'.$key) ? __('sanabel.settings.help.'.$key) : null)
                 ->numeric()
                 ->minValue(self::RANGES[$key][0] ?? (in_array($key, self::AT_LEAST_ONE, true) ? 1 : null))
                 ->maxValue(self::RANGES[$key][1] ?? null)
