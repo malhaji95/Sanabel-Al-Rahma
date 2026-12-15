@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Page extends Model
 {
@@ -15,7 +16,32 @@ class Page extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['is_published' => 'boolean', 'sort_order' => 'integer'];
+    protected $casts = ['is_published' => 'boolean', 'is_preparing' => 'boolean', 'sort_order' => 'integer'];
+
+    /**
+     * T-478 — the page's banner, or null. A path under `images/` ships with
+     * the application; anything else was uploaded to the public disk, the
+     * same rule a section's picture follows.
+     */
+    public function imageUrl(): ?string
+    {
+        if (blank($this->image)) {
+            return null;
+        }
+
+        return str_starts_with($this->image, 'images/')
+            ? asset($this->image)
+            : Storage::disk('public')->url($this->image);
+    }
+
+    /**
+     * T-478 — the page's button, drawn only with both its words and its
+     * link, and never while the page says «قيد التجهيز».
+     */
+    public function showsCallToAction(): bool
+    {
+        return ! $this->is_preparing && filled($this->cta_label_ar) && filled($this->cta_link);
+    }
 
     /**
      * T-113 — the page's own shape: a flat, ordered list of typed sections.

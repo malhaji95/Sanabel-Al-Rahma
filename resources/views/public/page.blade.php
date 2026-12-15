@@ -15,13 +15,39 @@
         example) shows its figures before any script runs.
     --}}
     <article class="mx-auto max-w-3xl">
+        {{-- T-478 — the page's own banner, when the association has sent one. --}}
+        @if ($page->imageUrl())
+            <img src="{{ $page->imageUrl() }}" alt="{{ $page->title_ar }}"
+                 class="mb-4 w-full rounded-2xl" decoding="async" data-testid="page-banner">
+        @endif
+
         <header class="card">
             <h1 class="text-2xl leading-snug">{{ $page->title_ar }}</h1>
+
+            {{-- T-478 — «مع وضع عبارة «قيد التجهيز» للخدمات غير المفعلة
+                 تشغيلياً», 15 December. The words say what the page is for;
+                 this says it cannot be used yet, and the button goes. --}}
+            @if ($page->is_preparing)
+                <p class="mt-3 flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm leading-relaxed"
+                   style="border-color: var(--border); background-color: var(--page);"
+                   role="status" data-testid="page-preparing">
+                    <span class="badge bg-gold-100 text-gold-800 dark:bg-gold-900/50 dark:text-gold-100">
+                        {{ __('sanabel.page.preparing') }}
+                    </span>
+                    <span style="color: var(--text-muted);">{{ __('sanabel.page.preparing_notice') }}</span>
+                </p>
+            @endif
 
             <div class="rule-gold my-6"></div>
 
             @if (filled($page->body_ar))
                 <div class="whitespace-pre-line leading-loose">{{ $page->body_ar }}</div>
+            @endif
+
+            @if ($page->showsCallToAction())
+                <a href="{{ $page->cta_link }}" class="btn-primary mt-5 inline-flex no-underline" data-testid="page-cta">
+                    {{ $page->cta_label_ar }}
+                </a>
             @endif
 
             {{-- The three levels as a way in, drawn from the headings

@@ -89,6 +89,7 @@ it('fills every page the association sent, and none that they did not', function
     expect($this->get('/contact')->assertOk()->getContent())
         ->toContain('نسعد بتواصلكم');
 
+    // T-478 — the four intro pages included: «قيد التجهيز» says they wait.
     expect(Page::where('is_published', true)
         ->where('body_ar', 'like', '%'.LaunchCheck::PLACEHOLDER.'%')
         ->pluck('slug')->all())->toBe([]);

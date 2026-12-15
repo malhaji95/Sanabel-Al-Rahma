@@ -513,7 +513,11 @@ return [
      */
     'features' => [
         'gift' => ['default' => true, 'paths' => ['gift']],
-        'campaigns' => ['default' => true, 'paths' => ['campaigns']],
+        /*
+         | T-478 — «أطلق فزعتك» is a page of its own at /launch-campaign, and
+         | it is the campaigns door's: closing فزعة closes it with the rest.
+         */
+        'campaigns' => ['default' => true, 'paths' => ['campaigns', 'launch-campaign']],
         'sponsorships' => ['default' => true, 'paths' => ['sponsorships']],
         'general_donation' => ['default' => true, 'paths' => ['donate']],
         /*

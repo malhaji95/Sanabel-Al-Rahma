@@ -407,8 +407,9 @@ it('puts the six headings their page draws on the bar, each leading where it say
     /*
      | T-327 — «اشتغل على نفس الشكل تماما», 26 November, gave the bar six
      | headings. T-430 — «نعتمد القائمة الرئيسية بالترتيب التالي», 13
-     | December, gave it ten, of which these six have a page today; the other
-     | four ship hidden until theirs exist (TheTopMenuTheAssociationManagesTest).
+     | December, gave it ten. T-478 — and the four that had no page have
+     | one now, each «قيد التجهيز» (EachPathHasAnIntroPageOnTheMenuTest);
+     | «الهدايا» and «مسار الكفاية» come back, before «تسجيل الدخول».
      */
     expect($nav->keys()->all())->toBe([
         'الحالات',
@@ -416,6 +417,12 @@ it('puts the six headings their page draws on the bar, each leading where it say
         'الكفالات',
         'أبواب العطاء',
         'المسار الصحي',
+        'المسار التطوعي',
+        'براعم سنابل الوفاء',
+        'سفير سنابل الوفاء',
+        'أطلق فزعتك',
+        'الهدايا',
+        'مسار الكفاية',
         'تسجيل الدخول',
     ]);
 
@@ -425,7 +432,13 @@ it('puts the six headings their page draws on the bar, each leading where it say
         // The band of giving doors on the home page, as the drawer has it.
         ->and($nav['أبواب العطاء'])->toBe('/#zakat')
         ->and($nav['المسار الصحي'])->toContain('#health')
-        ->and($nav['تسجيل الدخول'])->toBe('/login');
+        ->and($nav['المسار التطوعي'])->toBe('/volunteer')
+        ->and($nav['براعم سنابل الوفاء'])->toBe('/baraem')
+        ->and($nav['سفير سنابل الوفاء'])->toBe('/ambassador')
+        ->and($nav['أطلق فزعتك'])->toBe('/launch-campaign')
+        ->and($nav['تسجيل الدخول'])->toBe('/login')
+        ->and($nav['الهدايا'])->toBe('/gift')
+        ->and($nav['مسار الكفاية'])->toBe('/sufficiency-path');
 })->group('APP-06');
 
 it('keeps the banner off most of a phone screen, and within the pack sizes above it', function () {

@@ -37,6 +37,15 @@ class EnsureFeatureIsOpen
             return $next($request);
         }
 
+        return self::closed($request, $feature);
+    }
+
+    /**
+     * The answer a closed door gives. T-478 — also given by a page behind
+     * the catch-all route whose address a door owns (/launch-campaign).
+     */
+    public static function closed(Request $request, string $feature): Response
+    {
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => __('sanabel.features.closed_body'),

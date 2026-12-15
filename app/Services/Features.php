@@ -162,8 +162,18 @@ class Features
      */
     public static function allows(?string $link): bool
     {
+        return self::closedDoor($link) === null;
+    }
+
+    /**
+     * T-478 — the closed door a link leads through, or null. What `allows`
+     * reads, and what a page behind the catch-all route asks of its own
+     * address, since no `feature:` middleware stands in front of it.
+     */
+    public static function closedDoor(?string $link): ?string
+    {
         if ($link === null || $link === '') {
-            return true;
+            return null;
         }
 
         /*
@@ -175,13 +185,13 @@ class Features
         $host = parse_url($link, PHP_URL_HOST);
 
         if ($host !== null && $host !== parse_url((string) config('app.url'), PHP_URL_HOST)) {
-            return true;
+            return null;
         }
 
         $path = trim((string) parse_url($link, PHP_URL_PATH), '/');
 
         if ($path === '') {
-            return true;
+            return null;
         }
 
         $first = explode('/', $path)[0];
@@ -193,12 +203,12 @@ class Features
 
             foreach ((array) ($declared['paths'] ?? []) as $owned) {
                 if ($first === trim($owned, '/')) {
-                    return false;
+                    return $feature;
                 }
             }
         }
 
-        return true;
+        return null;
     }
 
     /**

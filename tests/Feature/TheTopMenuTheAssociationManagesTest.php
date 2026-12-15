@@ -102,16 +102,19 @@ function topMenuSnapshot(): array
         ->map(fn ($row) => (array) $row)->all();
 }
 
-it('ships the ten in their order, the four without a page hidden, «أطلق فزعتك» the one highlighted', function () {
+it('ships the ten in their order, all ten on, «أطلق فزعتك» the one highlighted', function () {
     $rows = ContentCard::where('block', 'nav_link')->orderBy('sort_order')->orderBy('id')->get();
 
-    expect($rows->pluck('title_ar')->all())->toBe(TOP_MENU_TEN)
-        ->and($rows->where('is_published', true)->pluck('title_ar')->values()->all())->toBe(TOP_MENU_SHOWN)
+    // T-478 — the four that shipped hidden have their pages now, and are on;
+    // «الهدايا» and «مسار الكفاية» follow them, before «تسجيل الدخول».
+    $all = [...array_slice(TOP_MENU_TEN, 0, -1), 'الهدايا', 'مسار الكفاية', 'تسجيل الدخول'];
+
+    expect($rows->pluck('title_ar')->all())->toBe($all)
+        ->and($rows->where('is_published', true)->pluck('title_ar')->values()->all())->toBe($all)
         ->and($rows->where('is_highlighted', true)->pluck('title_ar')->values()->all())->toBe(['أطلق فزعتك']);
 
-    // A page that does not exist has no link to give it.
-    foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $title) {
-        expect(topMenuRow($title)->link)->toBeNull();
+    foreach (['المسار التطوعي' => '/volunteer', 'براعم سنابل الوفاء' => '/baraem', 'سفير سنابل الوفاء' => '/ambassador', 'أطلق فزعتك' => '/launch-campaign'] as $title => $link) {
+        expect(topMenuRow($title)->link)->toBe($link);
     }
 });
 
@@ -120,20 +123,17 @@ it('draws the bar and the telephone strip from the rows, in their order', functi
     $bar = topMenuBar($html);
     $strip = topMenuStrip($html);
 
-    $wanted = ['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', route('login')];
+    $rows = ['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health', '/volunteer', '/baraem', '/ambassador', '/launch-campaign'];
+    $wanted = [...$rows, '/gift', '/sufficiency-path', route('login')];
 
     expect(array_values(array_intersect(topMenuHrefs($bar), $wanted)))->toBe($wanted)
-        ->and(topMenuHrefs($strip))->toBe(['/cases', '/campaigns', '/sponsorships', '/#zakat', '/#health']);
+        ->and(topMenuHrefs($strip))->toBe([...$rows, '/gift', '/sufficiency-path']);
 
-    foreach (['المسار التطوعي', 'براعم سنابل الوفاء', 'سفير سنابل الوفاء', 'أطلق فزعتك'] as $hidden) {
-        expect($bar)->not->toContain($hidden)->and($strip)->not->toContain($hidden);
-    }
-
-    // Renamed, moved, hidden, and switched on with no link yet.
+    // Renamed, moved, hidden, and switched on with no link.
     topMenuRow('الحالات')->update(['title_ar' => 'الأسر']);
     topMenuRow('المسار الصحي')->update(['sort_order' => 0]);
     topMenuRow('الفزعات')->update(['is_published' => false]);
-    topMenuRow('المسار التطوعي')->update(['is_published' => true]);
+    topMenuRow('المسار التطوعي')->update(['is_published' => true, 'link' => null]);
 
     $html = $this->get('/')->assertOk()->getContent();
 
@@ -148,6 +148,8 @@ it('draws the bar and the telephone strip from the rows, in their order', functi
 });
 
 it('draws the highlighted row as the one gold button once it is switched on', function () {
+    topMenuRow('أطلق فزعتك')->update(['is_published' => false]);
+
     $html = $this->get('/')->getContent();
     expect(topMenuBar($html))->not->toContain('btn-gold');
 
@@ -447,7 +449,8 @@ it('draws all ten on the bar from a laptop up and in the drawer below it, none b
     preg_match_all('/<a\s+href="(\/[^"]*)"\s+class="([^"]*)"/u', $bar, $plain);
     $headings = array_filter(array_combine($plain[1], $plain[2]), fn ($href) => $href !== '/login', ARRAY_FILTER_USE_KEY);
 
-    expect($headings)->toHaveCount(9);
+    // T-478 — the nine beside sign-in, and «الهدايا» and «مسار الكفاية».
+    expect($headings)->toHaveCount(11);
 
     foreach ($headings as $classes) {
         expect($classes)->toContain('hidden')->toContain('whitespace-nowrap')->toContain('shrink-0')
@@ -462,7 +465,7 @@ it('draws all ten on the bar from a laptop up and in the drawer below it, none b
         ->and($html)->not->toContain('data-testid="nav-strip"');
 
     preg_match_all('/<a\s+href="[^"]*"\s+class="([^"]*)"/u', $strip, $stripLinks);
-    expect($stripLinks[1])->toHaveCount(9);
+    expect($stripLinks[1])->toHaveCount(11);
 });
 
 it('gives a visitor a way to sign in on a computer when the sign-in row is hidden or deleted', function () {

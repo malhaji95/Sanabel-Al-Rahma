@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Filament\Pages\ManageSettings;
+use App\Http\Middleware\EnsureFeatureIsOpen;
 use App\Http\Resources\MaskedCaseResource;
 use App\Models\Banner;
 use App\Models\Beneficiary;
@@ -21,6 +22,7 @@ use App\Services\QrCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 /** T-36 — the public site, driven entirely by CMS rows an admin edits. */
 class PublicController extends Controller
@@ -105,8 +107,13 @@ class PublicController extends Controller
         ]);
     }
 
-    public function page(string $slug): View
+    public function page(Request $request, string $slug): View|Response
     {
+        // T-478 — a page a door owns closes with it, as the door's routes do.
+        if (($door = Features::closedDoor('/'.$slug)) !== null) {
+            return EnsureFeatureIsOpen::closed($request, $door);
+        }
+
         $page = Page::where('slug', $slug)->where('is_published', true)->firstOrFail();
 
         return view('public.page', [
