@@ -198,3 +198,20 @@ it('keeps every other number on the settings screen a number field', function ()
         ->and($fields['break_glass_max_hours']->isNumeric())->toBeTrue()
         ->and($fields['refund_request_days']->isNumeric())->toBeTrue();
 });
+
+/*
+ | T-467 — «بنر الفزعة صغير وجدا … يصبح حد ادنى بي حجم أبواب العطاء», 15
+ | December. Two to a phone drew their banner 131×55 under door pictures of
+ | 171×96. One to a phone with the next showing, two from md, three from lg —
+ | measured in a browser to keep every banner at least a door picture's size.
+ */
+
+it('draws one campaign to a phone with the next showing, two from a tablet and three on a desktop', function () {
+    publishCampaigns(4);
+
+    $band = campaignsBand();
+
+    expect($band)->toContain('shrink-0 snap-start basis-[85%] md:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_2rem)/3)]')
+        ->not->toContain('basis-[calc((100%_-_0.75rem)/2)]')
+        ->not->toContain('lg:basis-[calc((100%_-_3rem)/4)]');
+});

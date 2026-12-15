@@ -44,3 +44,31 @@ it('draws the campaign picture whole in a 12:5 frame on the home band, the list 
             ->and($img)->not->toContain('h-40');
     }
 });
+
+/*
+ | T-467 — on the front page the banner runs to the card's edges, as the
+ | doors' pictures do; the list and the campaign's own page keep the frame.
+ */
+it('runs the banner to the card edges on the home band only', function () {
+    $campaign = Campaign::factory()->create([
+        'beneficiary_id' => null,
+        'title_ar' => 'فزعة الشتاء',
+        'goal_amount' => 100_000,
+        'status' => 'active',
+        'is_published' => true,
+        'surplus_policy_text_ar' => 'يوجه الفائض لحملة مماثلة.',
+        'image' => 'campaigns/banner-1200x500.png',
+    ]);
+
+    $home = campaignImgTag($this->get(route('home'))->assertOk()->getContent(), 'campaigns/banner-1200x500.png');
+
+    expect($home)->toContain('-mx-5 -mt-5 w-[calc(100%_+_2.5rem)] max-w-none')
+        ->and($home)->not->toContain('rounded-xl');
+
+    foreach ([route('campaigns.public'), route('campaign.public', $campaign)] as $url) {
+        $img = campaignImgTag($this->get($url)->assertOk()->getContent(), 'campaigns/banner-1200x500.png');
+
+        expect($img)->toContain('w-full rounded-xl')
+            ->and($img)->not->toContain('-mx-5');
+    }
+});

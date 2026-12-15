@@ -35,6 +35,7 @@
     'flex h-full flex-col scroll-mt-24',
     'card-interactive' => ! $full,
     'card' => $full,
+    'overflow-hidden' => $compact,
 ])>
     {{-- T-123 — «عند إضافة حملة نحتاج أن يكون متوفر خيار رفع صورة». --}}
     {{-- T-463 — «الصورة تظهر مقصوصة سواء بالصفحة الرئيسية أو داخل تفاصيل
@@ -43,11 +44,20 @@
          every card. The frame is now 12:5 on every screen, so their size
          fills it exactly, and anything else is shown whole on the page colour
          rather than cut or stretched. --}}
+    {{-- T-467 — on the front page the banner runs to the card's edges, as the
+         doors' pictures below it do, so none of its width goes to padding.
+         The margins undo the card's own p-5; the article's overflow-hidden
+         rounds its top corners. The list and the campaign's page keep the
+         framed picture. --}}
     @if ($campaign->imageUrl())
         <img src="{{ $campaign->imageUrl() }}"
              alt="{{ $campaign->title_ar }}"
              width="1200" height="500"
-             class="mb-3 aspect-[12/5] w-full rounded-xl object-contain"
+             @class([
+                 'mb-3 aspect-[12/5] object-contain',
+                 '-mx-5 -mt-5 w-[calc(100%_+_2.5rem)] max-w-none' => $compact,
+                 'w-full rounded-xl' => ! $compact,
+             ])
              style="background-color: var(--page);"
              loading="lazy" decoding="async">
     @endif

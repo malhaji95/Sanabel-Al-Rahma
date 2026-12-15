@@ -455,10 +455,17 @@
                 {{ __('sanabel.public.campaigns_lead') }}
             </p>
 
-            {{-- T-327 — four to a view on a desktop and two on a telephone,
-                 which is the row their approved page draws. How many are
-                 actually there is the association's: the band fills with
-                 whatever is published and active, up to eight (T-431). --}}
+            {{-- T-327 drew four to a view on a desktop and two on a telephone.
+                 T-467 — «بنر الفزعة صغير وجدا … يصبح حد ادنى بي حجم أبواب
+                 العطاء», 15 December: two to a phone left their 1200×500
+                 banner 131×55 pixels, the words on it unreadable, under door
+                 pictures of 171×96. Now one to a phone with the next one
+                 showing at the edge, so it still reads as a band to swipe,
+                 two from a tablet and three on a desktop: at every width the
+                 banner is at least as wide and as tall as a door's picture.
+                 How many are actually there is the association's: the band
+                 fills with whatever is published and active, up to eight
+                 (T-431). --}}
             <div x-ref="track"
                  class="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4"
                  x-bind:class="{ 'select-none': drag }"
@@ -470,7 +477,7 @@
                  x-on:click.capture="swallow($event)"
                  x-on:dragstart.prevent>
                 @foreach ($campaigns as $campaign)
-                    <div class="shrink-0 snap-start basis-[calc((100%_-_0.75rem)/2)] sm:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_3rem)/4)]">
+                    <div class="shrink-0 snap-start basis-[85%] md:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_2rem)/3)]">
                         <x-campaign-card :campaign="$campaign" compact />
                     </div>
                 @endforeach
