@@ -49,6 +49,25 @@ class DonationAssignment extends Model
         return $this->morphTo();
     }
 
+    /**
+     * T-488 — this very save names an approved attribution correction of this
+     * very donation, one that has not moved anything yet. A tag that merely
+     * carries a correction's number from an earlier move is not moved by it
+     * again, and a correction is used once.
+     */
+    public function movedByApprovedCorrection(): bool
+    {
+        return $this->correction_id !== null
+            && $this->isDirty('correction_id')
+            && AmbassadorPointCorrection::query()
+                ->whereKey($this->correction_id)
+                ->where('kind', AmbassadorPointCorrection::ATTRIBUTION)
+                ->where('status', 'approved')
+                ->where('donation_id', $this->donation_id)
+                ->whereNull('applied_at')
+                ->exists();
+    }
+
     protected static function booted(): void
     {
         /*
@@ -62,7 +81,12 @@ class DonationAssignment extends Model
          | it, take it off.
          */
         $guard = function (self $assignment): void {
-            if ($assignment->donation?->status === 'verified') {
+            /*
+             | T-488 — «لا يعدل إلا بتصحيح معتمد» (V4.1 §08): the one way a
+             | confirmed donation's tag moves is a correction three people
+             | approved, for this donation, named on the tag as it moves.
+             */
+            if ($assignment->donation?->status === 'verified' && ! $assignment->movedByApprovedCorrection()) {
                 throw new \RuntimeException(__('sanabel.assignment.frozen'));
             }
         };

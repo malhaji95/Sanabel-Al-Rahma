@@ -50,6 +50,11 @@ class ManageSettings extends Page implements HasForms
         'ambassador_instalment_months',
         // T-486 — a sunbula of no points would be a division by nothing.
         'ambassador_sunbula_points',
+        // T-488 — the index divides by each target.
+        'ambassador_index_financial_target',
+        'ambassador_index_new_target',
+        'ambassador_index_months_target',
+        'ambassador_index_returning_target',
     ];
 
     /**

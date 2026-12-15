@@ -151,18 +151,19 @@ it('stops the register being edited once it is closed', function () {
     expect($director->can('update', $ambassador->fresh()))->toBeFalse();
 });
 
-it('shows no points anywhere, because there are none yet', function () {
-    // «لوحة ادارة بالاعداد لا بالنقاط». The rule behind a point has not been
-    // set by the association, and a number on a screen before its rule exists
-    // is a number somebody acts on.
+it('shows the register no payment detail and no donor identity', function () {
+    /*
+     | T-488 — stage one said «no points», because the rule behind a point had
+     | not been set. The association set it (V4.1, 15 December), so the points
+     | and the level are on the register now; what stays is the rule of
+     | interface ج: no single payment and no donor on an ambassador's line.
+     */
     $source = file_get_contents(app_path('Filament/Resources/AmbassadorResource.php'));
-
-    // The comments explain why there are no points, so they are taken out
-    // before looking: a rule that fails on its own explanation is a rule
-    // somebody deletes.
     $code = preg_replace(['~/\*.*?\*/~s', '~//[^\n]*~'], '', $source);
 
-    expect($code)->not->toContain('points')
-        ->and($code)->not->toContain('sunbula')
-        ->and($code)->toContain('donations_brought');
+    foreach (['name_ar', 'email', 'phone_', 'wallet', 'transaction_ref', 'receipt', "'amount'"] as $private) {
+        expect($code)->not->toContain($private);
+    }
+
+    expect($code)->toContain('donations_brought')->toContain('approved_points');
 });

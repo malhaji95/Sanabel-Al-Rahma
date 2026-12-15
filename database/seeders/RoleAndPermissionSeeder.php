@@ -237,6 +237,9 @@ class RoleAndPermissionSeeder extends Seeder
             // this role and its deputy, nobody else
             // (PermissionService::ONLY_HELD_BY).
             'suspend_account' => 'all',
+            // T-488 — «معتمد ثالث يقرر» on an ambassador's points; the
+            // chairman and his deputy hold it through 'all'.
+            'approve_ambassador_correction' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -247,6 +250,8 @@ class RoleAndPermissionSeeder extends Seeder
             'view_full_case' => 'all', 'view_masked_case' => 'all', 'search_by_national_id' => 'all',
             'handle_complaint' => 'all', 'manage_campaigns' => 'all', 'approve_content' => 'all',
             'approve_disbursement' => 'all', 'manage_distribution' => 'all',
+            // T-488 — the third hand on an ambassador's points.
+            'approve_ambassador_correction' => 'all',
             // T-257 — the deputy holds the role, so the deputy holds the desk.
             'read_confidential_complaint' => 'all',
             'handle_confidential_complaint' => 'all',

@@ -6,6 +6,7 @@ use App\Filament\Resources\AmbassadorResource\Pages;
 use App\Models\Ambassador;
 use App\Models\DonationAssignment;
 use App\Models\User;
+use App\Services\AmbassadorPoints;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -14,15 +15,14 @@ use Filament\Tables;
 use Filament\Tables\Table;
 
 /**
- * T-363 — the register of ambassadors: «لوحة ادارة بالاعداد لا بالنقاط».
+ * T-363 — the register of ambassadors. Stage one counted: how many donors an
+ * ambassador brought, and how many donations, both facts the assignment tag
+ * of T-345 already knows.
  *
- * The wording is our own reading's and it is a rule, not a turn of phrase.
- * The points, the sunbula and the levels are the second stage and wait on
- * values the association has not set; a screen that showed a number before
- * the rule behind it exists would be a number somebody acted on.
- *
- * So this counts: how many donors an ambassador brought, and how many
- * donations. Both are facts the assignment tag of T-345 already knows.
+ * T-488 — stage two adds the approved points and the level (V4.1 §11, the
+ * association's values), and the hold of §14 «الاشتباه يحال للمراجعة لا
+ * الإدانة الآلية»: a hold stops settlement, never cancels a point, and is
+ * released by a second hand.
  */
 class AmbassadorResource extends Resource
 {
@@ -116,6 +116,26 @@ class AmbassadorResource extends Resource
                         ->distinct()
                         ->count('donations.donor_id')),
 
+                /*
+                 | T-488 — stage two: the approved points and the level they
+                 | reach (V4.1 §11), and whether a hold stops them settling.
+                 */
+                Tables\Columns\TextColumn::make('approved_points')
+                    ->label(__('sanabel.ambassador_points.confirmed_points'))
+                    ->state(fn (Ambassador $record) => app(AmbassadorPoints::class)->summary($record)['approved']),
+
+                Tables\Columns\TextColumn::make('level')
+                    ->label(__('sanabel.ambassador_points.current_level'))
+                    ->state(function (Ambassador $record) {
+                        $level = app(AmbassadorPoints::class)->summary($record)['level'];
+
+                        return $level ? __('sanabel.ambassador_points.levels.'.$level) : '—';
+                    }),
+
+                Tables\Columns\TextColumn::make('points_held_at')
+                    ->label(__('sanabel.ambassador_hold.held'))
+                    ->dateTime('Y-m-d')->placeholder('—')->color('warning')->toggleable(),
+
                 Tables\Columns\TextColumn::make('charter_accepted_at')
                     ->label(__('sanabel.ambassador.charter'))
                     ->dateTime('Y-m-d')
@@ -182,6 +202,46 @@ class AmbassadorResource extends Resource
                         Notification::make()->title(__('sanabel.ambassador.suspended'))->success()->send();
                     }),
 
+                /*
+                 | T-488 — «الاشتباه يحال للمراجعة لا الإدانة الآلية» (§14).
+                 | A hold stops the points settling and cancels nothing; it is
+                 | released by a decision of somebody else who holds the third
+                 | hand's key.
+                 */
+                Tables\Actions\Action::make('hold_points')
+                    ->label(__('sanabel.ambassador_hold.hold'))
+                    ->icon('heroicon-o-hand-raised')
+                    ->color('warning')
+                    ->visible(fn (Ambassador $r) => $r->points_held_at === null
+                        && auth()->user()?->can('update', $r))
+                    ->form([
+                        Forms\Components\Textarea::make('reason')
+                            ->label(__('sanabel.ambassador_hold.reason'))
+                            ->required()->minLength(5)->rows(3),
+                    ])
+                    ->action(function (Ambassador $record, array $data) {
+                        $record->update([
+                            'points_held_at' => now(),
+                            'points_held_by' => auth()->id(),
+                            'points_hold_reason_ar' => $data['reason'],
+                        ]);
+
+                        Notification::make()->title(__('sanabel.ambassador_hold.held_done'))->success()->send();
+                    }),
+
+                Tables\Actions\Action::make('release_points')
+                    ->label(__('sanabel.ambassador_hold.release'))
+                    ->icon('heroicon-o-lock-open')
+                    ->requiresConfirmation()
+                    ->visible(fn (Ambassador $r) => self::mayRelease($r))
+                    ->action(function (Ambassador $record) {
+                        abort_unless(self::mayRelease($record), 403);
+
+                        $record->update(['points_held_at' => null, 'points_held_by' => null, 'points_hold_reason_ar' => null]);
+
+                        Notification::make()->title(__('sanabel.ambassador_hold.released'))->success()->send();
+                    }),
+
                 Tables\Actions\Action::make('close')
                     ->label(__('sanabel.ambassador.close'))
                     ->icon('heroicon-o-archive-box')
@@ -201,6 +261,17 @@ class AmbassadorResource extends Resource
             ])
             ->emptyStateHeading(__('sanabel.ambassador.none'))
             ->emptyStateDescription(__('sanabel.ambassador.none_help'));
+    }
+
+    /** T-488 — a hold is released by another hand holding the decision key. */
+    public static function mayRelease(Ambassador $ambassador): bool
+    {
+        $user = auth()->user();
+
+        return $ambassador->points_held_at !== null
+            && $user !== null && ! $user->isReadOnly()
+            && $user->can_('approve_ambassador_correction')
+            && (int) $ambassador->points_held_by !== (int) $user->getKey();
     }
 
     public static function getPages(): array

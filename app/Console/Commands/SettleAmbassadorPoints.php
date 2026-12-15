@@ -3,7 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\Donor;
+use App\Models\Setting;
+use App\Models\User;
 use App\Services\AmbassadorPoints;
+use App\Services\NotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -53,6 +56,21 @@ class SettleAmbassadorPoints extends Command
         }
 
         $settled = $points->settleDue();
+
+        /*
+         | T-488 — «المطابقة» on the dashboard reads the last run, and a
+         | difference is told to the desk that keeps the register: a count,
+         | nothing about anybody.
+         */
+        Setting::put('ambassador_reconciliation_last', [
+            'at' => now()->format('Y-m-d H:i'), 'donors' => $donors, 'rows' => $rows,
+        ]);
+
+        if ($donors > 0) {
+            foreach (User::holdersOf('manage_campaigns') as $userId) {
+                app(NotificationService::class)->send($userId, 'ambassador_reconciliation_diff', ['count' => $donors]);
+            }
+        }
 
         $this->info("Reconciled: {$donors} donor(s) differed, {$rows} row(s) written, {$failed} failed. Settled for ".count($settled).' ambassador(s).');
 

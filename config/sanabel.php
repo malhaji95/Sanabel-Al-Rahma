@@ -638,6 +638,23 @@ return [
         'complaint_due_working_days_ambassador_points' => 10,
 
         /*
+         | T-488 — §12, the annual index out of 100:
+         | 35 × min(1, annual financial ÷ 3,000) + 35 × min(1, new ÷ 50)
+         | + 20 × qualifying months ÷ 12 + 10 × min(1, returning ÷ 20).
+         | A qualifying month is one with at least one donor at 1,000 net.
+         | «القيم تحتاج محاكاة واعتمادًا» — every figure is a row.
+         */
+        'ambassador_index_weight_financial' => 35,
+        'ambassador_index_financial_target' => 3000,
+        'ambassador_index_weight_new' => 35,
+        'ambassador_index_new_target' => 50,
+        'ambassador_index_weight_months' => 20,
+        'ambassador_index_months_target' => 12,
+        'ambassador_index_weight_returning' => 10,
+        'ambassador_index_returning_target' => 20,
+        'ambassador_qualifying_threshold' => 1000,
+
+        /*
          | T-442 — «الرابط بيضل صالح 7 ايام» (item 13). And the wrong tries a
          | link takes before it closes: four digits are ten thousand guesses,
          | so five is a starting value the association may lower or raise.

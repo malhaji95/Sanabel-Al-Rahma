@@ -97,6 +97,8 @@ class PermissionService
          */
         'suspend_account',
         'reactivate_account',
+        // T-488 — the third hand on an ambassador's points (V4.1 §13).
+        'approve_ambassador_correction',
     ];
 
     /**
