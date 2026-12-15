@@ -28,6 +28,8 @@ use App\Filament\Resources\RegionResource;
 use App\Filament\Resources\ScoringWeightResource;
 use App\Filament\Resources\SponsorshipResource;
 use App\Filament\Resources\UserResource;
+use App\Filament\Resources\VolunteerHourResource;
+use App\Filament\Resources\VolunteerOpportunityResource;
 use App\Filament\Resources\VolunteerResource;
 use App\Filament\Widgets\CoverageByRegion;
 use App\Filament\Widgets\OverviewStats;
@@ -94,6 +96,9 @@ it('loads every admin resource list page', function (string $resource) {
     AuditLogResource::class,
     // T-487
     VolunteerResource::class,
+    // T-489
+    VolunteerOpportunityResource::class,
+    VolunteerHourResource::class,
 ]);
 
 it('loads every admin resource create page', function (string $resource) {
@@ -127,6 +132,8 @@ it('loads every admin resource create page', function (string $resource) {
     ComplaintResource::class,
     RegionRateResource::class,
     UserResource::class,
+    // T-489
+    VolunteerOpportunityResource::class,
 ]);
 
 it('opens the new-family screen for a case officer and refuses the administrator', function () {

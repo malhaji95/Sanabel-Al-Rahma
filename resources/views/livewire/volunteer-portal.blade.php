@@ -1,6 +1,6 @@
 {{--
     T-487 — صفحة المتطوع: حالة الطلب وسببه، والتحقق من الهاتف، والمهارات
-    كما اعتمدها مسؤول البيانات. T-489 adds the applications and the hours.
+    كما اعتمدها مسؤول البيانات. T-489 — وطلباته وساعاته.
 --}}
 <div class="mx-auto max-w-2xl" dir="rtl">
     <h1 class="text-2xl">{{ __('sanabel.volunteer.my_page') }}</h1>
@@ -76,5 +76,59 @@
         @empty
             <p class="mt-2 text-sm" style="color: var(--text-muted);">{{ __('sanabel.volunteer.no_skills') }}</p>
         @endforelse
+    </section>
+
+    {{-- T-489 — the volunteer's own applications, and their hours. --}}
+    <section class="card mt-6">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-base">{{ __('sanabel.volunteer_opportunity.my_applications') }}</h2>
+            @if (\App\Services\Features::enabled('volunteering'))
+                <a href="{{ route('volunteer.opportunities') }}" class="text-sm">{{ __('sanabel.volunteer_opportunity.browse') }}</a>
+            @endif
+        </div>
+
+        @forelse ($applications as $application)
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm" style="border-color: var(--border);" wire:key="application-{{ $application->id }}">
+                <div>
+                    <p class="font-medium">{{ $application->opportunity?->title_ar }}</p>
+                    <p class="tabular" style="color: var(--text-muted);">
+                        {{ $application->opportunity?->place_ar }} — {{ $application->opportunity?->region?->name_ar }}
+                        · {{ $application->opportunity?->starts_at?->format('Y-m-d H:i') }}
+                    </p>
+                    @if ($application->opportunity?->status === 'cancelled')
+                        <p>{{ __('sanabel.volunteer_opportunity.statuses.cancelled') }}</p>
+                    @endif
+                    @if ($application->reason_ar)
+                        <p><span style="color: var(--text-muted);">{{ __('sanabel.volunteer_opportunity.reason') }}:</span> {{ $application->reason_ar }}</p>
+                    @endif
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="badge">{{ __('sanabel.volunteer_opportunity.application_statuses.'.$application->status) }}</span>
+                    @if ($application->status === 'pending' || ($application->status === 'accepted' && $application->opportunity && ! $application->opportunity->hasStarted()))
+                        <button type="button" class="btn-secondary !py-1 text-xs" wire:click="withdraw({{ $application->id }})"
+                                wire:confirm="{{ __('sanabel.volunteer_opportunity.withdraw') }}?">{{ __('sanabel.volunteer_opportunity.withdraw') }}</button>
+                    @endif
+                </div>
+            </div>
+        @empty
+            <p class="mt-2 text-sm" style="color: var(--text-muted);">{{ __('sanabel.volunteer_opportunity.no_applications') }}</p>
+        @endforelse
+    </section>
+
+    <section class="card mt-6">
+        <h2 class="text-base">{{ __('sanabel.volunteer_opportunity.my_hours') }}</h2>
+
+        @forelse ($hours as $row)
+            <div class="tabular mt-2 flex items-center justify-between gap-3 text-sm" wire:key="hours-{{ $row->id }}">
+                <span>{{ $row->started_at->format('Y-m-d H:i') }} – {{ $row->ended_at->format('H:i') }} · {{ $row->hoursLabel() }}</span>
+                <span style="color: var(--text-muted);">{{ __('sanabel.volunteer_opportunity.hours_statuses.'.$row->status) }}</span>
+            </div>
+        @empty
+            <p class="mt-2 text-sm" style="color: var(--text-muted);">{{ __('sanabel.volunteer_opportunity.no_hours') }}</p>
+        @endforelse
+
+        <p class="mt-3 text-sm font-medium">
+            {{ __('sanabel.volunteer_opportunity.approved_total', ['hours' => rtrim(rtrim(number_format($approvedMinutes / 60, 1, '.', ''), '0'), '.')]) }}
+        </p>
     </section>
 </div>

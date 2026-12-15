@@ -62,6 +62,12 @@ class Volunteer extends Model
         return $this->hasMany(VolunteerSkill::class);
     }
 
+    /** T-489 — the opportunities this volunteer asked for. */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(VolunteerApplication::class);
+    }
+
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');

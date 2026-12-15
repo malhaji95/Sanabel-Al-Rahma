@@ -23,6 +23,7 @@ use App\Livewire\GeneralDonation;
 use App\Livewire\GiveAgift;
 use App\Livewire\PortalNotifications;
 use App\Livewire\VolunteerJoin;
+use App\Livewire\VolunteerOpportunities;
 use App\Livewire\VolunteerPortal;
 use Illuminate\Support\Facades\Route;
 
@@ -157,6 +158,9 @@ Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
  | the association opens the path; the intro page at /volunteer is T-478's.
  */
 Route::get('/volunteers/join', VolunteerJoin::class)->name('volunteer.join')->middleware('feature:volunteering');
+
+// T-489 — the published opportunities (ت18), behind the same door.
+Route::get('/volunteers/opportunities', VolunteerOpportunities::class)->name('volunteer.opportunities')->middleware('feature:volunteering');
 
 Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware(['guest', 'feature:donor_registration']);
 Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register', 'feature:donor_registration']);
