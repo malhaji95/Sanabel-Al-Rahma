@@ -91,7 +91,14 @@ class AppNotificationResource extends Resource
                     ->label(__('sanabel.notification_delivery.template'))
                     ->formatStateUsing(fn (string $state) => __('notifications.'.$state.'.subject')),
                 Tables\Columns\TextColumn::make('recipient.name')
-                    ->label(__('sanabel.notification_delivery.recipient')),
+                    ->label(__('sanabel.notification_delivery.recipient'))
+                    // T-469 — a message about a gift card to somebody with no
+                    // account is named by who they are to the card, not by name.
+                    ->state(fn (AppNotification $record): ?string => $record->recipient?->name ?? match (true) {
+                        $record->gift_id === null => null,
+                        $record->template_key === 'gift_card_to_recipient' => __('sanabel.notification_delivery.gift_recipient'),
+                        default => __('sanabel.notification_delivery.gift_giver'),
+                    }),
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('sanabel.notification_delivery.status'))
                     ->badge()

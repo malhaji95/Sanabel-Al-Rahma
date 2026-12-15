@@ -37,6 +37,11 @@ use Illuminate\Support\Facades\DB;
  * need is already on the row — the number, the country key, the hour — so
  * the day they open an account it is a sender beside `issueDue()` and not
  * a rebuild.
+ *
+ * T-469 — that day came with MTN's gateway (T-438). The giver's notice now
+ * carries the card's link; a giver with no account gets it by SMS; and the
+ * recipient gets it by SMS where the giver ticked it. WhatsApp from the
+ * giver's own phone and the download stay as they were.
  */
 class GiftService
 {
@@ -110,6 +115,8 @@ class GiftService
                     'recipient_country_code' => trim((string) $row['recipient_country_code']),
                     'recipient_phone_encrypted' => preg_replace('/\D/', '', (string) $row['recipient_phone']),
                     'show_amount' => (bool) ($row['show_amount'] ?? true),
+                    // T-469 — the giver's tick: the card's link to the recipient by SMS.
+                    'sms_to_recipient' => (bool) ($row['sms_to_recipient'] ?? false),
                     'amount' => (int) $row['amount'],
                     'currency' => $donation->currency ?? config('sanabel.currency'),
                     'send_at' => $sendAt,
@@ -139,24 +146,77 @@ class GiftService
         $issued = 0;
 
         foreach ($query->with('donation.donor')->get() as $gift) {
-            $gift->forceFill(['status' => 'issued', 'issued_at' => now()])->save();
+            /*
+             | T-469 — the card is taken under a lock and issued only if it is
+             | still pending, with its messages in the same transaction: the
+             | verification and the scheduler reaching one card together
+             | issue it, and send its messages, once. The unique index on
+             | (gift_id, template_key, channel) holds the same at the database.
+             */
+            $taken = DB::transaction(function () use ($gift) {
+                $fresh = Gift::query()->whereKey($gift->getKey())->lockForUpdate()->first();
 
-            // The donor is told their card is ready, because in phase one
-            // the donor is the channel. Rule 10 — a reference, never the
-            // recipient's name or number.
-            $this->notifications->send(
-                $gift->donation?->donor?->user_id,
-                'gift_card_ready',
-                ['ref' => $gift->token],
-            );
+                if (! $fresh || $fresh->status !== 'pending') {
+                    return false;
+                }
 
-            $issued++;
+                $fresh->forceFill(['status' => 'issued', 'issued_at' => now()])->save();
+                $fresh->setRelation('donation', $gift->donation);
+
+                $this->tell($fresh);
+
+                return true;
+            });
+
+            $issued += $taken ? 1 : 0;
         }
 
         return $issued;
     }
 
-    /** Where the card is read. */
+    /**
+     * T-469 — who hears that a card was issued, and how.
+     *
+     * The giver with an account: the notice in-app and by email, carrying
+     * the card's link, and by SMS too where the settings send this notice so.
+     * The giver with no account: the link by SMS to the number they gave, if
+     * it is a Syrian mobile and the gateway is on — no account asked for.
+     * The recipient: the link by SMS only where the giver ticked it, to a
+     * Syrian mobile, with the gateway on. Never before the card is issued,
+     * which is never before the transfer is verified.
+     *
+     * Rule 10 — the payload is the card's address and nothing else; a number
+     * is read from where it is kept, encrypted, when the row is sent.
+     */
+    private function tell(Gift $gift): void
+    {
+        $payload = ['url' => $this->cardUrl($gift)];
+        $donor = $gift->donation?->donor;
+
+        if ($donor?->user_id) {
+            $this->notifications->send($donor->user_id, 'gift_card_ready', $payload, giftId: $gift->getKey());
+        } elseif (MtnSms::enabled() && $this->notifications->smsNumberForGift($gift, 'gift_card_ready') !== null) {
+            $this->notifications->send(null, 'gift_card_ready', $payload, ['sms'], $gift->getKey());
+        }
+
+        if (MtnSms::enabled() && $this->notifications->smsNumberForGift($gift, 'gift_card_to_recipient') !== null) {
+            $this->notifications->send(null, 'gift_card_to_recipient', $payload, ['sms'], $gift->getKey());
+        }
+    }
+
+    /** T-469 — whether a number the giver typed for the recipient can take an SMS. */
+    public static function recipientTakesSms(?string $countryCode, ?string $phone): bool
+    {
+        return MtnSms::number(Gift::dial((string) $countryCode, (string) $phone)) !== null;
+    }
+
+    /**
+     * Where the card is read.
+     *
+     * T-469 — also the link every message about the card carries. It is the
+     * shortest public address the card has: the host, «/gift/card/» and the
+     * 32-letter token that keeps one card's address from being guessed.
+     */
     public function cardUrl(Gift $gift): string
     {
         return route('gift.card', ['token' => $gift->token]);

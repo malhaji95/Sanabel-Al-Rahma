@@ -42,6 +42,12 @@
                         </span>
                         <span class="mt-2 block text-sm" style="color: var(--text-muted);">{{ $item['body'] }}</span>
                     </button>
+                    {{-- T-469 — a notice that carries a link, a gift card's, opens it. --}}
+                    @if (filled($item['row']->payload_json['url'] ?? null))
+                        <a href="{{ $item['row']->payload_json['url'] }}" class="mt-2 block text-sm" data-testid="notice-link">
+                            {{ __('sanabel.inbox.open_link') }}
+                        </a>
+                    @endif
                 </li>
             @endforeach
         </ul>

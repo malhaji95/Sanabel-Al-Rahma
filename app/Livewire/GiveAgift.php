@@ -11,6 +11,7 @@ use App\Services\CallingCodes;
 use App\Services\GiftService;
 use App\Services\IdentityFormat;
 use App\Services\MediaService;
+use App\Services\MtnSms;
 use App\Services\TransferRouting;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
@@ -82,6 +83,8 @@ class GiveAgift extends Component
             'recipient_phone' => '',
             'amount' => null,
             'show_amount' => true,
+            // T-469 — off unless the giver ticks it.
+            'sms_to_recipient' => false,
             'schedule' => false,
             'send_at' => null,
         ];
@@ -209,6 +212,21 @@ class GiveAgift extends Component
             return;
         }
 
+        /*
+         | T-469 — the card by SMS to the recipient reaches a Syrian mobile
+         | and nothing else (MTN's gateway, T-438). A giver who ticked it for
+         | another number is told so here, before the transfer is recorded,
+         | rather than finding out that nothing was sent.
+         */
+        foreach ($this->cards as $i => $card) {
+            if ($this->smsToRecipient($card)
+                && ! GiftService::recipientTakesSms($card['recipient_country_code'] ?? '', $card['recipient_phone'] ?? '')) {
+                $this->addError("cards.$i.sms_to_recipient", __('sanabel.gift.sms_syrian_only'));
+
+                return;
+            }
+        }
+
         // The same limit the general page carries, for the same reason: a
         // verifier reading invented references is not reading the real ones.
         if (RateLimiter::tooManyAttempts($key = 'donate:'.request()->ip(), 10)) {
@@ -262,7 +280,13 @@ class GiveAgift extends Component
         $this->cards = [$this->blankCard()];
         $this->transactionRef = '';
         $this->receipt = null;
-        $this->notice = __('sanabel.gift.recorded');
+        // T-469 — a signed-out giver is told only what will reach them: the
+        // link by SMS to a Syrian mobile while the gateway is on, else nothing.
+        $this->notice = __(match (true) {
+            auth()->check() => 'sanabel.gift.recorded',
+            MtnSms::enabled() && MtnSms::number((string) IdentityFormat::guestMsisdn($this->phone)) !== null => 'sanabel.gift.recorded_guest_sms',
+            default => 'sanabel.gift.recorded_guest',
+        });
         // T-262 — a gift is a donation too, and its giver gets the same receipt.
         $this->receiptUrl = route('donation.receipt', ['token' => $donation->receipt_token]);
         $this->thanks = true;
@@ -283,9 +307,16 @@ class GiveAgift extends Component
             'recipient_country_code' => $card['recipient_country_code'],
             'recipient_phone' => $card['recipient_phone'],
             'show_amount' => (bool) ($card['show_amount'] ?? true),
+            'sms_to_recipient' => $this->smsToRecipient($card),
             'amount' => (int) $card['amount'],
             'send_at' => ($card['schedule'] ?? false) ? ($card['send_at'] ?: null) : null,
         ])->all();
+    }
+
+    /** T-469 — ticked, and offered: with the gateway off the choice is not on the page. */
+    private function smsToRecipient(array $card): bool
+    {
+        return (bool) ($card['sms_to_recipient'] ?? false) && MtnSms::enabled();
     }
 
     /** The donor record behind a signed-out gift (T-108). */
@@ -337,6 +368,8 @@ class GiveAgift extends Component
             'transferWallet' => app(TransferRouting::class)->wallet(),
             // T-334 — every country, named in Arabic and sorted as Arabic.
             'callingCodes' => app(CallingCodes::class)->all(),
+            // T-469 — whether a short message can go at all.
+            'smsOn' => MtnSms::enabled(),
         ])->layout('layouts.app');
     }
 }

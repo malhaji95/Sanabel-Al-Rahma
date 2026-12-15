@@ -26,6 +26,7 @@ class Gift extends Model
 
     protected $casts = [
         'show_amount' => 'boolean',
+        'sms_to_recipient' => 'boolean',
         'amount' => 'integer',
         'send_at' => 'datetime',
         'issued_at' => 'datetime',
@@ -71,8 +72,14 @@ class Gift extends Model
     /** The number as it would be dialled: country key then the digits. */
     public function dialNumber(): string
     {
-        $key = preg_replace('/\D/', '', (string) $this->recipient_country_code);
-        $number = preg_replace('/\D/', '', (string) $this->recipient_phone_encrypted);
+        return self::dial((string) $this->recipient_country_code, (string) $this->recipient_phone_encrypted);
+    }
+
+    /** T-469 — the same, for a number not yet on a gift (the form asks it). */
+    public static function dial(string $countryCode, string $phone): string
+    {
+        $key = preg_replace('/\D/', '', $countryCode);
+        $number = preg_replace('/\D/', '', $phone);
 
         return $key.ltrim($number, '0');
     }

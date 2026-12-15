@@ -509,6 +509,8 @@ class ManageSettings extends Page implements HasForms
     {
         return collect(__('notifications'))
             ->filter(fn ($template) => is_array($template) && isset($template['subject']))
+            // T-469 — a message the giver chooses on the card is not this list's to send.
+            ->reject(fn (array $template) => (bool) ($template['sms_by_giver'] ?? false))
             ->map(fn (array $template) => (string) $template['subject'])
             ->all();
     }

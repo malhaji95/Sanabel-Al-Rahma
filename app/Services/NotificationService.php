@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AppNotification;
 use App\Models\Beneficiary;
+use App\Models\Gift;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -41,11 +42,19 @@ class NotificationService
         'amount',
         // T-429 — a number of rows, nothing about any of them.
         'count',
+        // T-469 — the address of a gift card: its token, nothing personal.
+        'url',
     ];
 
-    public function send(?int $recipientId, string $templateKey, array $payload = [], array $channels = ['in_app', 'email']): void
+    /**
+     * T-469 — `$giftId` ties the rows to one gift card. With no recipient
+     * the rows are addressed through it alone (a giver with no account, or
+     * the person the card is for), and only the channels the caller names
+     * are written; the number is read from the gift when the row is sent.
+     */
+    public function send(?int $recipientId, string $templateKey, array $payload = [], array $channels = ['in_app', 'email'], ?int $giftId = null): void
     {
-        if (! $recipientId) {
+        if (! $recipientId && ! $giftId) {
             return;
         }
 
@@ -56,7 +65,7 @@ class NotificationService
          | recipient with a Syrian mobile number, while the channel is on.
          | The list decides, whatever channels the caller named.
          */
-        if (! in_array('sms', $channels, true) && MtnSms::wants($templateKey)) {
+        if ($recipientId && ! in_array('sms', $channels, true) && MtnSms::wants($templateKey)) {
             $recipient = User::query()->find($recipientId);
 
             if ($recipient && $this->smsNumberFor($recipient) !== null) {
@@ -67,7 +76,8 @@ class NotificationService
         foreach ($channels as $channel) {
             AppNotification::create([
                 'channel' => $channel,
-                'recipient_id' => $recipientId,
+                'recipient_id' => $recipientId ?: null,
+                'gift_id' => $giftId,
                 'template_key' => $templateKey,
                 'payload_json' => $safe,
                 'status' => 'queued',
@@ -121,7 +131,7 @@ class NotificationService
             return false;
         }
 
-        $notification = AppNotification::query()->with('recipient')->findOrFail($notification->getKey());
+        $notification = AppNotification::query()->with(['recipient', 'gift'])->findOrFail($notification->getKey());
         $attempts = $notification->attempts;
 
         if ($notification->channel === 'sms') {
@@ -144,8 +154,11 @@ class NotificationService
 
             if ($notification->channel === 'email') {
                 // The body carries a file number and a link — never personal data.
+                // T-469 — a body that already holds its link is not given it twice.
                 Mail::raw(
-                    $rendered['body']."\n\n".$rendered['url'],
+                    str_contains($rendered['body'], $rendered['url'])
+                        ? $rendered['body']
+                        : $rendered['body']."\n\n".$rendered['url'],
                     fn ($message) => $message
                         ->to($notification->recipient->email)
                         ->subject($rendered['subject'])
@@ -173,7 +186,11 @@ class NotificationService
             return $this->refused($notification, $attempts, 'sms_off', final: true);
         }
 
-        $number = $notification->recipient ? $this->smsNumberFor($notification->recipient) : null;
+        $number = match (true) {
+            $notification->recipient !== null => $this->smsNumberFor($notification->recipient),
+            $notification->gift !== null => $this->smsNumberForGift($notification->gift, $notification->template_key),
+            default => null,
+        };
 
         if ($number === null) {
             return $this->refused($notification, $attempts, 'no_phone', final: true);
@@ -229,6 +246,28 @@ class NotificationService
     }
 
     /**
+     * T-469 — the number a message about a gift card goes to, or null.
+     *
+     * The card's own message (`gift_card_to_recipient`) goes to the number
+     * the giver typed for the recipient, and only while the giver's tick is
+     * on the card; any other goes to the giver's own number on the donor
+     * record. Both are encrypted where they live and read here at the moment
+     * of sending, never written onto the row (rule 10).
+     */
+    public function smsNumberForGift(Gift $gift, string $templateKey): ?string
+    {
+        try {
+            if ($templateKey === 'gift_card_to_recipient') {
+                return $gift->sms_to_recipient ? MtnSms::number($gift->dialNumber()) : null;
+            }
+
+            return MtnSms::number($gift->donation?->donor?->phone_encrypted);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * T-425 — a refused send counted on the row with the kind of error only,
      * and a time to try again until the policy's tries are spent. `final`
      * spends them at once, for a refusal no retry can change.
@@ -274,10 +313,44 @@ class NotificationService
             $replace[':'.$key] = (string) $value;
         }
 
+        // T-469 — a gift notice written before its link was carried kept the
+        // card's token as `ref`, so its link is rebuilt from it; anything else
+        // points to the sign-in, where the giver's cards are.
+        if (! isset($payload['url']) && $notification->template_key === 'gift_card_ready' && filled($payload['ref'] ?? null)) {
+            $payload['url'] = route('gift.card', ['token' => (string) $payload['ref']]);
+            $replace[':url'] = $payload['url'];
+        }
+
+        $replace += [':url' => route('login')];
+
+        $body = strtr(__('notifications.'.$notification->template_key.'.body'), $replace);
+
+        if (str_contains($body, ':giver')) {
+            $body = $this->withGiver($body, trim((string) $notification->gift?->giver_name_ar));
+        }
+
         return [
             'subject' => __('notifications.'.$notification->template_key.'.subject'),
-            'body' => strtr(__('notifications.'.$notification->template_key.'.body'), $replace),
-            'url' => route('login'),
+            'body' => $body,
+            'url' => (string) ($payload['url'] ?? route('login')),
         ];
+    }
+
+    /**
+     * T-469 — the giver's name as they typed it, read from the gift when the
+     * text is made and never kept on the row. Cut, with «…», as far as the
+     * text needs to fit one message with its link; a giver who wanted no name
+     * typed «فاعل خير» (T-462), and that is what is written.
+     */
+    private function withGiver(string $body, string $giver): string
+    {
+        $text = str_replace(':giver', $giver, $body);
+
+        while (MtnSms::tooLong($text) && mb_strlen($giver) > 1) {
+            $giver = mb_substr($giver, 0, mb_strlen($giver) - 1);
+            $text = str_replace(':giver', rtrim($giver).'…', $body);
+        }
+
+        return $text;
     }
 }

@@ -378,6 +378,23 @@
                         {{ __('sanabel.gift.show_amount') }}
                     </label>
 
+                    {{-- T-469 — the card's link to the recipient by SMS: off unless
+                         ticked, and not offered while the gateway is off. --}}
+                    @if ($smsOn)
+                        <div>
+                            <label class="flex items-center gap-2 text-sm">
+                                <input type="checkbox" wire:model="cards.{{ $i }}.sms_to_recipient">
+                                {{ __('sanabel.gift.sms_to_recipient') }}
+                            </label>
+                            <p class="mt-1 text-xs" style="color: var(--text-muted);">
+                                {{ __('sanabel.gift.sms_to_recipient_help') }}
+                            </p>
+                            @error("cards.$i.sms_to_recipient")
+                                <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endif
+
                     {{-- ٨ — إهداء مباشر أو مجدول بتاريخ ووقت --}}
                     <div>
                         <label class="flex items-center gap-2 text-sm">
@@ -491,8 +508,15 @@
 
                 {{-- ٩ — the card is issued after the transfer is verified, and
                      the donor is told so here rather than discovering it. --}}
+                {{-- T-469 — how the giver hears, said as it is for this giver. --}}
                 <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-                    {{ __('sanabel.gift.issued_after_verification') }}
+                    @if (auth()->user()?->givesAsThemselves())
+                        {{ __('sanabel.gift.issued_after_verification') }}
+                    @elseif ($smsOn)
+                        {{ __('sanabel.gift.issued_after_verification_guest_sms') }}
+                    @else
+                        {{ __('sanabel.gift.issued_after_verification_guest') }}
+                    @endif
                 </p>
 
                 <button type="submit" class="btn-primary w-full justify-center">

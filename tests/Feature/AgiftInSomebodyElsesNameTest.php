@@ -250,9 +250,10 @@ it('tells the donor the card is ready, because the donor carries it', function (
     $notification = AppNotification::where('recipient_id', $user->id)
         ->where('template_key', 'gift_card_ready')->first();
 
-    // Rule 10 — the card's token, never the recipient's name or number.
+    // Rule 10 — the card's address, never the recipient's name or number.
+    // T-469 — the address itself now, so the notice opens the card.
     expect($notification)->not->toBeNull()
-        ->and($notification->payload_json)->toBe(['ref' => $gift->token]);
+        ->and($notification->payload_json)->toBe(['url' => route('gift.card', ['token' => $gift->token])]);
 });
 
 it('builds the donor’s own WhatsApp message, with the country key on the number', function () {

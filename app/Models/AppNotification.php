@@ -15,6 +15,8 @@ class AppNotification extends Model
 
     protected $fillable = [
         'channel', 'recipient_id', 'template_key', 'payload_json', 'status', 'sent_at', 'read_at',
+        // T-469 — a message about a card, to somebody with no account.
+        'gift_id',
     ];
 
     protected $casts = [
@@ -31,6 +33,17 @@ class AppNotification extends Model
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recipient_id');
+    }
+
+    /**
+     * T-469 — the card a message is about. A row with no recipient is
+     * addressed through it: to the giver who gave without an account, or to
+     * the person the card is for. Read with trashed rows, so a failed send
+     * still shows what it was about.
+     */
+    public function gift(): BelongsTo
+    {
+        return $this->belongsTo(Gift::class)->withTrashed();
     }
 
     /**
