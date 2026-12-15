@@ -13,6 +13,7 @@ use App\Models\Region;
 use App\Models\Scopes\RegionScope;
 use App\Models\User;
 use App\Policies\BeneficiaryPolicy;
+use App\Services\CaseService;
 use App\Services\CoverageService;
 use App\Services\DependencyRules;
 use App\Services\DuplicateService;
@@ -2906,6 +2907,17 @@ class BeneficiaryResource extends Resource
                 Tables\Filters\SelectFilter::make('status')
                     ->label(__('sanabel.beneficiary.status'))
                     ->options(collect(Beneficiary::STATUSES)->mapWithKeys(fn ($s) => [$s => __('sanabel.status.'.$s)])),
+                /*
+                 | T-460 — «بانتظار اعتماد المندوب» يعدّ أربع حالات لا حالة
+                 | واحدة: مسودة، بانتظار الزيارة، أُعيد للتعديل، يحتاج إعادة
+                 | تقييم. فكانت البطاقة تقول ٤٨ وتفتح القائمة على «بانتظار
+                 | الزيارة» وحدها فلا تجد شيئاً. هذا المرشّح هو الحالات الأربع
+                 | نفسها، من الثابت نفسه الذي تعدّ منه البطاقة وصفحة المتابعة.
+                 */
+                Tables\Filters\Filter::make('awaiting_field')
+                    ->label(__('sanabel.beneficiary.awaiting_field'))
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereIn('status', CaseService::AWAITING_FIELD)),
                 /*
                  | T-124 — «احتاج يكون المناطق بشكل رئيسي ثم القرى بشكل فرعي
                  | لكل شيء تابع له», 26 October.

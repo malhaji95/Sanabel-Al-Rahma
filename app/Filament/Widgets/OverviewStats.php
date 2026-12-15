@@ -148,7 +148,10 @@ class OverviewStats extends BaseWidget
                 Beneficiary::whereIn('status', CaseService::AWAITING_FIELD)->count())
                 ->description(__('sanabel.dashboard.area_awaiting_visit_help'))
                 ->color('info')
-                ->url($this->cases('pending_visit')),
+                // T-460 — the four statuses it counts, not «بانتظار الزيارة» alone.
+                ->url(BeneficiaryResource::getUrl('index', [
+                    'tableFilters' => ['awaiting_field' => ['isActive' => true]],
+                ])),
 
             Stat::make(__('sanabel.dashboard.my_awaiting_supervisor'), $mine('verified'))
                 ->description(__('sanabel.dashboard.awaiting_supervisor_help'))

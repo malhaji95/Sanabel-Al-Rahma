@@ -124,7 +124,17 @@ class ApprovalFollowUp extends Page
             fn (Beneficiary $case) => $case->created_by,
             fn (Beneficiary $case) => $case->created_at,
             fn (?int $id) => User::find($id)?->name ?? __('sanabel.follow_up.unassigned'),
-            'pending_visit',
+            /*
+             | T-460 — the row counts the four statuses of AWAITING_FIELD for
+             | one account, so it opens the list on those four and that
+             | account. It opened «بانتظار الزيارة» for everybody, which on
+             | the live site was none of the forty-eight. A file with no
+             | account opens the four statuses alone.
+             */
+            fn (?int $id) => array_filter([
+                'awaiting_field' => ['isActive' => true],
+                'created_by' => $id ? ['value' => $id] : null,
+            ]),
         );
     }
 
@@ -148,7 +158,12 @@ class ApprovalFollowUp extends Page
             fn (Beneficiary $case) => $this->areaIdOf($case->region),
             fn (Beneficiary $case) => $case->field_verified_at ?? $case->created_at,
             fn (?int $id) => Region::find($id)?->name_ar ?? __('sanabel.follow_up.no_area'),
-            'verified',
+            // T-460 — and each area's row opens that area's files, not the
+            // association's.
+            fn (?int $id) => array_filter([
+                'status' => ['value' => 'verified'],
+                'place' => $id ? ['area_id' => $id] : null,
+            ]),
             fn (?int $id) => $this->supervisorsOf($id),
         );
     }
@@ -165,7 +180,7 @@ class ApprovalFollowUp extends Page
         callable $key,
         callable $since,
         callable $label,
-        string $status,
+        callable $filters,
         ?callable $people = null,
     ): array {
         $now = now();
@@ -176,7 +191,7 @@ class ApprovalFollowUp extends Page
 
         return $cases
             ->groupBy($key)
-            ->map(function ($group, $id) use ($since, $label, $status, $people, $now, $late, $veryLate) {
+            ->map(function ($group, $id) use ($since, $label, $filters, $people, $now, $late, $veryLate) {
                 $hours = $group->map(fn (Beneficiary $case) => $this->hoursSince($since($case), $now));
 
                 $id = $id === '' ? null : (int) $id;
@@ -190,7 +205,7 @@ class ApprovalFollowUp extends Page
                     'very_late' => $hours->filter(fn (float $h) => $h >= $veryLate)->count(),
                     'oldest_hours' => (int) floor($hours->max() ?? 0),
                     'url' => BeneficiaryResource::getUrl('index', [
-                        'tableFilters' => ['status' => ['value' => $status]],
+                        'tableFilters' => $filters($id),
                     ]),
                 ];
             })
