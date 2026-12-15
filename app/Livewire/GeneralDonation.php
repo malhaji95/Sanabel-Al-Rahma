@@ -281,7 +281,7 @@ class GeneralDonation extends Component
      */
     private function guestDonor(): Donor
     {
-        $phone = (string) IdentityFormat::msisdn($this->phone);
+        $phone = (string) IdentityFormat::guestMsisdn($this->phone);
 
         if ($phone === '') {
             return Donor::create(['name_ar' => trim($this->name)]);
@@ -305,6 +305,9 @@ class GeneralDonation extends Component
      */
     public function mount(): void
     {
+        // T-461 — the box opens on Syria's code; a donor may still change it.
+        $this->phone = IdentityFormat::defaultDialPrefix();
+
         $campaign = $this->carriedCampaign((int) request()->query('campaign'));
 
         $this->campaignId = $campaign?->getKey();

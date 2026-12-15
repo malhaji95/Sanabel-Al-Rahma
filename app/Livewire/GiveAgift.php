@@ -63,6 +63,9 @@ class GiveAgift extends Component
     public function mount(): void
     {
         $this->cards = [$this->blankCard()];
+
+        // T-461 — the box opens on Syria's code; a donor may still change it.
+        $this->phone = IdentityFormat::defaultDialPrefix();
     }
 
     private function blankCard(): array
@@ -288,7 +291,7 @@ class GiveAgift extends Component
     /** The donor record behind a signed-out gift (T-108). */
     private function guestDonor(): Donor
     {
-        $phone = (string) IdentityFormat::msisdn($this->phone);
+        $phone = (string) IdentityFormat::guestMsisdn($this->phone);
 
         if ($phone === '') {
             return Donor::create(['name_ar' => trim($this->name)]);

@@ -161,6 +161,32 @@ final class IdentityFormat
     }
 
     /**
+     * T-461 — what a telephone box holds before anybody types in it: the
+     * default country's code and a space, «+963 ».
+     *
+     * «مفتاح الدولة في الاهداء والتبرع لازم يكون تلقائيا سوريا الا في حال
+     * تغييره», 15 December. The phone field wrote this into an empty box
+     * from the browser (T-368), but on a Livewire form `wire:model` then
+     * set the box back to the component's empty property, so the donor saw
+     * «+», typed a local number and was told the code was unknown. A form
+     * that binds the box therefore starts its property here instead.
+     */
+    public static function defaultDialPrefix(): string
+    {
+        return '+'.ltrim((string) config('sanabel.default_dial', '963'), '+').' ';
+    }
+
+    /**
+     * The number a guest left, or null when the box still holds nothing but
+     * the code it was opened with — so every guest who leaves it alone is
+     * not one donor keyed on «963».
+     */
+    public static function guestMsisdn(?string $value): ?string
+    {
+        return self::isBareDialCode((string) $value) ? null : self::msisdn($value);
+    }
+
+    /**
      * The digits of a number as typed: Arabic-Indic read as the digits they
      * are, and the spaces, dashes and brackets people put in a telephone
      * number dropped.
