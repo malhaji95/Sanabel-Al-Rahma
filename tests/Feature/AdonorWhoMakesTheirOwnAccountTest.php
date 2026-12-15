@@ -102,6 +102,27 @@ it('asks for ten digits and nothing shorter', function () {
     expect(Donor::query()->count())->toBe(0);
 });
 
+/*
+ | T-464 — the phone field opens on «+963 ». A box left on the code alone is an
+ | empty box: refused as a required field left empty, not kept as a donor
+ | keyed on «963» that refuses everybody after them as «already taken».
+ */
+it('refuses a box holding nothing but the country code as an empty phone', function () {
+    $this->post('/register', [...$this->form, 'phone' => '+963 '])
+        ->assertSessionHasErrors(['phone' => __('validation.required', ['attribute' => 'phone'])]);
+
+    expect(User::query()->where('email', 'adnan@example.test')->exists())->toBeFalse()
+        ->and(Donor::query()->count())->toBe(0);
+    $this->assertGuest();
+
+    $this->post('/register', [...$this->form, 'phone' => '+963 997365303'])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('donor.portal'));
+
+    expect(User::query()->where('email', 'adnan@example.test')->sole()->donor->phone_hash)
+        ->toBe(Donor::hashPhone('963997365303'));
+});
+
 it('offers the two pages to each other, and says the reason it refused', function () {
     $this->get('/register')->assertOk()
         ->assertSee(__('sanabel.auth.register_title'))

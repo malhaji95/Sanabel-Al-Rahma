@@ -14,6 +14,11 @@
  |
  | The page itself still shows the card without any of this, so a browser
  | with no JavaScript loses the download and nothing else.
+ |
+ | T-464 — what it draws now is not 1200 × 675. Since T-462 the download is
+ | the design whole at 1200 × 675, the recipient's name in its blank, and
+ | under it a white band with the sentence and the amount, then the
+ | association's strip: 1200 × 905, or 1200 × 945 when the amount is shown.
  */
 (function () {
     const node = document.getElementById('gift-data');
@@ -93,6 +98,25 @@
     }
 
     /*
+     | T-464 — a name still wider than `width` at the smallest letter is cut
+     | to fit and ends in «…», as the page cuts it, rather than run past the
+     | blank. Measured in the font `fitted` left on the context.
+     */
+    function clipped(ctx, text, width) {
+        if (ctx.measureText(text).width <= width) {
+            return text;
+        }
+
+        const letters = Array.from(text);
+
+        while (letters.length > 0 && ctx.measureText(letters.join('').trimEnd() + '…').width > width) {
+            letters.pop();
+        }
+
+        return letters.join('').trimEnd() + '…';
+    }
+
+    /*
      | T-462 — the recipient's name in the design's own blank, «إلى الغالي:
      | ____». The server says where the blank is and how large a letter it
      | takes; the canvas measures the real width.
@@ -102,7 +126,9 @@
             return;
         }
 
-        line(ctx, name, slot.x, slot.y, fitted(ctx, name, slot.size, slot.width), '#1b1b1b');
+        const font = fitted(ctx, name, slot.size, slot.width);
+
+        line(ctx, clipped(ctx, name, slot.width), slot.x, slot.y, font, '#1b1b1b');
     }
 
     async function compose() {

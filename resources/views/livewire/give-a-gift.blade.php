@@ -558,7 +558,7 @@
 
                             @if ($pcSlot = $pcDesign->nameSlotStyle($pc['recipient_name_ar'] ?? ''))
                                 <span data-name-slot dir="auto"
-                                      class="absolute -translate-x-1/2 -translate-y-1/2 overflow-hidden text-ellipsis whitespace-nowrap text-center font-bold leading-normal"
+                                      class="absolute text-center font-bold"
                                       style="{{ $pcSlot }} color: #1b1b1b;">{{ trim((string) $pc['recipient_name_ar']) }}</span>
                             @endif
                         </div>

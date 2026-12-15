@@ -83,6 +83,39 @@ it('writes the recipient in the design’s blank on the card, and the download c
     expect(nameOverTheArt($html))->toBeNull();
 });
 
+/*
+ | T-464 — the name has to land on the blank whether or not the stylesheet was
+ | rebuilt: classes first used in T-462 (the centring, the «…») are not in a
+ | bundle built before it, and the name then hung off the blank's corner. So
+ | the placement is all in the inline style, and that style is fixed CSS and
+ | numbers — the name is never written into it.
+ */
+it('places the name by its own style, not by classes a stale stylesheet lacks', function () {
+    $gift = issuedGiftOn($this->design, ['recipient_name_ar' => 'فاطمة محمد']);
+
+    $pages = [
+        $this->get(route('gift.card', ['token' => $gift->token]))->assertOk()->getContent(),
+        Livewire::test(GiveAgift::class)
+            ->set('cards.0.gift_card_id', $this->design->id)
+            ->set('cards.0.recipient_name_ar', 'فاطمة محمد')
+            ->call('previewFilled', 0)
+            ->html(),
+    ];
+
+    foreach ($pages as $html) {
+        preg_match('/<span data-name-slot[^>]*>/su', $html, $tag);
+        preg_match('/class="([^"]*)"/', $tag[0], $class);
+        preg_match('/style="([^"]*)"/', $tag[0], $style);
+
+        expect($class[1])->not->toContain('translate')
+            ->and($class[1])->not->toContain('text-ellipsis')
+            ->and($style[1])->toContain('transform:translate(-50%,-50%);')
+            ->and($style[1])->toContain('overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')
+            ->and($style[1])->toMatch('/^[a-z0-9:;%.,()#\- ]+$/')
+            ->and($style[1])->not->toContain('فاطمة');
+    }
+});
+
 it('escapes a name over the artwork like any other text', function () {
     $gift = issuedGiftOn($this->design, ['recipient_name_ar' => '<b>ليلى</b>']);
 

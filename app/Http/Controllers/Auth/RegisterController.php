@@ -45,6 +45,19 @@ class RegisterController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        /*
+         | T-464 — the phone field opens on «+963 », so a box nobody typed in
+         | reaches here holding a country code and passes 'required'. Read the
+         | way T-461 reads a guest's box, it is an empty box, and 'required'
+         | refuses it as one: otherwise the first such registrant is keyed on
+         | «963» and everybody after them is told the number is taken.
+         */
+        $phone = $request->input('phone');
+
+        if (is_string($phone) && IdentityFormat::guestMsisdn($phone) === null) {
+            $request->merge(['phone' => '']);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:160', 'unique:users,email'],

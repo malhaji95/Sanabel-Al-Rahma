@@ -102,7 +102,14 @@ class GiftCard extends Model
         return $slot;
     }
 
-    /** The same slot as CSS over the picture, which keeps the design's shape. */
+    /**
+     * The same slot as CSS over the picture, which keeps the design's shape.
+     *
+     * T-464 — the centring on the point and the «…» of a name too long for
+     * the blank are written here rather than as utility classes, so the name
+     * sits on the blank whether or not the stylesheet was rebuilt after the
+     * classes were first used. Fixed CSS and numbers only: never the name.
+     */
     public function nameSlotStyle(?string $name): ?string
     {
         $slot = $this->nameSlot($name);
@@ -114,7 +121,8 @@ class GiftCard extends Model
         $pct = fn (float $value, float $of) => round($value / $of * 100, 3);
 
         return sprintf(
-            'left:%s%%;top:%s%%;width:%s%%;font-size:%spx;font-size:%scqw;',
+            'left:%s%%;top:%s%%;width:%s%%;font-size:%spx;font-size:%scqw;'
+            .'transform:translate(-50%%,-50%%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.5;',
             $pct($slot['x'], 1200),
             $pct($slot['y'], 675),
             $pct($slot['width'], 1200),
