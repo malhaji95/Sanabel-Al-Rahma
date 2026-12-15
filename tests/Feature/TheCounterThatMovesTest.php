@@ -30,6 +30,8 @@ function transferOf(int $amount, string $status): Donation
         'donor_id' => Donor::factory()->create()->id,
         'amount' => $amount,
         'status' => $status,
+        // T-475 — counted by the day it was verified, as DonationService writes it.
+        'verified_at' => $status === 'verified' ? now() : null,
     ]);
 }
 

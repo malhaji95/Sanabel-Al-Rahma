@@ -151,7 +151,7 @@ it('refuses an account limited to a region even when the key is handed to it', f
     $this->get('/admin/impact-report')->assertForbidden();
 })->group('AUTH-01');
 
-it('counts each family reached once, by every kind of help, inside the period only', function () {
+it('counts each family once, each kind of help on its own line, inside the period only', function () {
     Setting::put('impact_report_min_cell', 1);
 
     $paid = publishedCase($this->region);
@@ -175,8 +175,9 @@ it('counts each family reached once, by every kind of help, inside the period on
 
     $report = impactReport();
 
-    expect(impactCell($report, 'families_helped'))->toBe(2)
-        ->and(impactCell($report, 'support_families'))->toBe(1)
+    // T-475 — «الأسر المستفيدة» is the strip's: families a payment reached.
+    // The family reached by a health card alone is counted on its own line.
+    expect(impactCell($report, 'families_helped'))->toBe(1)
         ->and(impactCell($report, 'support_amount'))->toBe(8_000)
         ->and(impactCell($report, 'distributions_families'))->toBe(1)
         ->and(impactCell($report, 'distributions_amount'))->toBe(5_000)
@@ -192,21 +193,21 @@ it('counts each family reached once, by every kind of help, inside the period on
     expect(impactCell($whole, 'support_amount'))->toBe($operational->getReport()['money']['disbursed']);
 });
 
-it('hides a count below the threshold, and the amount that belongs to it, and names nobody', function () {
+it('hides a count below the threshold in a region, and the amount that belongs to it, and names nobody', function () {
     $families = collect(range(1, 3))->map(fn () => publishedCase($this->region));
     $families->each(fn (Beneficiary $family) => impactPaid($family, 7_777));
 
-    $report = impactReport();
+    // T-475 — the threshold hides a breakdown's cell, not the whole's.
+    $report = impactReport(['region_id' => $this->region->id]);
 
     // The default threshold is five; three families are «fewer than five».
-    expect($report['support_families'])->toBe(['value' => null, 'state' => 'suppressed'])
-        ->and($report['support_amount'])->toBe(['value' => null, 'state' => 'suppressed'])
+    expect($report['support_amount'])->toBe(['value' => null, 'state' => 'suppressed'])
         ->and($report['families_helped'])->toBe(['value' => null, 'state' => 'suppressed'])
         // A true nought is printed as nought, not as hidden.
         ->and($report['distributions_families'])->toBe(['value' => 0, 'state' => 'shown'])
         ->and($report['referrals_used'])->toBe(['value' => 0, 'state' => 'shown']);
 
-    $html = Livewire::test(ImpactReport::class)->html();
+    $html = Livewire::test(ImpactReport::class)->set('filters.region_id', $this->region->id)->html();
 
     expect($html)->toContain(__('sanabel.impact.suppressed', ['n' => 5]))
         ->and($html)->not->toContain(number_format(3 * 7_777))
@@ -220,9 +221,9 @@ it('hides a count below the threshold, and the amount that belongs to it, and na
     // The association lowers the threshold, and the same figures show.
     Setting::put('impact_report_min_cell', 2);
 
-    $report = impactReport();
+    $report = impactReport(['region_id' => $this->region->id]);
 
-    expect(impactCell($report, 'support_families'))->toBe(3)
+    expect(impactCell($report, 'families_helped'))->toBe(3)
         ->and(impactCell($report, 'support_amount'))->toBe(3 * 7_777);
 });
 
@@ -241,7 +242,7 @@ it('narrows to a region with the places beneath it, archived families included',
     // The families sit in a village; the filter names the governorate.
     $report = impactReport(['region_id' => $this->region->id]);
 
-    expect(impactCell($report, 'support_families'))->toBe(2)
+    expect(impactCell($report, 'families_helped'))->toBe(2)
         ->and(impactCell($report, 'support_amount'))->toBe(10_000)
         // Donations carry no place.
         ->and(impactCell($report, 'collected'))->toBe('na');
@@ -268,9 +269,8 @@ it('counts under a fund or a campaign only what that money paid', function () {
 
     $zakat = impactReport(['fund_id' => Fund::byKey(Fund::ZAKAT)->id]);
 
-    expect(impactCell($zakat, 'support_families'))->toBe(1)
+    expect(impactCell($zakat, 'families_helped'))->toBe(1)
         ->and(impactCell($zakat, 'support_amount'))->toBe(6_000)
-        ->and(impactCell($zakat, 'families_helped'))->toBe(1)
         ->and(impactCell($zakat, 'collected'))->toBe(6_000)
         // Distributions and health cards carry no fund.
         ->and(impactCell($zakat, 'distributions_amount'))->toBe('na')
@@ -278,7 +278,7 @@ it('counts under a fund or a campaign only what that money paid', function () {
 
     $byCampaign = impactReport(['campaign_id' => $campaign->id]);
 
-    expect(impactCell($byCampaign, 'support_families'))->toBe(1)
+    expect(impactCell($byCampaign, 'families_helped'))->toBe(1)
         ->and(impactCell($byCampaign, 'support_amount'))->toBe(4_000)
         ->and(impactCell($byCampaign, 'collected'))->toBe(4_000)
         ->and(impactCell($byCampaign, 'distributions_families'))->toBe('na');
@@ -297,9 +297,11 @@ it('counts a campaign closed inside the period, and leaves a door out of a regio
     Setting::put('impact_report_min_cell', 1);
 
     $family = publishedCase($this->region);
-    $closedNow = Campaign::factory()->create(['beneficiary_id' => $family->id, 'status' => 'awaiting_execution']);
-    $door = Campaign::factory()->create(['beneficiary_id' => null, 'status' => 'awaiting_execution']);
-    $closedBefore = Campaign::factory()->create(['beneficiary_id' => $family->id, 'status' => 'awaiting_execution']);
+    // T-475 — published, as the strip counts them.
+    $published = ['is_published' => true, 'status' => 'awaiting_execution', 'surplus_policy_text_ar' => 'يُنقل الفائض.'];
+    $closedNow = Campaign::factory()->create(['beneficiary_id' => $family->id] + $published);
+    $door = Campaign::factory()->create(['beneficiary_id' => null] + $published);
+    $closedBefore = Campaign::factory()->create(['beneficiary_id' => $family->id] + $published);
 
     $this->travelTo(now()->subMonthNoOverflow()->startOfMonth()->addDays(3));
     $closedBefore->update(['status' => 'completed']);

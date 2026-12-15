@@ -31,6 +31,9 @@ function paymentTo(int $beneficiaryId, int $amount, string $status): Disbursemen
         'currency' => 'SYP',
         'period' => now()->startOfMonth(),
         'status' => $status,
+        // T-475 — a payment is placed by the day it went out, as
+        // DisbursementService::execute writes it.
+        'executed_at' => now(),
     ]);
 }
 
@@ -118,23 +121,33 @@ it('counts a family once however many payments reached it', function () {
     expect(app(PlatformStats::class)->all()['beneficiaries'])->toBe(2);
 });
 
-it('counts published campaigns, and as completed only those that reached their goal', function () {
-    $published = fn (string $status) => Campaign::factory()->create([
-        'is_published' => true,
-        'status' => $status,
-        'surplus_policy_text_ar' => 'يُصرف الفائض على أقرب حالة.',
-    ]);
+it('counts published campaigns, and as completed only those executed and closed', function () {
+    // T-475 — «فزعات مكتملة» is the impact report's: a published campaign
+    // moved to `completed`, dated by the audit row that moved it.
+    $published = function (string $status) {
+        $campaign = Campaign::factory()->create([
+            'is_published' => true,
+            'status' => 'active',
+            'surplus_policy_text_ar' => 'يُصرف الفائض على أقرب حالة.',
+        ]);
+
+        if ($status !== 'active') {
+            $campaign->update(['status' => $status]);
+        }
+
+        return $campaign;
+    };
 
     foreach (['active', 'funded', 'awaiting_execution', 'completed', 'cancelled'] as $status) {
         $published($status);
     }
 
-    Campaign::factory()->create(['is_published' => false, 'status' => 'completed']);
+    Campaign::factory()->create(['is_published' => false, 'status' => 'active'])->update(['status' => 'completed']);
 
     $stats = app(PlatformStats::class)->all();
 
     expect($stats['campaigns'])->toBe(5)
-        ->and($stats['campaigns_completed'])->toBe(3);
+        ->and($stats['campaigns_completed'])->toBe(1);
 });
 
 it('writes the note on the gap whenever the disbursed figure is shown, and only then', function () {

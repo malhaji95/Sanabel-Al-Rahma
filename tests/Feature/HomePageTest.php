@@ -346,7 +346,8 @@ it('counts the money from verified transfers only, never from pending ones', fun
     $region = regionWithRates();
     publishedCase($region);
 
-    Donation::factory()->create(['amount' => 70_000, 'status' => 'verified']);
+    // T-475 — verified on a day, as DonationService::verify writes it.
+    Donation::factory()->create(['amount' => 70_000, 'status' => 'verified', 'verified_at' => now()]);
     Donation::factory()->create(['amount' => 500_000, 'status' => 'pending']);
 
     $html = $this->get('/')->getContent();

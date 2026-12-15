@@ -40,15 +40,17 @@
             <p class="text-sm">{{ __('sanabel.impact.print_header.printed_at', ['date' => now()->toDateString()]) }}</p>
         </div>
 
+        {{-- T-475 — a figure the front page's strip also shows is printed
+             under the strip's own words (ImpactReport::SHARED). --}}
         @php($sections = [
             'reach' => ['families_helped' => false],
             'disbursed' => [
-                'support_families' => false, 'support_amount' => true,
+                'support_amount' => true,
                 'distributions_families' => false, 'distributions_amount' => true,
                 'referrals_families' => false, 'referrals_used' => false,
             ],
             'campaigns' => ['campaigns_completed' => false],
-            'collected' => ['collected' => true],
+            'collected' => ['collected' => true, 'donations' => false],
         ])
 
         @foreach ($sections as $section => $keys)
@@ -57,7 +59,9 @@
                     @foreach ($keys as $key => $isMoney)
                         @php($cell = $report[$key])
                         <div class="rounded-xl border p-3" style="border-color: rgb(var(--gray-200));" data-cell="{{ $key }}">
-                            <dt class="text-xs" style="color: rgb(var(--gray-500));">{{ __('sanabel.impact.keys.'.$key) }}</dt>
+                            <dt class="text-xs" style="color: rgb(var(--gray-500));">
+                                {{ isset(\App\Filament\Pages\ImpactReport::SHARED[$key]) ? __('sanabel.public.stat_'.\App\Filament\Pages\ImpactReport::SHARED[$key]) : __('sanabel.impact.keys.'.$key) }}
+                            </dt>
                             <dd class="mt-1 text-xl font-bold tabular-nums">
                                 @if ($cell['state'] === 'shown')
                                     {{ number_format($cell['value']) }}

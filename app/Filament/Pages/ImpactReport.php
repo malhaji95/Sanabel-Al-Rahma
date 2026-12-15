@@ -2,20 +2,15 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\AuditLog;
-use App\Models\Beneficiary;
 use App\Models\Campaign;
-use App\Models\Disbursement;
-use App\Models\DisbursementFunding;
 use App\Models\DistributionItem;
-use App\Models\Donation;
-use App\Models\DonationAllocation;
 use App\Models\Fund;
 use App\Models\Referral;
 use App\Models\Region;
 use App\Models\Scopes\RegionScope;
 use App\Models\Setting;
 use App\Services\AuditTrail;
+use App\Services\ImpactIndicators;
 use Filament\Actions\Action;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -23,7 +18,6 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 
 /**
  * T-436 — item 24: an impact report for large donors and partner bodies.
@@ -39,6 +33,14 @@ use Illuminate\Support\Collection;
  * getReport() hands the view cells that are already suppressed, so a raw
  * small count never leaves this class.
  *
+ * T-475 — «يتم توحيد تعريف المؤشرات ومصدر البيانات بين شريط الأرقام وتقرير
+ * الأثر، مع المحافظة على خصوصية المستفيدين، دون إخفاء الأرقام الإجمالية
+ * العامة», 15 December. The figures the front page's strip also shows are
+ * asked of ImpactIndicators, the strip's own source, and printed under the
+ * strip's own words (SHARED). And the threshold now hides a cell of a
+ * breakdown only — a region, a fund or a campaign: the report over the
+ * whole association prints every figure as it is, however small.
+ *
  * Opening and filtering write nothing to the log (T-291, T-360: logging
  * every read buries the ones that matter). Printing does: the print button
  * writes `exported`, as AuditTrail says a print view should.
@@ -48,12 +50,16 @@ class ImpactReport extends Page implements HasForms
     use InteractsWithForms;
 
     /**
-     * Help that reached a family. T-474 — `disputed` is left out: «ولا تحتسب
-     * ضمن المساعدات المؤكد وصولها حتى معالجة الاعتراض وتأكيد الاستلام», 15
-     * December. The operational reports and the fund ledger read
-     * Disbursement::TRANSFERRED instead, which keeps it, marked.
+     * T-475 — the cells that are the strip's own figures: cell => the key
+     * of PlatformStats::all() (and of its label, `sanabel.public.stat_*`).
      */
-    public const DISBURSED_STATUSES = ['executed', 'received', 'reconciled'];
+    public const SHARED = [
+        'families_helped' => 'beneficiaries',
+        'support_amount' => 'disbursed',
+        'campaigns_completed' => 'campaigns_completed',
+        'collected' => 'donated',
+        'donations' => 'donations',
+    ];
 
     protected static ?string $navigationIcon = 'heroicon-o-presentation-chart-line';
 
@@ -223,7 +229,6 @@ class ImpactReport extends Page implements HasForms
         }
 
         [$from, $to] = $period;
-        $min = $this->minCell();
 
         $fundId = $this->filterId('fund_id');
         $campaignId = $this->filterId('campaign_id');
@@ -234,15 +239,26 @@ class ImpactReport extends Page implements HasForms
         // either filter they do not apply rather than read as nought.
         $narrowed = $fundId !== null || $campaignId !== null;
 
-        $support = $narrowed
-            ? $this->fundedSupport($from, $to, $fundId, $campaignId, $regionIds)
-            : $this->support($from, $to, $regionIds);
+        /*
+         | T-475 — «دون إخفاء الأرقام الإجمالية العامة». A cell is hidden only
+         | in a breakdown, where a small count can point at a household (a
+         | village) or at one gift (a fund, a campaign). With no filter every
+         | figure is the association's whole, and is printed as it is.
+         */
+        $min = $narrowed || $regionIds !== null ? $this->minCell() : 1;
+
+        $indicators = app(ImpactIndicators::class);
+
+        /*
+         | T-475 — «الأسر المستفيدة» is the strip's: families an executed
+         | payment reached. A family reached only by a distribution or a
+         | health card is counted on its own line below, not here.
+         */
+        $support = $indicators->assistanceDisbursed($period, $fundId, $campaignId, $regionIds);
 
         $cells = [];
-        $cells['support_families'] = $this->count($support['families']->count(), $min);
-        $cells['support_amount'] = $this->measure($support['amount'], $cells['support_families']);
-
-        $families = $support['families'];
+        $cells['families_helped'] = $this->count($support['families'], $min);
+        $cells['support_amount'] = $this->measure($support['amount'], $cells['families_helped']);
 
         if ($narrowed) {
             foreach (['distributions_families', 'distributions_amount', 'referrals_families', 'referrals_used'] as $key) {
@@ -250,76 +266,34 @@ class ImpactReport extends Page implements HasForms
             }
         } else {
             $distributions = $this->distributions($from, $to, $regionIds);
-            $cells['distributions_families'] = $this->count($distributions['families']->count(), $min);
+            $cells['distributions_families'] = $this->count($distributions['families'], $min);
             $cells['distributions_amount'] = $this->measure($distributions['amount'], $cells['distributions_families']);
 
             $referrals = $this->referrals($from, $to, $regionIds);
-            $cells['referrals_families'] = $this->count($referrals['families']->count(), $min);
+            $cells['referrals_families'] = $this->count($referrals['families'], $min);
             $cells['referrals_used'] = $this->measure($referrals['used'], $cells['referrals_families'], $min);
-
-            $families = $families->merge($distributions['families'])->merge($referrals['families']);
         }
 
-        $cells['families_helped'] = $this->count($families->unique()->count(), $min);
         $cells['campaigns_completed'] = $this->count(
-            $this->campaignsCompleted($from, $to, $fundId, $campaignId, $regionIds),
+            $indicators->campaignsCompleted($period, $fundId, $campaignId, $regionIds),
             $min,
         );
 
         // Donations carry no place, so a region has nothing to say about them.
         if ($regionIds !== null) {
             $cells['collected'] = self::na();
+            $cells['donations'] = self::na();
         } else {
             /*
              | T-449 — a total behind fewer donations than the threshold is
              | a donor's own gift, or near enough: hidden like a family's.
              */
-            $collected = $this->collected($from, $to, $fundId, $campaignId);
-            $cells['collected'] = $this->measure($collected['amount'], $this->count($collected['donations'], $min));
+            $collected = $indicators->donationsReceived($period, $fundId, $campaignId);
+            $cells['donations'] = $this->count($collected['donations'], $min);
+            $cells['collected'] = $this->measure($collected['amount'], $cells['donations']);
         }
 
         return $cells;
-    }
-
-    /** @return array{amount:int,families:Collection} */
-    private function support(Carbon $from, Carbon $to, ?array $regionIds): array
-    {
-        $query = Disbursement::query()
-            ->whereIn('status', self::DISBURSED_STATUSES)
-            ->whereBetween('executed_at', [$from, $to])
-            ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', $this->familiesIn($regionIds)));
-
-        return [
-            'amount' => (int) (clone $query)->sum('amount'),
-            'families' => (clone $query)->distinct()->pluck('beneficiary_id'),
-        ];
-    }
-
-    /**
-     * What a fund's or a campaign's money paid, line by line. The part of a
-     * payment the general fund made up has no funding line and belongs to
-     * no fund (DisbursementService::drawEarmarked), so it is not counted
-     * under either filter; the page says so.
-     *
-     * @return array{amount:int,families:Collection}
-     */
-    private function fundedSupport(Carbon $from, Carbon $to, ?int $fundId, ?int $campaignId, ?array $regionIds): array
-    {
-        $query = DisbursementFunding::query()
-            ->join('disbursements', 'disbursements.id', '=', 'disbursement_fundings.disbursement_id')
-            ->join('donation_allocations', 'donation_allocations.id', '=', 'disbursement_fundings.donation_allocation_id')
-            ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
-            ->whereNull('disbursements.deleted_at')
-            ->whereIn('disbursements.status', self::DISBURSED_STATUSES)
-            ->whereBetween('disbursements.executed_at', [$from, $to])
-            ->when($fundId, fn (Builder $q) => $q->where('donations.fund_id', $fundId))
-            ->when($campaignId, fn (Builder $q) => $q->where('donation_allocations.campaign_id', $campaignId))
-            ->when($regionIds, fn (Builder $q) => $q->whereIn('disbursements.beneficiary_id', $this->familiesIn($regionIds)));
-
-        return [
-            'amount' => (int) (clone $query)->sum('disbursement_fundings.amount'),
-            'families' => (clone $query)->distinct()->pluck('disbursements.beneficiary_id'),
-        ];
     }
 
     /**
@@ -327,105 +301,37 @@ class ImpactReport extends Page implements HasForms
      * over. Its `updated_at` moved whenever a merge or an anonymisation
      * touched the row, and carried a past distribution into that month.
      *
-     * @return array{amount:int,families:Collection}
+     * @return array{amount:int,families:int}
      */
     private function distributions(Carbon $from, Carbon $to, ?array $regionIds): array
     {
         $query = DistributionItem::query()
             ->where('status', 'executed')
             ->whereBetween('executed_at', [$from, $to])
-            ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', $this->familiesIn($regionIds)));
+            ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', ImpactIndicators::familiesIn($regionIds)));
 
         return [
             'amount' => (int) (clone $query)->sum('amount'),
-            'families' => (clone $query)->distinct()->pluck('beneficiary_id'),
+            'families' => (clone $query)->distinct()->count('beneficiary_id'),
         ];
     }
 
     /**
      * A health card carries no amount: the provider is paid outside it.
      *
-     * @return array{used:int,families:Collection}
+     * @return array{used:int,families:int}
      */
     private function referrals(Carbon $from, Carbon $to, ?array $regionIds): array
     {
         $query = Referral::query()
             ->where('status', 'used')
             ->whereBetween('used_at', [$from, $to])
-            ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', $this->familiesIn($regionIds)));
+            ->when($regionIds, fn (Builder $q) => $q->whereIn('beneficiary_id', ImpactIndicators::familiesIn($regionIds)));
 
         return [
             'used' => (clone $query)->count(),
-            'families' => (clone $query)->distinct()->pluck('beneficiary_id'),
+            'families' => (clone $query)->distinct()->count('beneficiary_id'),
         ];
-    }
-
-    /**
-     * Campaigns have no completion date: the moment is the audit row that
-     * moved one to `completed`. A campaign that names no family («باب») has
-     * no place, so a region filter leaves it out.
-     */
-    private function campaignsCompleted(Carbon $from, Carbon $to, ?int $fundId, ?int $campaignId, ?array $regionIds): int
-    {
-        $filtered = $fundId !== null || $campaignId !== null || $regionIds !== null;
-
-        return AuditLog::query()
-            ->where('entity_type', Campaign::class)
-            ->where('action', 'updated')
-            ->where('after_json->status', 'completed')
-            ->whereBetween('created_at', [$from, $to])
-            ->when($filtered, fn (Builder $q) => $q->whereIn('entity_id', Campaign::withTrashed()
-                ->when($fundId, fn (Builder $c) => $c->where('fund_id', $fundId))
-                ->when($campaignId, fn (Builder $c) => $c->whereKey($campaignId))
-                ->when($regionIds, fn (Builder $c) => $c->whereIn('beneficiary_id', $this->familiesIn($regionIds)))
-                ->select('id')))
-            ->distinct()
-            ->count('entity_id');
-    }
-
-    /**
-     * Money that arrived and was verified, as OperationalReports reads it,
-     * and how many donations it came from.
-     *
-     * @return array{amount:int,donations:int}
-     */
-    private function collected(Carbon $from, Carbon $to, ?int $fundId, ?int $campaignId): array
-    {
-        if ($campaignId !== null) {
-            // A refund cuts the allocation it gives back from (T-434), so
-            // what is left on the campaign's allocations is already net.
-            $query = DonationAllocation::query()
-                ->join('donations', 'donations.id', '=', 'donation_allocations.donation_id')
-                ->where('donations.status', 'verified')
-                ->whereNull('donations.reversal_of_id')
-                ->whereNull('donations.deleted_at')
-                ->whereBetween('donations.verified_at', [$from, $to])
-                ->where('donation_allocations.campaign_id', $campaignId)
-                ->when($fundId, fn (Builder $q) => $q->where('donations.fund_id', $fundId));
-
-            return [
-                'amount' => (int) (clone $query)->sum('donation_allocations.amount'),
-                'donations' => (clone $query)->distinct()->count('donations.id'),
-            ];
-        }
-
-        $query = Donation::query()
-            ->where('status', 'verified')
-            ->whereNull('reversal_of_id')
-            ->whereBetween('verified_at', [$from, $to])
-            ->when($fundId, fn (Builder $q) => $q->where('fund_id', $fundId));
-
-        return [
-            // T-449 — less what a partial refund gave back.
-            'amount' => (int) (clone $query)->sum(Donation::heldAmount()),
-            'donations' => (clone $query)->count(),
-        ];
-    }
-
-    /** The families placed in these regions, archived ones included. */
-    private function familiesIn(array $regionIds): Builder
-    {
-        return Beneficiary::withoutGlobalScopes()->whereIn('region_id', $regionIds)->select('id');
     }
 
     /**

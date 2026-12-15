@@ -49,7 +49,7 @@ class Disbursement extends Model
      | Money that actually left, whatever the family then said about it. The
      | financial views (the operational reports' money, the fund ledger) read
      | this set, so a disputed transfer stays on them, marked. What counts as
-     | help that reached a family (ImpactReport::DISBURSED_STATUSES, which the
+     | help that reached a family (ImpactIndicators::DISBURSED_STATUSES, which the
      | public strip reads too) leaves `disputed` out.
      */
     public const TRANSFERRED = ['executed', 'received', 'disputed', 'reconciled'];
