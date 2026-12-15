@@ -46,6 +46,8 @@ it('holds the oversight keys less the confidential complaints, and no others', f
             'view_masked_case' => 'all',
             'search_by_national_id' => 'all',
             'view_reports' => 'all',
+            // T-487 — the volunteer directory, read-only (ت04/ت33).
+            'view_volunteers' => 'all',
         ]);
 
     // The oversight director's own sheet, for the difference to be the point

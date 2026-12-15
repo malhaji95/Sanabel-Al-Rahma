@@ -135,6 +135,12 @@ class User extends Authenticatable implements FilamentUser
         return $donor;
     }
 
+    /** T-487 — the volunteer profile behind this public account, if any. */
+    public function volunteer()
+    {
+        return $this->hasOne(Volunteer::class);
+    }
+
     public function provider()
     {
         return $this->hasOne(Provider::class);
@@ -316,6 +322,8 @@ class User extends Authenticatable implements FilamentUser
                 'complaints_officer', 'sharia_committee', 'data_protection_officer',
                 // T-433 — the health path reads the files in this panel.
                 'health_path_manager', 'health_path_officer',
+                // T-487 — the volunteer path (ت04).
+                'volunteer_path_manager', 'volunteer_path_officer',
             ),
             'association' => $this->hasRole('association', 'admin'),
             'provider' => $this->hasRole('service_provider', 'admin'),

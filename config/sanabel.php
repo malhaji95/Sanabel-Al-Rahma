@@ -343,6 +343,9 @@ return [
             // the wrong tries each link allows.
             'activation' => env('SANABEL_RATE_ACTIVATION', 10),
             'activation_per_hour' => env('SANABEL_RATE_ACTIVATION_HOUR', 30),
+            // T-487 — the volunteer's phone code, per account and per address, an hour.
+            'volunteer_code_per_hour' => env('SANABEL_RATE_VOLUNTEER_CODE_HOUR', 3),
+            'volunteer_code_ip_per_hour' => env('SANABEL_RATE_VOLUNTEER_CODE_IP_HOUR', 10),
             // Reads: a donor paging a list, a delegate opening files.
             'api' => env('SANABEL_RATE_API', 90),
             // Writes: a basket hold, a declared transfer, an approval.
@@ -537,6 +540,14 @@ return [
          | متبرعٍ جديدٍ شيء، وقطعُ خبرِ فاتورةٍ خرجتْ قبلَ الإغلاقِ شيءٌ آخر.
          */
         'shamcash' => ['default' => false, 'paths' => ['pay']],
+
+        /*
+         | T-487 — المسار التطوعي. مغلقٌ افتراضياً: صفحتُه التعريفية «قيد
+         | التجهيز» (T-478)، والجمعيةُ تفتحُه حينَ تُطلقُ المسار وتوجّه زرَّ تلك
+         | الصفحة إلى /volunteers/join. يملكُ المقطعَ «volunteers» وحدَه؛
+         | المقطعُ «volunteer» للصفحة التعريفية لا له.
+         */
+        'volunteering' => ['default' => false, 'paths' => ['volunteers']],
     ],
 
     'setting_defaults' => [
@@ -1088,6 +1099,17 @@ return [
          | whose families are hidden is hidden with them.
          */
         'impact_report_min_cell' => 5,
+
+        /*
+         | T-487 — المسار التطوعي (ت17). السنُّ الأدنى، ومدّة رمز التحقق من
+         | الهاتف وعدد محاولاته، وقائمة المهارات بكلمات المواصفة نفسها، وقائمة
+         | المهارات الحساسة فارغةٌ حتى تسمّيها الجمعية.
+         */
+        'volunteer_min_age' => 18,
+        'volunteer_code_minutes' => 10,
+        'volunteer_code_attempts' => 5,
+        'volunteer_skills' => ['سباكة', 'كهرباء', 'نجارة', 'دهان', 'تدريس وتقوية', 'تصوير', 'تحرير', 'تنظيف وتجهيز', 'نقل'],
+        'volunteer_sensitive_skills' => [],
     ],
 
     /*

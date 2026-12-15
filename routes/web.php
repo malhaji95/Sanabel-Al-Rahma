@@ -22,6 +22,8 @@ use App\Livewire\FamilyPortal;
 use App\Livewire\GeneralDonation;
 use App\Livewire\GiveAgift;
 use App\Livewire\PortalNotifications;
+use App\Livewire\VolunteerJoin;
+use App\Livewire\VolunteerPortal;
 use Illuminate\Support\Facades\Route;
 
 // Public site — every page is CMS-driven (T-36).
@@ -149,6 +151,13 @@ Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
  | shape — one script writing a hundred accounts, each with an email of its
  | own — and only the address is the same across them all.
  */
+/*
+ | T-487 — المسار التطوعي (ت17): a volunteer signs up, as a guest or with the
+ | donor account they already have. Behind the «volunteering» door, shut until
+ | the association opens the path; the intro page at /volunteer is T-478's.
+ */
+Route::get('/volunteers/join', VolunteerJoin::class)->name('volunteer.join')->middleware('feature:volunteering');
+
 Route::get('/register', [RegisterController::class, 'show'])->name('register')->middleware(['guest', 'feature:donor_registration']);
 Route::post('/register', [RegisterController::class, 'store'])->middleware(['guest', 'throttle:register', 'feature:donor_registration']);
 
@@ -190,6 +199,13 @@ Route::middleware('auth')->group(function () {
     // The household's own page: their file, and the one question only they
     // may answer — did the money arrive.
     Route::get('/portal/family', FamilyPortal::class)->name('family.portal');
+
+    /*
+     | T-487 — the volunteer's own page. Outside the door, like /portal: a
+     | volunteer reads where they stand even while the path is shut. 404 for
+     | an account with no profile.
+     */
+    Route::get('/portal/volunteer', VolunteerPortal::class)->name('volunteer.portal');
 
     // T-446 — the account's own in-app notices, for a donor and a household alike.
     Route::get('/portal/notifications', PortalNotifications::class)->name('portal.notifications');

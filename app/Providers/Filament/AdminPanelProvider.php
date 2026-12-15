@@ -105,6 +105,8 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make(__('sanabel.nav.assessment')),
                 NavigationGroup::make(__('sanabel.nav.money')),
                 NavigationGroup::make(__('sanabel.nav.modules')),
+                // T-487
+                NavigationGroup::make(__('sanabel.nav.volunteering')),
                 NavigationGroup::make(__('sanabel.nav.content')),
                 NavigationGroup::make(__('sanabel.nav.reference')),
                 NavigationGroup::make(__('sanabel.nav.system')),

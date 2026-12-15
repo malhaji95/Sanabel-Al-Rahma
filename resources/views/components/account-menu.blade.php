@@ -78,6 +78,10 @@
                 ...(auth()->user()->ambassador
                     ? [['label' => __('sanabel.ambassador.my_page'), 'href' => route('ambassador.page')]]
                     : []),
+                // T-487 — and the volunteer's own page, for whoever has a profile.
+                ...(auth()->user()->volunteer
+                    ? [['label' => __('sanabel.volunteer.my_page'), 'href' => route('volunteer.portal')]]
+                    : []),
             ] as $item)
                 <a href="{{ $item['href'] }}" class="block px-4 py-2.5 text-sm no-underline hover:opacity-80">
                     {{ $item['label'] }}

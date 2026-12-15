@@ -45,6 +45,8 @@ it('opens every door out of the box but the one shut on purpose', function () {
         'general_donation' => true,
         'donor_registration' => true,
         'shamcash' => false,
+        // T-487 — the volunteer path, shut until the association launches it.
+        'volunteering' => false,
     ]);
 });
 

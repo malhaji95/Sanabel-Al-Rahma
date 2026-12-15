@@ -55,6 +55,9 @@ class ManageSettings extends Page implements HasForms
         'ambassador_index_new_target',
         'ambassador_index_months_target',
         'ambassador_index_returning_target',
+        // T-487 — a phone code good for no minutes, or closed before its first try.
+        'volunteer_code_minutes',
+        'volunteer_code_attempts',
     ];
 
     /**
@@ -367,6 +370,18 @@ class ManageSettings extends Page implements HasForms
                     ->label(__('sanabel.settings.keys.reopen_reasons'))
                     ->helperText(__('sanabel.settings.help.reopen_reasons'))
                     ->columnSpanFull(),
+
+                /*
+                 | T-487 — the volunteer's skills, in the association's own
+                 | words, and which of them are sensitive (ت17). Lists, like
+                 | the reasons above.
+                 */
+                ...collect(['volunteer_skills', 'volunteer_sensitive_skills'])
+                    ->map(fn (string $key) => Forms\Components\TagsInput::make($key)
+                        ->label(__('sanabel.settings.keys.'.$key))
+                        ->helperText(__('sanabel.settings.help.'.$key))
+                        ->columnSpanFull())
+                    ->all(),
             ]))
             ->columns(2)
             ->statePath('data');
@@ -402,6 +417,15 @@ class ManageSettings extends Page implements HasForms
             fn ($reason) => trim((string) $reason),
             (array) ($state['reopen_reasons'] ?? [])
         ))));
+
+        // T-487 — the two skill lists, trimmed, as the reasons are.
+        foreach (['volunteer_skills', 'volunteer_sensitive_skills'] as $key) {
+            Setting::put($key, array_values(array_unique(array_filter(array_map(
+                fn ($skill) => trim((string) $skill),
+                (array) ($state[$key] ?? [])
+            )))));
+            unset($state[$key]);
+        }
 
         // T-251 — two free-text strings, trimmed and stored as typed.
         foreach ([

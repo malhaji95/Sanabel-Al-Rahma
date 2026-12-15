@@ -240,6 +240,8 @@ class RoleAndPermissionSeeder extends Seeder
             // T-488 — «معتمد ثالث يقرر» on an ambassador's points; the
             // chairman and his deputy hold it through 'all'.
             'approve_ambassador_correction' => 'all',
+            // T-487 — «المدير المختص» when the volunteer path's manager is absent (ت04).
+            'decide_volunteering' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -269,6 +271,8 @@ class RoleAndPermissionSeeder extends Seeder
             'view_impact_report' => 'all',
             // T-450
             'suspend_account' => 'all',
+            // T-487
+            'decide_volunteering' => 'all',
         ],
 
         'deputy_area_supervisor' => [
@@ -329,6 +333,9 @@ class RoleAndPermissionSeeder extends Seeder
         'operations_officer' => [
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'view_reports' => 'all',
+            // T-487 — he follows the volunteer path as he follows the files,
+            // and writes nothing in it (decision of 20 November).
+            'view_volunteers' => 'all',
         ],
 
         // Enters and completes, never approves.
@@ -361,6 +368,9 @@ class RoleAndPermissionSeeder extends Seeder
             'issue_family_activation' => 'all',
             // T-448 — as the association: its own files, while being typed.
             'edit_medical_details' => 'own',
+            // T-487 — «مسؤول البيانات يراجع التكرار والمهارات والأدلة
+            // والساعات» (ت04): the phone, the skills and the hours.
+            'review_volunteers' => 'all', 'view_volunteers' => 'all',
         ],
 
         // Over the data system as a whole, and out of the assessment and the money.
@@ -414,6 +424,19 @@ class RoleAndPermissionSeeder extends Seeder
         'health_path_officer' => [
             'view_full_case' => 'all', 'view_medical_details' => 'area',
         ],
+
+        /*
+         | T-487 — the two titles ت04 names for the volunteer path, verbatim.
+         | Neither opens a family file: an opportunity is a public place, never
+         | a household. The officer drafts and follows up; the manager accepts
+         | the volunteers and publishes. Both cover the whole governorate.
+         */
+        'volunteer_path_manager' => [
+            'manage_volunteering' => 'all', 'decide_volunteering' => 'all', 'view_volunteers' => 'all',
+        ],
+        'volunteer_path_officer' => [
+            'manage_volunteering' => 'all', 'view_volunteers' => 'all',
+        ],
     ];
 
     /*
@@ -426,6 +449,8 @@ class RoleAndPermissionSeeder extends Seeder
         'view_medical_details', 'edit_medical_details',
         // T-442 — item 15 names the delegate and «مسؤول البيانات», nobody else.
         'issue_family_activation',
+        // T-487 — ت04 names «مسؤول البيانات» for this check, nobody else.
+        'review_volunteers',
     ];
 
     /** Roles that may look but never write, whatever the matrix says. */

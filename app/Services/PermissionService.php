@@ -99,6 +99,14 @@ class PermissionService
         'reactivate_account',
         // T-488 — the third hand on an ambassador's points (V4.1 §13).
         'approve_ambassador_correction',
+        /*
+         | T-487 — المسار التطوعي, three hands (ت04): «مسؤول المسار التطوعي»
+         | drafts and follows up, «مدير المسار التطوعي» accepts the volunteers
+         | (and the executive director when he is absent), and «مسؤول
+         | البيانات» checks the phone, the skills and the hours. Three keys, so
+         | no account quietly holds a step it was not named for.
+         */
+        'manage_volunteering', 'decide_volunteering', 'review_volunteers',
     ];
 
     /**
@@ -210,6 +218,8 @@ class PermissionService
          | read-only role can hold it.
          */
         'view_impact_report',
+        // T-487 — the volunteer directory, read-only (the operations officer).
+        'view_volunteers',
     ];
 
     public function has(?User $user, string $permissionKey): bool

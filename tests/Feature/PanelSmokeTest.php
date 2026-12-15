@@ -28,6 +28,7 @@ use App\Filament\Resources\RegionResource;
 use App\Filament\Resources\ScoringWeightResource;
 use App\Filament\Resources\SponsorshipResource;
 use App\Filament\Resources\UserResource;
+use App\Filament\Resources\VolunteerResource;
 use App\Filament\Widgets\CoverageByRegion;
 use App\Filament\Widgets\OverviewStats;
 use App\Http\Middleware\RequireTwoFactor;
@@ -91,6 +92,8 @@ it('loads every admin resource list page', function (string $resource) {
     BannerResource::class,
     UserResource::class,
     AuditLogResource::class,
+    // T-487
+    VolunteerResource::class,
 ]);
 
 it('loads every admin resource create page', function (string $resource) {
