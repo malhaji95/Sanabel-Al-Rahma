@@ -24,7 +24,12 @@ class Campaign extends Model
         'starts_on', 'ends_on',
         'currency', 'wallet_encrypted', 'surplus_policy_text_ar', 'is_published', 'status',
         'fund_id', 'created_by',
+        // T-494 — null, or the path the campaign belongs to (PATHS).
+        'path',
     ];
+
+    /** T-494 — the paths a campaign may belong to; the database holds the same list. */
+    public const PATHS = ['volunteer'];
 
     protected $hidden = ['wallet_encrypted'];
 

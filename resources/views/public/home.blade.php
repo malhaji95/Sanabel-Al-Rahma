@@ -584,6 +584,49 @@
         </div>
     </section>
 
+    {{-- ---------- the volunteer path --------------------------------------
+         T-494 — «ورح نرسل لكم بنر المسار التطوعي لإضافته على الصفحة الرئيسية
+         بنفس ترتيب المسار الصحي», 16 December. Directly under the health
+         path, in its shape: a heading, a line, the picture, and the buttons
+         under it. Every word, the picture and the link are a row the content
+         manager edits («بنر المسار التطوعي»), and the band waits for the
+         picture: none is drawn until the artwork is uploaded.
+
+         It is shown with the door shut too: the picture leads to /volunteer,
+         which says the registration is closed. The join button is drawn only
+         while the door is open and the volunteer page is not «قيد التجهيز».
+    --------------------------------------------------------------------- --}}
+    @if ($volunteerBanner)
+        @php($volunteerLink = $volunteerBanner->link ?: route('page', 'volunteer'))
+
+        <section id="volunteer" class="mt-10 scroll-mt-24" data-testid="volunteer-banner">
+            <h2 class="text-xl">{{ $volunteerBanner->title_ar }}</h2>
+
+            @if ($volunteerBanner->body_ar)
+                <p class="mb-4 mt-1 text-sm" style="color: var(--text-muted);">{{ $volunteerBanner->body_ar }}</p>
+            @endif
+
+            <a href="{{ $volunteerLink }}" class="mt-4 block no-underline">
+                <img src="{{ $volunteerBanner->imageUrl() }}"
+                     alt="{{ $volunteerBanner->title_ar }}"
+                     class="w-full rounded-2xl" loading="lazy" decoding="async">
+            </a>
+
+            <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+                @feature('volunteering')
+                    @unless ($volunteerPagePreparing)
+                        <a href="{{ route('volunteer.join') }}" class="btn-primary no-underline">
+                            {{ __('sanabel.public.volunteer_join') }}
+                        </a>
+                    @endunless
+                @endfeature
+                <a href="{{ $volunteerLink }}" class="btn-secondary no-underline">
+                    {{ __('sanabel.public.path_learn_more') }}
+                </a>
+            </div>
+        </section>
+    @endif
+
     {{-- ---------- the sufficiency path -------------------------------------
          T-327 — a band of its own, which it never had on this page. Its
          banner was one slide of the carousel among eleven, and their page

@@ -69,6 +69,15 @@ class CampaignResource extends Resource
                 // Mandatory before publishing, and shown to the donor before payment.
                 ->required(fn (Forms\Get $get) => (bool) $get('is_published'))
                 ->columnSpanFull(),
+            /*
+             | T-494 — «الحملات والمبادرات المتاحة للتبرع» on the volunteer
+             | path's page are the published campaigns marked here.
+             */
+            Forms\Components\Select::make('path')
+                ->label(__('sanabel.campaign.path'))
+                ->helperText(__('sanabel.campaign.path_help'))
+                ->options(collect(Campaign::PATHS)->mapWithKeys(fn (string $path) => [$path => __('sanabel.campaign.paths.'.$path)])->all())
+                ->placeholder(__('sanabel.campaign.no_path')),
             Forms\Components\Toggle::make('is_published')->label(__('sanabel.campaign.is_published')),
             Forms\Components\Select::make('status')->label(__('sanabel.beneficiary.status'))->options(__('sanabel.campaign_status'))->required(),
         ])->columns(2);

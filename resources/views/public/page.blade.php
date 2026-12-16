@@ -74,6 +74,11 @@
             @endif
         </header>
 
+        {{-- T-494 — the volunteer path's page, from the system. --}}
+        @if (! empty($volunteerPath))
+            @include('public.volunteer-path.system', ['path' => $volunteerPath])
+        @endif
+
         @foreach ($sections as $section)
             @php($anchor = $section->anchorId())
 
@@ -264,5 +269,9 @@
                     @break
             @endswitch
         @endforeach
+
+        @if (! empty($volunteerPath))
+            @include('public.volunteer-path.impact', ['path' => $volunteerPath])
+        @endif
     </article>
 @endsection

@@ -13,7 +13,11 @@ use App\Models\Donation;
 use App\Models\Gift;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Scopes\RegionScope;
 use App\Models\Setting;
+use App\Models\Volunteer;
+use App\Models\VolunteerHour;
+use App\Models\VolunteerOpportunity;
 use App\Services\CoverageService;
 use App\Services\DonorCaseList;
 use App\Services\Features;
@@ -100,6 +104,17 @@ class PublicController extends Controller
              */
             'aboutTiles' => Features::drawable($cards->get('about_tile', collect())),
             'homeFaq' => Features::drawable($cards->get('faq_home', collect())),
+            /*
+             | T-494 — the volunteer path's band, under the health path's. The
+             | content manager's row, drawn only once it carries a picture:
+             | the association sends the artwork, and a band without it would
+             | be a heading over nothing.
+             */
+            'volunteerBanner' => Features::drawable($cards->get('volunteer_banner', collect()))
+                ->first(fn (ContentCard $card) => $card->imageUrl() !== null),
+            // Its join button waits for the volunteer page too: while that
+            // page says «قيد التجهيز», nobody is asked to join.
+            'volunteerPagePreparing' => (bool) Page::where('slug', 'volunteer')->value('is_preparing'),
             // The two cards at the foot of the page: the association's own
             // words, on pages it already edits.
             'about' => Page::where('slug', 'about')->where('is_published', true)->first(),
@@ -121,7 +136,65 @@ class PublicController extends Controller
             // T-113 — loaded here rather than from the template, so the page
             // costs one more query however many sections it carries.
             'sections' => $page->publishedSections()->get(),
+            // T-494 — the volunteer path's page is built from the system too.
+            'volunteerPath' => $slug === 'volunteer' ? $this->volunteerPath() : null,
         ]);
+    }
+
+    /**
+     * T-494 — «وتكون الصفحة الداخلية شاملة للتسجيل والفرص التطوعية والحملات
+     * والمبادرات المتاحة للتبرع، ودعم المسار بشكل عام، والدورات والإنجازات
+     * وقياس الأثر، بالربط مع المنظومة نفسها», 16 December.
+     *
+     * Public fields only: an opportunity is a public place and a time, a
+     * campaign is its card, and the achievements are four totals with no
+     * name behind any of them. Read for the whole governorate whoever is
+     * signed in, as a visitor reads it.
+     *
+     * @return array<string,mixed>
+     */
+    private function volunteerPath(): array
+    {
+        $campaignsOpen = Features::enabled('campaigns');
+        $registrationOpen = Features::enabled('volunteering');
+        $supportId = (int) Setting::value('volunteer_support_campaign_id');
+
+        $minutes = (int) VolunteerHour::query()->where('status', 'approved')->sum('minutes');
+
+        return [
+            'registrationOpen' => $registrationOpen,
+            // Listed only while the door is open: an opportunity nobody can
+            // apply to yet is not offered.
+            'opportunities' => $registrationOpen
+                ? VolunteerOpportunity::withoutGlobalScope(RegionScope::class)
+                    ->where('status', 'published')
+                    ->where('starts_at', '>', now())
+                    ->with('region')
+                    ->withCount(['applications as accepted_count' => fn ($q) => $q->where('status', 'accepted')])
+                    ->orderBy('starts_at')
+                    ->take(6)
+                    ->get()
+                : collect(),
+            'campaigns' => $campaignsOpen
+                ? Campaign::where('path', 'volunteer')->where('is_published', true)->where('status', 'active')
+                    ->orderByDesc('id')->take(6)->get()
+                : collect(),
+            'supportCampaign' => $campaignsOpen && $supportId > 0
+                ? Campaign::whereKey($supportId)->where('is_published', true)->where('status', 'active')->first()
+                : null,
+            'impact' => [
+                'volunteers' => Volunteer::withoutGlobalScope(RegionScope::class)->where('status', 'accepted')->count(),
+                'hours' => round($minutes / 60, 1),
+                'opportunities' => VolunteerOpportunity::withoutGlobalScope(RegionScope::class)
+                    ->whereIn('status', ['published', 'closed'])
+                    ->where('ends_at', '<=', now())
+                    ->count(),
+                'campaigns' => Campaign::where('path', 'volunteer')
+                    ->where('is_published', true)
+                    ->whereIn('status', ['funded', 'awaiting_execution', 'completed'])
+                    ->count(),
+            ],
+        ];
     }
 
     public function news(): View

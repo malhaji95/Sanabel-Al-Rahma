@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\AuditLog;
+use App\Models\Campaign;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\Setting;
@@ -114,6 +115,12 @@ class ManageSettings extends Page implements HasForms
         return (bool) $user?->can_('edit_config');
     }
 
+    /** T-494 — where the volunteer path's support money goes. */
+    public static function mayChooseSupportCampaign(): bool
+    {
+        return (bool) auth()->user()?->can_('manage_campaigns');
+    }
+
     public function mount(): void
     {
         $wallet = Setting::value('platform_wallet', []);
@@ -126,6 +133,8 @@ class ManageSettings extends Page implements HasForms
                 'platform_wallet_number' => $wallet['number'] ?? null,
                 'platform_wallet_holder' => $wallet['holder'] ?? null,
                 'platform_wallet_account' => $wallet['account'] ?? null,
+                // T-494 — not a number of `setting_defaults`: a campaign, or none.
+                'volunteer_support_campaign_id' => ((int) Setting::value('volunteer_support_campaign_id')) ?: null,
             ],
             // T-355 — the doors, read through the same service the routes ask.
             // T-428 — as one of three, with the pilot regions beside it.
@@ -382,6 +391,26 @@ class ManageSettings extends Page implements HasForms
                         ->helperText(__('sanabel.settings.help.'.$key))
                         ->columnSpanFull())
                     ->all(),
+
+                /*
+                 | T-494 — «ودعم المسار بشكل عام»: the campaign the volunteer
+                 | page's support button opens. Only a published campaign; no
+                 | new kind of money, the campaign's own flow takes it. Where
+                 | the money goes is the campaigns' holders' choice
+                 | (`manage_campaigns`): the technical account, which opens
+                 | this screen, neither sees nor moves it.
+                 */
+                Forms\Components\Select::make('volunteer_support_campaign_id')
+                    ->visible(fn () => self::mayChooseSupportCampaign())
+                    ->dehydrated(fn () => self::mayChooseSupportCampaign())
+                    ->label(__('sanabel.settings.keys.volunteer_support_campaign_id'))
+                    ->helperText(__('sanabel.settings.help.volunteer_support_campaign_id'))
+                    ->options(fn () => Campaign::query()->where('is_published', true)->orderByDesc('id')
+                        ->get(['id', 'reference_no', 'title_ar'])
+                        ->mapWithKeys(fn (Campaign $c) => [$c->id => trim(($c->reference_no ? $c->reference_no.' — ' : '').$c->title_ar)])
+                        ->all())
+                    ->searchable()
+                    ->columnSpanFull(),
             ]))
             ->columns(2)
             ->statePath('data');
@@ -444,6 +473,14 @@ class ManageSettings extends Page implements HasForms
             Setting::put($key, array_values(array_filter((array) ($state[$key] ?? []))));
             unset($state[$key]);
         }
+
+        // T-494 — a published campaign, or 0 for none (the row holds no null).
+        // Without `manage_campaigns` the stored choice is left as it is.
+        if (self::mayChooseSupportCampaign()) {
+            $support = (int) ($state['volunteer_support_campaign_id'] ?? 0);
+            Setting::put('volunteer_support_campaign_id', $support > 0 && Campaign::whereKey($support)->where('is_published', true)->exists() ? $support : 0);
+        }
+        unset($state['volunteer_support_campaign_id']);
 
         unset(
             $state['platform_wallet_number'], $state['platform_wallet_holder'],

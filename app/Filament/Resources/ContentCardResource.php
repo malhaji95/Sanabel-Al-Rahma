@@ -109,7 +109,11 @@ class ContentCardResource extends Resource
             // disk, which holds family documents behind signed URLs.
             Forms\Components\FileUpload::make('image')
                 ->label(__('sanabel.content_card.image'))
-                ->helperText(__('sanabel.content_card.image_help'))
+                // T-494 — the volunteer band is drawn the page's full width,
+                // as the hero banners are, so it asks for their size.
+                ->helperText(fn (Forms\Get $get) => $get('block') === 'volunteer_banner'
+                    ? __('sanabel.content_card.image_help_wide')
+                    : __('sanabel.content_card.image_help'))
                 // T-413 — shrunk on the telephone before it is sent; see the macro.
                 ->artwork()
                 ->disk('public')
