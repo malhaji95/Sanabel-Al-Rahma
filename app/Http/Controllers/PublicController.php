@@ -115,6 +115,16 @@ class PublicController extends Controller
             // Its join button waits for the volunteer page too: while that
             // page says «قيد التجهيز», nobody is asked to join.
             'volunteerPagePreparing' => (bool) Page::where('slug', 'volunteer')->value('is_preparing'),
+            /*
+             | T-495 — «أطلق حملتك», under the volunteer path's band and in its
+             | shape: the same kind of row, drawn once it carries a picture.
+             | It belongs to the campaigns door, so it goes when فزعة does,
+             | wherever the content manager has pointed it.
+             */
+            'launchCampaignBanner' => Features::enabled('campaigns')
+                ? Features::drawable($cards->get('launch_campaign_banner', collect()))
+                    ->first(fn (ContentCard $card) => $card->imageUrl() !== null)
+                : null,
             // The two cards at the foot of the page: the association's own
             // words, on pages it already edits.
             'about' => Page::where('slug', 'about')->where('is_published', true)->first(),

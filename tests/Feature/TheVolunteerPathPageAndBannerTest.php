@@ -142,7 +142,7 @@ it('lets the content manager edit the band: picture, title and link', function (
         ->instance()->form->getComponent('data.image')?->getHelperText();
 
     expect($helpFor('volunteer_banner'))->toBe(__('sanabel.content_card.image_help_wide'))
-        ->toContain('١٩٢٠×٧٢٠')
+        ->toContain('١٦٠٠×٦٤٠')
         ->and($helpFor('feature'))->toBe(__('sanabel.content_card.image_help'));
 });
 

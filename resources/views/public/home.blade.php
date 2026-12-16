@@ -597,34 +597,38 @@
          while the door is open and the volunteer page is not «قيد التجهيز».
     --------------------------------------------------------------------- --}}
     @if ($volunteerBanner)
-        @php($volunteerLink = $volunteerBanner->link ?: route('page', 'volunteer'))
+        <x-home.path-banner
+            :card="$volunteerBanner"
+            anchor="volunteer"
+            :link="$volunteerBanner->link ?: route('page', 'volunteer')"
+            :more="__('sanabel.public.path_learn_more')"
+        >
+            @feature('volunteering')
+                @unless ($volunteerPagePreparing)
+                    <a href="{{ route('volunteer.join') }}" class="btn-primary no-underline">
+                        {{ __('sanabel.public.volunteer_join') }}
+                    </a>
+                @endunless
+            @endfeature
+        </x-home.path-banner>
+    @endif
 
-        <section id="volunteer" class="mt-10 scroll-mt-24" data-testid="volunteer-banner">
-            <h2 class="text-xl">{{ $volunteerBanner->title_ar }}</h2>
-
-            @if ($volunteerBanner->body_ar)
-                <p class="mb-4 mt-1 text-sm" style="color: var(--text-muted);">{{ $volunteerBanner->body_ar }}</p>
-            @endif
-
-            <a href="{{ $volunteerLink }}" class="mt-4 block no-underline">
-                <img src="{{ $volunteerBanner->imageUrl() }}"
-                     alt="{{ $volunteerBanner->title_ar }}"
-                     class="w-full rounded-2xl" loading="lazy" decoding="async">
-            </a>
-
-            <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
-                @feature('volunteering')
-                    @unless ($volunteerPagePreparing)
-                        <a href="{{ route('volunteer.join') }}" class="btn-primary no-underline">
-                            {{ __('sanabel.public.volunteer_join') }}
-                        </a>
-                    @endunless
-                @endfeature
-                <a href="{{ $volunteerLink }}" class="btn-secondary no-underline">
-                    {{ __('sanabel.public.path_learn_more') }}
-                </a>
-            </div>
-        </section>
+    {{-- ---------- «أطلق حملتك» ---------------------------------------------
+         T-495 — «بنر المسار التطوعي وأطلق حملتك سيكون مثل المسار الصحي»,
+         16 December. Right after the volunteer path, in the same shape and
+         from the same kind of row («بنر أطلق حملتك»), hidden until the
+         content manager uploads the artwork, and with the campaigns door:
+         the controller draws nothing while فزعة is closed, wherever the row
+         points. Launching a campaign is «قيد التجهيز», so the band offers
+         nothing to do yet — only «اعرف أكثر», to its page.
+    --------------------------------------------------------------------- --}}
+    @if ($launchCampaignBanner)
+        <x-home.path-banner
+            :card="$launchCampaignBanner"
+            anchor="launch-campaign"
+            :link="$launchCampaignBanner->link ?: route('page', 'launch-campaign')"
+            :more="__('sanabel.public.launch_campaign_more')"
+        />
     @endif
 
     {{-- ---------- the sufficiency path -------------------------------------

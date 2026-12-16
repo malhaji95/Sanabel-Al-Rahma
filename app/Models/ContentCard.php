@@ -25,7 +25,11 @@ class ContentCard extends Model
     // T-99 — «شركاؤنا», at the foot of the page and nowhere else, by the
     // association's own instruction of 15 October.
     // T-494 — «بنر المسار التطوعي», one row under the health path.
-    public const BLOCKS = ['nav_link', 'feature', 'tile', 'advantage', 'footer_link', 'partner', 'volunteer_banner'];
+    // T-495 — «بنر أطلق حملتك», one row under the volunteer path's.
+    public const BLOCKS = ['nav_link', 'feature', 'tile', 'advantage', 'footer_link', 'partner', 'volunteer_banner', 'launch_campaign_banner'];
+
+    /** T-495 — the bands drawn the page's full width, as the health path's banner is. */
+    public const WIDE_BLOCKS = ['volunteer_banner', 'launch_campaign_banner'];
 
     protected $guarded = ['id'];
 
