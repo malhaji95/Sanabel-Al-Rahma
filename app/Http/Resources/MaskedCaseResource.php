@@ -521,15 +521,15 @@ class MaskedCaseResource extends JsonResource
             return null;
         }
 
-        // T-482 — among the family the support is for: a son switched off
-        // who keeps his wage is not this family's breadwinner, and neither
-        // is an applicant switched off who only holds the file.
-        if ($case->applicantInNeed() && $case->work_status === 'yes') {
+        // T-492 — «الدخل بمجرد ادخاله ينحسب من ضمن دخل الاسرة», 16 December:
+        // what a person earns counts in the family's income whatever their
+        // «معال» says, so their work still provides for the family and
+        // T-482's narrowing to the people switched ON is undone here.
+        if ($case->work_status === 'yes') {
             return true;
         }
 
         return $case->members
-            ->filter(fn ($m) => $m->counted_in_need ?? true)
             ->whereIn('occupation', HouseholdMember::WORKING_OCCUPATIONS)
             ->isNotEmpty();
     }

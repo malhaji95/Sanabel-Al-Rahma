@@ -307,36 +307,48 @@ it('does not take a blank member row the field form added, «معال» ticked b
         ->and($family->members()->count())->toBe(0);
 });
 
-it('leaves out of the household income what a person switched off earns, the applicant too', function () {
+/*
+ | T-492 — «الدخل بمجرد ادخاله ينحسب من ضمن دخل الاسرة», 16 December, and in
+ | their voice note: «يعني أي دخل بيتم إدخاله بينحسب، ولكن كمعال ما بينحسب
+ | الشخص». A person switched OFF is out of the need, and what they earn is
+ | still the family's income. This replaces T-482's exclusion.
+ */
+it('counts in the household income what a person switched off earns, the applicant too', function () {
     $case = familyOf($this->region, adults: 3, children: 2);
     $son = $case->members()->where('person_class', 'adult')->first();
     switchOff($son);
 
-    $gapOf = fn () => app(NeedEngine::class)->compute($case->refresh())['gap'];
-    $before = $gapOf();
+    $compute = fn () => app(NeedEngine::class)->compute($case->refresh());
+    $before = $compute();
 
-    expect($before)->toBeGreaterThan(0);
+    expect($before['gap'])->toBeGreaterThan(0);
 
-    // A son who keeps his wage for himself.
+    // A son switched off, whose wage is written on him.
     $son->forceFill(['work_income' => 1000000])->save();
+    $after = $compute();
 
-    expect($gapOf())->toBe($before);
+    expect($after['snapshot']['person_work_income'])->toBe($before['snapshot']['person_work_income'] + 1000000)
+        // He is still out of the need: only the income moved.
+        ->and($after['monthly_need'])->toBe($before['monthly_need'])
+        ->and($after['gap'])->toBe(0);
 
     // The applicant only holding the file for the children.
+    $son->forceFill(['work_income' => 0])->save();
     $case->forceFill(['counted_in_need' => false])->save();
-    $offApplicant = $gapOf();
+    $offApplicant = $compute();
     $case->forceFill(['work_income' => 1000000])->save();
 
-    expect($gapOf())->toBe($offApplicant)
-        ->and(app(NeedEngine::class)->compute($case->refresh())['snapshot']['person_work_income'])->toBe(0);
-
-    // Switched back ON, the same wage is the family's again.
-    $son->forceFill(['counted_in_need' => true])->save();
-
-    expect($gapOf())->toBe(0);
+    expect($compute()['snapshot']['person_work_income'])->toBe($offApplicant['snapshot']['person_work_income'] + 1000000)
+        ->and($compute()['monthly_need'])->toBe($offApplicant['monthly_need'])
+        ->and($compute()['gap'])->toBe(0);
 });
 
-it('tells the donor of a breadwinner only from the family the support is for', function () {
+/*
+ | T-492 — «الدخل بمجرد ادخاله ينحسب من ضمن دخل الاسرة», 16 December: what a
+ | person switched OFF earns still provides for the family, so the donor's
+ | «يوجد معيل» counts them as it did before T-482.
+ */
+it('tells the donor of a breadwinner whatever the earner\'s «معال» says', function () {
     Setting::put('show_household_profile', true);
 
     $case = familyOf($this->region, adults: 2, children: 2, attributes: ['work_status' => 'no']);
@@ -345,15 +357,20 @@ it('tells the donor of a breadwinner only from the family the support is for', f
 
     expect(maskedOf($case)['has_breadwinner'])->toBeTrue();
 
-    // The son keeps his wage for himself.
+    // The son is switched off, and his wage is still the family's.
     switchOff($son);
 
+    expect(maskedOf($case)['has_breadwinner'])->toBeTrue();
+
+    // The son stops working; the applicant works, switched off, holding
+    // the file for the children.
+    $son->forceFill(['occupation' => 'jobseeker'])->save();
+
     expect(maskedOf($case)['has_breadwinner'])->toBeFalse();
 
-    // The applicant works, and only holds the file for the children.
     $case->forceFill(['work_status' => 'yes', 'counted_in_need' => false])->save();
 
-    expect(maskedOf($case)['has_breadwinner'])->toBeFalse();
+    expect(maskedOf($case)['has_breadwinner'])->toBeTrue();
 });
 
 it('leaves out of the score the health records of a member switched off, and of an applicant switched off', function () {
@@ -439,17 +456,23 @@ it('tells the donor the family size the need is computed for, the applicant in i
     expect(maskedOf($case)['family_size'])->toBe(3);
 });
 
-it('leaves the spouse income out with a spouse switched off, the husband who left the family', function () {
+/*
+ | T-492 — «الدخل بمجرد ادخاله ينحسب من ضمن دخل الاسرة», 16 December: the
+ | spouse's income, once written, is the family's even with the spouse
+ | switched off.
+ */
+it('counts the spouse income with a spouse switched off', function () {
     $case = familyOf($this->region, adults: 2, children: 2);
     $spouse = $case->members()->where('person_class', 'adult')->first();
     $spouse->forceFill(['relation' => DependencyRules::SPOUSE])->save();
     $case->forceFill(['spouse_work_income' => 1000000])->save();
 
     $income = fn () => app(NeedEngine::class)->personWorkIncome($case->refresh());
+    $on = $income();
 
-    expect($income())->toBeGreaterThanOrEqual(1000000);
+    expect($on)->toBeGreaterThanOrEqual(1000000);
 
     switchOff($spouse);
 
-    expect($income())->toBeLessThan(1000000);
+    expect($income())->toBe($on);
 });

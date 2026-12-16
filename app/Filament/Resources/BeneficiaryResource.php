@@ -1389,8 +1389,9 @@ class BeneficiaryResource extends Resource
                      */
                     Forms\Components\Placeholder::make('person_work_income')
                         ->label(__('sanabel.income.from_people'))
-                        // T-482 — the engine's own sum, so a person whose
-                        // «معال» is OFF is left out here as there.
+                        // The engine's own sum, so this figure and the one
+                        // counted never drift. T-492 — every work income
+                        // written counts, whatever the person's «معال» says.
                         ->content(fn (?Beneficiary $record) => number_format(
                             $record ? app(NeedEngine::class)->personWorkIncome($record) : 0
                         ).' '.Money::short())

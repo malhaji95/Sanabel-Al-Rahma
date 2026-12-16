@@ -302,16 +302,16 @@ class NeedEngine
     }
 
     /*
-     | T-482 — «في حال إطفائها لا يتم احتسابه من ضمن الأسرة من بحاجة دعم …
-     | لانه احيانا يكون الزوج هاجر للاسرة، وممكن يكون صاحب الطلب هو فقط كوكيل
-     | على الاولاد», 15 December.
+     | T-482 — «في حال إطفائها لا يتم احتسابه من ضمن الأسرة من بحاجة دعم»,
+     | 15 December: a person switched OFF leaves the need, and nothing here
+     | changes that.
      |
-     | A person switched OFF is not of the family the support is for, and
-     | neither is what they earn: a son who keeps his wage for himself does
-     | not lower the gap of the family that asked. So the work income of a
-     | member whose «معال» is OFF is left out, and the applicant's own while
-     | theirs is OFF. The spouse's work income is written on the file, not on
-     | a person who has a switch, and is counted as before.
+     | T-492 — «الدخل بمجرد ادخاله ينحسب من ضمن دخل الاسرة», 16 December, and
+     | in their voice note: «يعني أي دخل بيتم إدخاله بينحسب، ولكن كمعال ما
+     | بينحسب الشخص». What a person earns may be what keeps the children, so
+     | every work income written on the file is the family's income, whoever
+     | it is written on and whatever their «معال» says: the applicant's, the
+     | spouse's, and each member's. This replaces the exclusion T-482 added.
      |
      | Public so the income step shows the researcher the figure the engine
      | counts, and not a second sum that could drift from it.
@@ -320,15 +320,9 @@ class NeedEngine
     {
         $members ??= $beneficiary->members()->get();
 
-        // The spouse's income is typed on the file, not on the spouse's row. A
-        // spouse switched off — the husband who left the family — takes it
-        // with him; with no spouse row there is nobody to switch off.
-        $spouses = $members->filter(fn ($m) => $m->relation === DependencyRules::SPOUSE);
-        $spouseCounted = $spouses->isEmpty() || $spouses->contains(fn ($m) => $m->counted_in_need ?? true);
-
-        return ($beneficiary->applicantInNeed() ? (int) $beneficiary->work_income : 0)
-            + ($spouseCounted ? (int) $beneficiary->spouse_work_income : 0)
-            + (int) $members->filter(fn ($m) => $m->counted_in_need ?? true)->sum('work_income');
+        return (int) $beneficiary->work_income
+            + (int) $beneficiary->spouse_work_income
+            + (int) $members->sum('work_income');
     }
 
     /**
