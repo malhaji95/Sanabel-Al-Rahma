@@ -18,7 +18,7 @@ class VolunteerPolicy
 {
     use DeniesReadOnlyRoles;
 
-    public const KEYS = ['view_volunteers', 'manage_volunteering', 'decide_volunteering', 'review_volunteers'];
+    public const KEYS = ['view_volunteers', 'manage_volunteering', 'decide_volunteering', 'review_volunteers', 'approve_volunteering'];
 
     public function viewAny(User $user): bool
     {
@@ -55,7 +55,7 @@ class VolunteerPolicy
         return false;
     }
 
-    /** «مدير المسار التطوعي … يقبل المتطوعين». */
+    /** T-493 — «قبول ورفض المتطوعين … من اختصاص مسؤول المسار» (16 December). */
     public function decide(User $user, Volunteer $volunteer): bool
     {
         return $this->canWrite($user, 'decide_volunteering');
@@ -70,10 +70,13 @@ class VolunteerPolicy
     /**
      * ت19 — «تظل هواتف المتطوعين محجوبة». Shown to whoever works the path,
      * never to an account that only oversees it.
+     *
+     * T-493 — the path's manager kept it when his decisions became
+     * approvals: he answers for the path, which an outside overseer does not.
      */
     public function seePhone(User $user, Volunteer $volunteer): bool
     {
-        foreach (['manage_volunteering', 'decide_volunteering', 'review_volunteers'] as $key) {
+        foreach (['manage_volunteering', 'decide_volunteering', 'review_volunteers', 'approve_volunteering'] as $key) {
             if ($this->canWrite($user, $key)) {
                 return true;
             }

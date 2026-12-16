@@ -325,9 +325,15 @@ it('flags a shared phone on the list and never merges the two', function () {
         ->and($flags[$withDonor->getKey()])->toBe(1);
 });
 
-it('accepts only a verified phone, only by the manager or a director, and refuses without a reason', function () {
+/*
+ | T-493 — 16 December: «يكون قبول ورفض المتطوعين … من اختصاص مسؤول المسار».
+ | The officer decides; the manager approves and no longer decides; the
+ | executive director and his deputy keep deciding as «المدير المختص» (ت04).
+ | The chairman holds every key through 'all'.
+ */
+it('accepts only a verified phone, only by the officer, the directors standing in or the chairman, and refuses without a reason', function () {
     $volunteer = t487Register($this->village);
-    $manager = userWithRole('volunteer_path_manager');
+    $manager = userWithRole('volunteer_path_officer');
     $registration = app(VolunteerRegistration::class);
 
     expect(t487Refusal(fn () => $registration->accept($volunteer, $manager)))
@@ -335,7 +341,7 @@ it('accepts only a verified phone, only by the manager or a director, and refuse
 
     $registration->verifyPhoneByCall($volunteer, userWithRole('data_supervisor'), 'تم');
 
-    foreach (['volunteer_path_officer', 'council', 'operations_officer', 'admin', 'delegate', 'data_supervisor'] as $role) {
+    foreach (['volunteer_path_manager', 'council', 'operations_officer', 'admin', 'delegate', 'data_supervisor'] as $role) {
         expect(t487Refusal(fn () => $registration->accept($volunteer->fresh(), userWithRole($role))))
             ->toBe(__('sanabel.permissions.denied'), $role.' should not accept');
     }
@@ -350,18 +356,25 @@ it('accepts only a verified phone, only by the manager or a director, and refuse
         ->and(t487Refusal(fn () => $registration->reject($volunteer->fresh(), $manager, 'سبب')))
         ->toBe(__('sanabel.volunteer.not_pending'));
 
-    // «المدير المختص» when the manager is absent.
+    // The chairman, through 'all'.
     $other = t487Register($this->village, ['phone' => '0955000111']);
     $registration->verifyPhoneByCall($other, userWithRole('data_supervisor'), 'تم');
-    $registration->reject($other->fresh(), userWithRole('executive_director'), 'لا تناسب الأيام');
+    $registration->reject($other->fresh(), userWithRole('board_director'), 'لا تناسب الأيام');
 
     expect($other->fresh()->status)->toBe('rejected')
         ->and($other->fresh()->decision_reason_ar)->toBe('لا تناسب الأيام');
+
+    // T-493 — «المدير المختص» when the manager is absent (ت04).
+    $third = t487Register($this->village, ['phone' => '0955000222']);
+    $registration->verifyPhoneByCall($third, userWithRole('data_supervisor'), 'تم');
+    $registration->accept($third->fresh(), userWithRole('executive_director'));
+
+    expect($third->fresh()->status)->toBe('accepted');
 });
 
 it('decides a volunteer once, even from a copy read before the first decision', function () {
     $registration = app(VolunteerRegistration::class);
-    $manager = userWithRole('volunteer_path_manager');
+    $manager = userWithRole('volunteer_path_officer');
     $accepted = t487Register($this->village);
     $refused = t487Register($this->village, ['phone' => '0955000111']);
 
@@ -376,9 +389,9 @@ it('decides a volunteer once, even from a copy read before the first decision', 
     $registration->reject($refused->fresh(), $manager, 'لا تناسب الأيام');
 
     // Each second hand still sees «pending»; the row it locks does not.
-    expect(t487Refusal(fn () => $registration->reject($staleAccepted, userWithRole('executive_director'), 'سبب')))
+    expect(t487Refusal(fn () => $registration->reject($staleAccepted, userWithRole('board_director'), 'سبب')))
         ->toBe(__('sanabel.volunteer.not_pending'))
-        ->and(t487Refusal(fn () => $registration->accept($staleRefused, userWithRole('executive_director'))))
+        ->and(t487Refusal(fn () => $registration->accept($staleRefused, userWithRole('board_director'))))
         ->toBe(__('sanabel.volunteer.not_pending'))
         ->and($accepted->fresh()->status)->toBe('accepted')
         ->and($accepted->fresh()->decision_reason_ar)->toBeNull()
@@ -402,12 +415,17 @@ it('verifies a sensitive skill only with an end date, and only by the data super
         ->and(t487Refusal(fn () => $registration->verifySkill($electric, $supervisor)))
         ->toBe(__('sanabel.volunteer.sensitive_needs_until'))
         ->and(t487Refusal(fn () => $registration->verifySkill($electric, $supervisor, now()->subDay()->toDateString())))
-        ->toBe(__('sanabel.volunteer.until_past'));
+        ->toBe(__('sanabel.volunteer.until_past'))
+        // T-493 — «التحقق من المؤهلات»: the evidence seen, in writing.
+        ->and(t487Refusal(fn () => $registration->verifySkill($electric, $supervisor, now()->addYear()->toDateString(), '  ')))
+        ->toBe(__('sanabel.volunteer.sensitive_needs_note'))
+        ->and($electric->fresh()->verified_at)->toBeNull();
 
     $registration->verifySkill($electric, $supervisor, now()->addYear()->toDateString(), 'شهادة مهنية');
     $registration->verifySkill($plumbing, $supervisor);
 
     expect($electric->fresh()->valid_until->toDateString())->toBe(now()->addYear()->toDateString())
+        ->and($electric->fresh()->verify_note_ar)->toBe('شهادة مهنية')
         ->and($plumbing->fresh()->verified_by)->toBe($supervisor->getKey())
         ->and($plumbing->fresh()->valid_until)->toBeNull();
 });
@@ -444,10 +462,10 @@ it('keeps the list from the delegate and the area supervisor, and the phone from
         ->assertCanSeeTableRecords([$volunteer])
         ->assertDontSee(__('filament-panels::resources/pages/create-record.title', ['label' => __('sanabel.volunteer.singular')]));
 
-    // The decisions on the view page follow the keys.
-    Livewire::actingAs(userWithRole('volunteer_path_officer'))
+    // The decisions on the view page follow the keys (T-493: the officer's).
+    Livewire::actingAs(userWithRole('volunteer_path_manager'))
         ->test(ViewVolunteer::class, ['record' => $volunteer->getKey()])
-        ->assertActionHidden('accept')->assertActionHidden('verifyPhone');
+        ->assertActionHidden('accept')->assertActionHidden('reject')->assertActionHidden('verifyPhone');
 
     Livewire::actingAs(userWithRole('data_supervisor'))
         ->test(ViewVolunteer::class, ['record' => $volunteer->getKey()])
@@ -455,7 +473,7 @@ it('keeps the list from the delegate and the area supervisor, and the phone from
         ->callAction('verifyPhone', ['note' => 'اتصلت'])
         ->assertHasNoActionErrors();
 
-    Livewire::actingAs(userWithRole('volunteer_path_manager'))
+    Livewire::actingAs(userWithRole('volunteer_path_officer'))
         ->test(ViewVolunteer::class, ['record' => $volunteer->getKey()])
         ->callAction('accept');
 
@@ -471,12 +489,13 @@ it('tells the right holders, with a number and never a name or a phone, and logs
 
     $told = AppNotification::where('template_key', 'volunteer_registered')->pluck('recipient_id')->unique();
 
-    expect($told)->toContain($manager->getKey())
+    // T-493 — the officer decides, so the officer is told; the manager is not.
+    expect($told)->toContain($officer->getKey())
         ->and($told)->toContain($supervisor->getKey())
-        ->and($told)->not->toContain($officer->getKey());
+        ->and($told)->not->toContain($manager->getKey());
 
     app(VolunteerRegistration::class)->verifyPhoneByCall($volunteer, $supervisor, 'تم');
-    app(VolunteerRegistration::class)->reject($volunteer->fresh(), $manager, 'لا تناسب الأيام');
+    app(VolunteerRegistration::class)->reject($volunteer->fresh(), $officer, 'لا تناسب الأيام');
 
     $toVolunteer = AppNotification::where('template_key', 'volunteer_rejected')->where('recipient_id', $volunteer->user_id)->first();
 
@@ -516,18 +535,25 @@ it("serves the volunteer's own page and links it from the account menu, and answ
     expect($volunteer->exists)->toBeTrue();
 });
 
-it('brings both roles and all four keys to a database that never had them', function () {
-    Permission::whereIn('key', ['manage_volunteering', 'decide_volunteering', 'review_volunteers', 'view_volunteers'])->delete();
+it('brings both roles and all five keys to a database that never had them', function () {
+    Permission::whereIn('key', ['manage_volunteering', 'decide_volunteering', 'review_volunteers', 'view_volunteers', 'approve_volunteering'])->delete();
     Role::whereIn('key', ['volunteer_path_manager', 'volunteer_path_officer'])->delete();
 
     $this->artisan('sanabel:permissions-add-missing')->assertSuccessful();
 
-    expect(userWithRole('volunteer_path_manager')->can_('decide_volunteering'))->toBeTrue()
+    // T-493 — the officer decides and runs the day; the manager approves.
+    expect(userWithRole('volunteer_path_manager')->can_('decide_volunteering'))->toBeFalse()
+        ->and(userWithRole('volunteer_path_manager')->can_('manage_volunteering'))->toBeFalse()
+        ->and(userWithRole('volunteer_path_manager')->can_('approve_volunteering'))->toBeTrue()
         ->and(userWithRole('volunteer_path_officer')->can_('manage_volunteering'))->toBeTrue()
-        ->and(userWithRole('volunteer_path_officer')->can_('decide_volunteering'))->toBeFalse()
+        ->and(userWithRole('volunteer_path_officer')->can_('decide_volunteering'))->toBeTrue()
+        ->and(userWithRole('volunteer_path_officer')->can_('approve_volunteering'))->toBeFalse()
         ->and(userWithRole('data_supervisor')->can_('review_volunteers'))->toBeTrue()
         ->and(userWithRole('operations_officer')->can_('view_volunteers'))->toBeTrue()
         ->and(userWithRole('executive_director')->can_('decide_volunteering'))->toBeTrue()
+        ->and(userWithRole('deputy_executive_director')->can_('decide_volunteering'))->toBeTrue()
+        ->and(userWithRole('executive_director')->can_('approve_volunteering'))->toBeTrue()
+        ->and(userWithRole('deputy_executive_director')->can_('approve_volunteering'))->toBeTrue()
         // The chairman holds every key through 'all', but not the data check.
         ->and(userWithRole('board_director')->can_('review_volunteers'))->toBeFalse()
         ->and(userWithRole('delegate')->can_('view_volunteers'))->toBeFalse()

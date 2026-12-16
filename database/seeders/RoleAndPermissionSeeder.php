@@ -243,7 +243,11 @@ class RoleAndPermissionSeeder extends Seeder
             // chairman and his deputy hold it through 'all'.
             'approve_ambassador_correction' => 'all',
             // T-487 — «المدير المختص» when the volunteer path's manager is absent (ت04).
+            // T-493 — ت04 names the executive director «عند غياب مدير المسار أو
+            // تجاوز سقف تفويضه», so the stand-in keeps deciding the volunteers
+            // and approves with the manager.
             'decide_volunteering' => 'all',
+            'approve_volunteering' => 'all',
         ],
 
         // Same powers, own account, own name on every action. The time-bounded
@@ -273,8 +277,9 @@ class RoleAndPermissionSeeder extends Seeder
             'view_impact_report' => 'all',
             // T-450
             'suspend_account' => 'all',
-            // T-487
+            // T-487, T-493
             'decide_volunteering' => 'all',
+            'approve_volunteering' => 'all',
         ],
 
         'deputy_area_supervisor' => [
@@ -430,14 +435,20 @@ class RoleAndPermissionSeeder extends Seeder
         /*
          | T-487 — the two titles ت04 names for the volunteer path, verbatim.
          | Neither opens a family file: an opportunity is a public place, never
-         | a household. The officer drafts and follows up; the manager accepts
-         | the volunteers and publishes. Both cover the whole governorate.
+         | a household. Both cover the whole governorate.
+         |
+         | T-493 — the association, 16 December: «يكون قبول ورفض المتطوعين
+         | والتشغيل اليومي ومتابعة الحملات والتكليفات من اختصاص مسؤول المسار،
+         | بينما مدير المسار يكون دوره إشرافي وتطويري ومتابعة المشاريع
+         | والشراكات والاعتمادات ضمن صلاحياته». The officer drafts, runs and
+         | decides; the manager reads the whole path and approves: publishing,
+         | and closing or cancelling what was published (ت04).
          */
         'volunteer_path_manager' => [
-            'manage_volunteering' => 'all', 'decide_volunteering' => 'all', 'view_volunteers' => 'all',
+            'approve_volunteering' => 'all', 'view_volunteers' => 'all',
         ],
         'volunteer_path_officer' => [
-            'manage_volunteering' => 'all', 'view_volunteers' => 'all',
+            'manage_volunteering' => 'all', 'decide_volunteering' => 'all', 'view_volunteers' => 'all',
         ],
     ];
 

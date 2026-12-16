@@ -20,6 +20,11 @@ use RuntimeException;
  *   · «مسؤول المسار التطوعي» drafts an opportunity, closes or cancels it, and
  *     records the hours; «مدير المسار التطوعي» publishes it and accepts or
  *     refuses each application (ت04);
+ *   · T-493 — 16 December: the officer accepts or refuses each application
+ *     (`decide_volunteering`), and the manager approves the publishing of an
+ *     opportunity (`approve_volunteering`), never one he drafted himself, and
+ *     closes or cancels a published one on the same terms (ت04, ت31); a
+ *     draft stays the officer's to cancel;
  *   · a seat is taken under a lock, never twice, and never by a volunteer
  *     already accepted for an overlapping time or without a sensitive skill
  *     verified to the opportunity's end (ق04);
@@ -34,10 +39,15 @@ class VolunteerOpportunities
 
     public function publish(VolunteerOpportunity $opportunity, User $by): void
     {
-        $this->authorise($by, 'decide_volunteering');
+        $this->authorise($by, 'approve_volunteering');
 
         if ($opportunity->status !== 'draft') {
             throw new RuntimeException(__('sanabel.volunteer_opportunity.not_draft'));
+        }
+
+        // T-493 — two hands: whoever drafted it does not publish it.
+        if ($opportunity->created_by !== null && $opportunity->created_by === $by->getKey()) {
+            throw new RuntimeException(__('sanabel.volunteer_opportunity.own_draft'));
         }
 
         if ($opportunity->hasStarted()) {
@@ -47,24 +57,38 @@ class VolunteerOpportunities
         $opportunity->forceFill(['status' => 'published', 'published_by' => $by->getKey(), 'published_at' => now()])->save();
     }
 
+    /**
+     * T-493 — ت04: the manager «يعتمد الإغلاق», and ت31 «بشرط عدم كونه منشئ
+     * طلب الإغلاق»: an approver, never the hand that drafted it.
+     */
     public function close(VolunteerOpportunity $opportunity, User $by): void
     {
-        $this->authorise($by, 'manage_volunteering');
+        $this->authorise($by, 'approve_volunteering');
 
         if ($opportunity->status !== 'published') {
             throw new RuntimeException(__('sanabel.volunteer_opportunity.not_published'));
         }
 
+        $this->notOwn($opportunity, $by);
+
         $opportunity->forceFill(['status' => 'closed'])->save();
     }
 
-    /** Cancelling tells every volunteer whose seat it was. */
+    /**
+     * Cancelling tells every volunteer whose seat it was. T-493 — a draft is
+     * the officer's to drop; a published one is the manager's «الإلغاء
+     * التشغيلي» (ت04), never by the hand that drafted it.
+     */
     public function cancel(VolunteerOpportunity $opportunity, User $by, string $reason): void
     {
-        $this->authorise($by, 'manage_volunteering');
-
         if (! in_array($opportunity->status, ['draft', 'published'], true)) {
             throw new RuntimeException(__('sanabel.volunteer_opportunity.cannot_cancel'));
+        }
+
+        $this->authorise($by, $opportunity->status === 'draft' ? 'manage_volunteering' : 'approve_volunteering');
+
+        if ($opportunity->status === 'published') {
+            $this->notOwn($opportunity, $by);
         }
 
         // Once it began, whoever came is owed their hours: it is closed, not cancelled.
@@ -364,6 +388,14 @@ class VolunteerOpportunities
             'ref' => $opportunity->getKey(),
             'due_date' => $opportunity->starts_at->format('Y-m-d H:i'),
         ] + $payload);
+    }
+
+    /** T-493 — two hands: whoever drafted an opportunity does not close or cancel it once published. */
+    private function notOwn(VolunteerOpportunity $opportunity, User $by): void
+    {
+        if ($opportunity->created_by !== null && $opportunity->created_by === $by->getKey()) {
+            throw new RuntimeException(__('sanabel.volunteer_opportunity.own_opportunity'));
+        }
     }
 
     private function authorise(User $by, string $key): void

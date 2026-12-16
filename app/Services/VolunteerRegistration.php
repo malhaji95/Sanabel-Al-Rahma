@@ -316,8 +316,10 @@ class VolunteerRegistration
     }
 
     /**
-     * ت04 — «مدير المسار التطوعي … يقبل المتطوعين». The profile is locked and
-     * read again, so two decisions on one request cannot both be taken.
+     * ت04 — «مدير المسار التطوعي … يقبل المتطوعين»; T-493, 16 December: «يكون
+     * قبول ورفض المتطوعين … من اختصاص مسؤول المسار» (`decide_volunteering`).
+     * The profile is locked and read again, so two decisions on one request
+     * cannot both be taken.
      */
     public function accept(Volunteer $volunteer, User $by): void
     {
@@ -384,12 +386,20 @@ class VolunteerRegistration
     {
         $this->authorise($by, 'review_volunteers');
 
-        if (blank($validUntil) && in_array($skill->skill, self::sensitiveSkills(), true)) {
+        $sensitive = in_array($skill->skill, self::sensitiveSkills(), true);
+
+        if (blank($validUntil) && $sensitive) {
             throw new RuntimeException(__('sanabel.volunteer.sensitive_needs_until'));
         }
 
         if (filled($validUntil) && now()->startOfDay()->greaterThan(Carbon::parse($validUntil))) {
             throw new RuntimeException(__('sanabel.volunteer.until_past'));
+        }
+
+        // T-493 — «التحقق من المؤهلات», 16 December; ت17: «تُطلب أدلة المهارات
+        // الحساسة». The evidence seen is written on the check itself.
+        if ($sensitive && self::clean($note) === null) {
+            throw new RuntimeException(__('sanabel.volunteer.sensitive_needs_note'));
         }
 
         $skill->forceFill([

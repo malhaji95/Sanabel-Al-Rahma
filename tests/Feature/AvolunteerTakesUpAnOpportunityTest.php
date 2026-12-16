@@ -59,7 +59,7 @@ function t489Volunteer(Region $village, string $phone = '0933123456', bool $acce
 
     if ($accept) {
         app(VolunteerRegistration::class)->verifyPhoneByCall($volunteer, userWithRole('data_supervisor'), 'تم');
-        app(VolunteerRegistration::class)->accept($volunteer->fresh(), userWithRole('volunteer_path_manager'));
+        app(VolunteerRegistration::class)->accept($volunteer->fresh(), userWithRole('volunteer_path_officer'));
     }
 
     return $volunteer->fresh();
@@ -140,7 +140,7 @@ it('lists only published opportunities yet to start, with no names, and hides th
     t489Opportunity($this->village, ['title_ar' => 'مسودة سرية'], 'draft');
     $past = t489Opportunity($this->village, ['title_ar' => 'فرصة بدأت']);
     $past->forceFill(['starts_at' => now()->subHour(), 'ends_at' => now()->addHour()])->saveQuietly();
-    $this->service->accept($this->service->apply($volunteer, $open), $this->manager);
+    $this->service->accept($this->service->apply($volunteer, $open), $this->officer);
 
     $this->get('/volunteers/opportunities')
         ->assertOk()
@@ -178,7 +178,7 @@ it('lets only an accepted volunteer with a verified phone apply, and applying tw
     expect(VolunteerApplication::count())->toBe(1)
         ->and($again->getKey())->toBe(VolunteerApplication::first()->getKey())
         ->and(AppNotification::where('template_key', 'volunteer_application_received')
-            ->where('recipient_id', $this->manager->getKey())->where('channel', 'in_app')->count())->toBe(1);
+            ->where('recipient_id', $this->officer->getKey())->where('channel', 'in_app')->count())->toBe(1);
 });
 
 it('refuses a second acceptance on the last seat', function () {
@@ -186,15 +186,15 @@ it('refuses a second acceptance on the last seat', function () {
     $first = $this->service->apply(t489Volunteer($this->village), $opportunity);
     $second = $this->service->apply(t489Volunteer($this->village, '0955222333'), $opportunity);
 
-    $this->service->accept($first, $this->manager);
+    $this->service->accept($first, $this->officer);
 
-    expect(t489Refusal(fn () => $this->service->accept($second, $this->manager)))
+    expect(t489Refusal(fn () => $this->service->accept($second, $this->officer)))
         ->toBe(__('sanabel.volunteer_opportunity.no_seat'))
         ->and($opportunity->acceptedCount())->toBe(1);
 
     // Withdrawing frees the seat.
     $this->service->withdraw($first->fresh(), $first->volunteer);
-    $this->service->accept($second->fresh(), $this->manager);
+    $this->service->accept($second->fresh(), $this->officer);
 
     expect($second->fresh()->status)->toBe('accepted')
         ->and(AppNotification::where('template_key', 'volunteer_application_withdrawn')
@@ -211,13 +211,13 @@ it('refuses an acceptance that overlaps another accepted time of the same volunt
         'title_ar' => 'نقل', 'starts_at' => $morning->ends_at, 'ends_at' => $morning->ends_at->copy()->addHours(2),
     ]);
 
-    $this->service->accept($this->service->apply($volunteer, $morning), $this->manager);
+    $this->service->accept($this->service->apply($volunteer, $morning), $this->officer);
 
-    expect(t489Refusal(fn () => $this->service->accept($this->service->apply($volunteer, $overlap), $this->manager)))
+    expect(t489Refusal(fn () => $this->service->accept($this->service->apply($volunteer, $overlap), $this->officer)))
         ->toBe(__('sanabel.volunteer_opportunity.overlaps'));
 
     // Back to back is not an overlap.
-    $this->service->accept($this->service->apply($volunteer, $after), $this->manager);
+    $this->service->accept($this->service->apply($volunteer, $after), $this->officer);
     expect($volunteer->applications()->where('status', 'accepted')->count())->toBe(2);
 });
 
@@ -229,30 +229,36 @@ it('refuses a sensitive skill unverified or expiring before the end, and gives t
     $skill = $volunteer->skills()->where('skill', 'كهرباء')->first();
     $message = __('sanabel.volunteer_opportunity.skill_not_verified', ['skill' => 'كهرباء']);
 
-    expect(t489Refusal(fn () => $this->service->accept($application, $this->manager)))->toBe($message);
+    expect(t489Refusal(fn () => $this->service->accept($application, $this->officer)))->toBe($message);
 
-    app(VolunteerRegistration::class)->verifySkill($skill, $this->supervisor, now()->addDay()->toDateString());
-    expect(t489Refusal(fn () => $this->service->accept($application->fresh(), $this->manager)))->toBe($message);
+    app(VolunteerRegistration::class)->verifySkill($skill, $this->supervisor, now()->addDay()->toDateString(), 'شهادة مهنية');
+    expect(t489Refusal(fn () => $this->service->accept($application->fresh(), $this->officer)))->toBe($message);
 
     $skill->fresh()->forceFill(['valid_until' => now()->addMonth()->toDateString()])->save();
-    $this->service->accept($application->fresh(), $this->manager);
+    $this->service->accept($application->fresh(), $this->officer);
 
     expect($application->fresh()->status)->toBe('accepted');
 });
 
-it('lets only the manager or a director decide an application, and a refusal carries its reason', function () {
+/*
+ | T-493 — 16 December: «يكون قبول ورفض المتطوعين … والتكليفات من اختصاص
+ | مسؤول المسار». The officer decides an application; the manager approves
+ | and no longer decides; the executive director and his deputy keep it as
+ | «المدير المختص» (ت04); the chairman through 'all'.
+ */
+it('lets only the officer, the directors standing in, or the chairman decide an application, and a refusal carries its reason', function () {
     $opportunity = t489Opportunity($this->village);
     $application = $this->service->apply(t489Volunteer($this->village), $opportunity);
 
-    foreach (['volunteer_path_officer', 'council', 'operations_officer', 'admin', 'data_supervisor'] as $role) {
+    foreach (['volunteer_path_manager', 'council', 'operations_officer', 'admin', 'data_supervisor'] as $role) {
         expect(t489Refusal(fn () => $this->service->accept($application, userWithRole($role))))
             ->toBe(__('sanabel.permissions.denied'), $role.' should not accept');
     }
 
-    expect(t489Refusal(fn () => $this->service->reject($application, $this->manager, '')))
+    expect(t489Refusal(fn () => $this->service->reject($application, $this->officer, '')))
         ->toBe(__('sanabel.volunteer_opportunity.reason_required'));
 
-    $this->service->reject($application, userWithRole('deputy_executive_director'), 'اكتمل الفريق');
+    $this->service->reject($application, userWithRole('board_director'), 'اكتمل الفريق');
 
     $notice = AppNotification::where('template_key', 'volunteer_application_rejected')->first();
     expect($application->fresh()->reason_ar)->toBe('اكتمل الفريق')
@@ -264,12 +270,13 @@ it('tells every accepted volunteer when the opportunity is cancelled', function 
     $opportunity = t489Opportunity($this->village);
     $accepted = $this->service->apply(t489Volunteer($this->village), $opportunity);
     $waiting = $this->service->apply(t489Volunteer($this->village, '0955222333'), $opportunity);
-    $this->service->accept($accepted, $this->manager);
+    $this->service->accept($accepted, $this->officer);
 
+    // T-493 — a published opportunity is cancelled by the manager (ت04).
     expect(t489Refusal(fn () => $this->service->cancel($opportunity, $this->manager, ' ')))
         ->toBe(__('sanabel.volunteer_opportunity.reason_required'));
 
-    $this->service->cancel($opportunity->fresh(), $this->officer, 'الطقس');
+    $this->service->cancel($opportunity->fresh(), $this->manager, 'الطقس');
 
     $told = AppNotification::where('template_key', 'volunteer_opportunity_cancelled')->pluck('recipient_id')->unique()->values()->all();
 
@@ -283,10 +290,10 @@ it('takes a decision on an application once, even from a copy read before it', f
     $application = $this->service->apply(t489Volunteer($this->village), $opportunity);
     $stale = $application->fresh();
 
-    $this->service->accept($application, $this->manager);
+    $this->service->accept($application, $this->officer);
 
     // The second hand still sees «pending»; the row it locks does not.
-    expect(t489Refusal(fn () => $this->service->reject($stale, userWithRole('executive_director'), 'سبب')))
+    expect(t489Refusal(fn () => $this->service->reject($stale, userWithRole('board_director'), 'سبب')))
         ->toBe(__('sanabel.volunteer_opportunity.not_pending'))
         ->and($application->fresh()->status)->toBe('accepted')
         ->and($application->fresh()->reason_ar)->toBeNull()
@@ -294,9 +301,9 @@ it('takes a decision on an application once, even from a copy read before it', f
 
     $other = $this->service->apply(t489Volunteer($this->village, '0955222333'), $opportunity);
     $staleOther = $other->fresh();
-    $this->service->reject($other, $this->manager, 'اكتمل الفريق');
+    $this->service->reject($other, $this->officer, 'اكتمل الفريق');
 
-    expect(t489Refusal(fn () => $this->service->reject($staleOther, $this->manager, 'سبب آخر')))
+    expect(t489Refusal(fn () => $this->service->reject($staleOther, $this->officer, 'سبب آخر')))
         ->toBe(__('sanabel.volunteer_opportunity.not_pending'))
         ->and($other->fresh()->reason_ar)->toBe('اكتمل الفريق');
 });
@@ -307,11 +314,11 @@ it('refuses to accept a withdrawn or a refused application', function () {
     $refused = $this->service->apply(t489Volunteer($this->village, '0955222333'), $opportunity);
 
     $this->service->withdraw($withdrawn, $withdrawn->volunteer);
-    $this->service->reject($refused, $this->manager, 'اكتمل الفريق');
+    $this->service->reject($refused, $this->officer, 'اكتمل الفريق');
 
-    expect(t489Refusal(fn () => $this->service->accept($withdrawn->fresh(), $this->manager)))
+    expect(t489Refusal(fn () => $this->service->accept($withdrawn->fresh(), $this->officer)))
         ->toBe(__('sanabel.volunteer_opportunity.not_pending'))
-        ->and(t489Refusal(fn () => $this->service->accept($refused->fresh(), $this->manager)))
+        ->and(t489Refusal(fn () => $this->service->accept($refused->fresh(), $this->officer)))
         ->toBe(__('sanabel.volunteer_opportunity.not_pending'))
         ->and($withdrawn->fresh()->status)->toBe('withdrawn')
         ->and($refused->fresh()->status)->toBe('rejected')
@@ -322,8 +329,8 @@ it('records no hours for a cancelled opportunity, and does not cancel one that b
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     $cancelled = t489Opportunity($this->village);
     $application = $this->service->apply(t489Volunteer($this->village), $cancelled);
-    $this->service->accept($application, $this->manager);
-    $this->service->cancel($cancelled->fresh(), $this->officer, 'الطقس');
+    $this->service->accept($application, $this->officer);
+    $this->service->cancel($cancelled->fresh(), $this->manager, 'الطقس');
 
     $began = t489Opportunity($this->village, ['title_ar' => 'توزيع', 'starts_at' => $cancelled->starts_at->copy()->subHour(), 'ends_at' => $cancelled->ends_at->copy()->subHour()]);
     $start = $cancelled->starts_at;
@@ -332,7 +339,7 @@ it('records no hours for a cancelled opportunity, and does not cancel one that b
     expect(t489Refusal(fn () => $this->service->recordHours($application->fresh(), $this->officer, $start, $start->copy()->addHours(2))))
         ->toBe(__('sanabel.volunteer_opportunity.hours_cancelled'))
         ->and(VolunteerHour::count())->toBe(0)
-        ->and(t489Refusal(fn () => $this->service->cancel($began->fresh(), $this->officer, 'تأخر')))
+        ->and(t489Refusal(fn () => $this->service->cancel($began->fresh(), $this->manager, 'تأخر')))
         ->toBe(__('sanabel.volunteer_opportunity.cannot_cancel_started'))
         ->and($began->fresh()->status)->toBe('published');
 
@@ -340,7 +347,7 @@ it('records no hours for a cancelled opportunity, and does not cancel one that b
         ->test(ApplicationsRelationManager::class, ['ownerRecord' => $cancelled->fresh(), 'pageClass' => ViewVolunteerOpportunity::class])
         ->assertTableActionHidden('recordHours', $application);
 
-    Livewire::actingAs($this->officer)
+    Livewire::actingAs($this->manager)
         ->test(ViewVolunteerOpportunity::class, ['record' => $began->getKey()])
         ->assertActionHidden('cancel')
         ->assertActionVisible('close');
@@ -349,9 +356,9 @@ it('records no hours for a cancelled opportunity, and does not cancel one that b
 it('records the hours once, after the start, inside the window, and never lets the recorder approve them', function () {
     $opportunity = t489Opportunity($this->village);
     $application = $this->service->apply(t489Volunteer($this->village), $opportunity);
-    $this->service->accept($application, $this->manager);
+    $this->service->accept($application, $this->officer);
     $other = $this->service->apply(t489Volunteer($this->village, '0955222333'), $opportunity);
-    $this->service->accept($other, $this->manager);
+    $this->service->accept($other, $this->officer);
     $start = $opportunity->starts_at;
 
     expect(t489Refusal(fn () => $this->service->recordHours($application->fresh(), $this->officer, $start, $start->copy()->addHours(3))))
@@ -402,7 +409,7 @@ it("shows the volunteer their own applications and approved hours, and nobody el
     $mine = t489Volunteer($this->village);
     $theirs = t489Volunteer($this->village, '0955222333');
     $application = $this->service->apply($mine, $opportunity);
-    $this->service->accept($application, $this->manager);
+    $this->service->accept($application, $this->officer);
     $other = t489Opportunity($this->village, ['title_ar' => 'فرصة غيري', 'starts_at' => now()->addDays(9), 'ends_at' => now()->addDays(9)->addHours(2)]);
     $theirApplication = $this->service->apply($theirs, $other);
 
@@ -430,7 +437,7 @@ it('keeps a region-scoped account to its own place, or to nothing', function () 
     $here = t489Opportunity($this->village);
     $there = t489Opportunity(placeIn($elsewhere, 'village'), ['title_ar' => 'هناك']);
     $application = $this->service->apply(t489Volunteer($this->village), $here);
-    $this->service->accept($application, $this->manager);
+    $this->service->accept($application, $this->officer);
     $this->travelTo($here->ends_at->copy()->addHour());
     $this->service->recordHours($application->fresh(), $this->officer, $here->starts_at, $here->starts_at->copy()->addHour());
 
@@ -461,7 +468,7 @@ it('tells with the opportunity number and time only, never a name or a phone', f
     $opportunity = t489Opportunity($this->village);
     $volunteer = t489Volunteer($this->village);
     $application = $this->service->apply($volunteer, $opportunity);
-    $this->service->accept($application, $this->manager);
+    $this->service->accept($application, $this->officer);
 
     $rows = AppNotification::where('template_key', 'like', 'volunteer_application_%')->get();
     $payloads = $rows->pluck('payload_json')->toJson(JSON_UNESCAPED_UNICODE);

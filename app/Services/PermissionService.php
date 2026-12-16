@@ -107,6 +107,17 @@ class PermissionService
          | no account quietly holds a step it was not named for.
          */
         'manage_volunteering', 'decide_volunteering', 'review_volunteers',
+        /*
+         | T-493 — the association, 16 December: «يكون قبول ورفض المتطوعين
+         | والتشغيل اليومي ومتابعة الحملات والتكليفات من اختصاص مسؤول المسار،
+         | بينما مدير المسار يكون دوره إشرافي وتطويري ومتابعة المشاريع
+         | والشراكات والاعتمادات ضمن صلاحياته». `decide_volunteering` went
+         | to the officer with the day-to-day; the manager's approvals —
+         | publishing an opportunity the officer drafted, and closing or
+         | cancelling a published one (ت04 «يقرر … الإلغاء التشغيلي ضمن
+         | تفويضه، ويعتمد الإغلاق») — are this key.
+         */
+        'approve_volunteering',
     ];
 
     /**

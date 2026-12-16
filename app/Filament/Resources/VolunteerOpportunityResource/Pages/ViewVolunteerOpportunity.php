@@ -11,7 +11,13 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use RuntimeException;
 
-/** T-489 — publish (the manager), close and cancel (the officer). */
+/**
+ * T-489 — publish (the manager), close and cancel (the officer).
+ *
+ * T-493 — a published opportunity is closed or cancelled by the manager
+ * (`approve_volunteering`), never by the hand that drafted it (ت04, ت31);
+ * a draft is still the officer's to cancel.
+ */
 class ViewVolunteerOpportunity extends ViewRecord
 {
     protected static string $resource = VolunteerOpportunityResource::class;
@@ -35,7 +41,7 @@ class ViewVolunteerOpportunity extends ViewRecord
             Actions\Action::make('close')
                 ->label(__('sanabel.volunteer_opportunity.close'))
                 ->icon('heroicon-o-lock-closed')
-                ->visible(fn (VolunteerOpportunity $record) => $record->status === 'published' && auth()->user()->can('manage', $record))
+                ->visible(fn (VolunteerOpportunity $record) => auth()->user()->can('close', $record))
                 ->requiresConfirmation()
                 ->action(fn (VolunteerOpportunity $record) => $this->attempt(
                     fn (VolunteerOpportunities $s) => $s->close($record, auth()->user()),
@@ -46,8 +52,7 @@ class ViewVolunteerOpportunity extends ViewRecord
                 ->label(__('sanabel.volunteer_opportunity.cancel'))
                 ->color('danger')
                 ->icon('heroicon-o-x-circle')
-                ->visible(fn (VolunteerOpportunity $record) => in_array($record->status, ['draft', 'published'], true)
-                    && ! $record->hasStarted() && auth()->user()->can('manage', $record))
+                ->visible(fn (VolunteerOpportunity $record) => ! $record->hasStarted() && auth()->user()->can('cancel', $record))
                 ->form([
                     Forms\Components\Textarea::make('reason')->label(__('sanabel.volunteer_opportunity.cancel_reason'))->required()->rows(3),
                 ])

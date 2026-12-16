@@ -50,7 +50,12 @@ class SkillsRelationManager extends RelationManager
                             ->label(__('sanabel.volunteer.valid_until'))
                             ->helperText(__('sanabel.volunteer.valid_until_help'))
                             ->minDate(now()->startOfDay()),
-                        Forms\Components\Textarea::make('note')->label(__('sanabel.volunteer.verify_note'))->rows(2),
+                        // T-493 — «التحقق من المؤهلات»: required for a sensitive skill.
+                        Forms\Components\Textarea::make('note')
+                            ->label(__('sanabel.volunteer.verify_note'))
+                            ->helperText(__('sanabel.volunteer.verify_note_help'))
+                            ->required(fn ($record) => $record instanceof VolunteerSkill && in_array($record->skill, VolunteerRegistration::sensitiveSkills(), true))
+                            ->rows(2),
                     ])
                     ->action(function (VolunteerSkill $s, array $data) {
                         try {
