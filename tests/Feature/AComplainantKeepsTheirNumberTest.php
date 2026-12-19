@@ -160,7 +160,9 @@ it('shows a confidential reporter only to the desk that holds the confidential k
         ->get(ComplaintResource::getUrl('edit', ['record' => $ticket]))
         ->assertNotFound();
 
-    $this->actingAs(userWithRole('deputy_executive_director'));
+    // T-499 — the oversight committee, which handles it (before: the deputy
+    // executive director, who no longer reaches a confidential report).
+    $this->actingAs(userWithRole('oversight_director'));
 
     Livewire::test(EditComplaint::class, ['record' => $ticket->getRouteKey()])
         ->assertSee('0912345678')
@@ -174,6 +176,7 @@ it('keeps a report the reporter names the executive director in from the executi
 
     $director = userWithRole('executive_director');
     $deputy = userWithRole('deputy_executive_director');
+    $oversight = userWithRole('oversight_director');
 
     deskTicket(Livewire::test(ContactDesk::class)->call('openDoor', 'secret'), [
         'category' => 'confidential',
@@ -192,15 +195,20 @@ it('keeps a report the reporter names the executive director in from the executi
         ->and($director->can('update', $ticket))->toBeFalse();
     $this->get(ComplaintResource::getUrl('edit', ['record' => $ticket]))->assertNotFound();
 
-    // The deputy has it, and is the one the late ticket wakes.
+    // T-499 — nor the deputy: a confidential report goes to oversight, which
+    // has it and is the one the late ticket wakes (before: the deputy).
     $this->actingAs($deputy);
+    expect(ComplaintResource::getEloquentQuery()->pluck('id')->all())->not->toContain($ticket->id);
+
+    $this->actingAs($oversight);
     expect(ComplaintResource::getEloquentQuery()->pluck('id')->all())->toContain($ticket->id);
 
     $ticket->forceFill(['created_at' => now()->subDays(30)])->saveQuietly();
     app(ComplaintEscalation::class)->run();
 
     expect(AppNotification::where('recipient_id', $director->id)->count())->toBe(0)
-        ->and(AppNotification::where('recipient_id', $deputy->id)->where('template_key', 'complaint_escalated')->exists())->toBeTrue();
+        ->and(AppNotification::where('recipient_id', $deputy->id)->count())->toBe(0)
+        ->and(AppNotification::where('recipient_id', $oversight->id)->where('template_key', 'complaint_escalated')->exists())->toBeTrue();
 });
 
 it('names nobody when no one active holds the office, and refuses an office it does not offer', function () {

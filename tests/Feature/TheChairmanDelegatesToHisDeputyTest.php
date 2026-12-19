@@ -241,7 +241,10 @@ it('is given and ended from the chairman\'s screen', function () {
 
 it('gives the deputy the chairman\'s reads and no write of his own', function () {
     $matrix = RoleAndPermissionSeeder::matrix(Permission::pluck('key')->all());
+    // T-499 — less the confidential reports: «ما بيوصلوا إلا للجنة الرقابة
+    // والتدقيق ولرئيس مجلس الأمناء»; he reads them under a delegation.
     $chairReads = array_intersect_key($matrix['board_director'], array_flip(PermissionService::READ_PERMISSIONS));
+    unset($chairReads['read_confidential_complaint']);
     $deputyRow = $matrix['deputy_board_director'];
 
     ksort($chairReads);
@@ -524,10 +527,10 @@ it('starts an empty start when it is saved, however long the form took', functio
 it('offers and gives no key the deputy\'s own role ceiling refuses', function () {
     app()->instance(PermissionService::class, new class extends PermissionService
     {
-        public static function ceilingRefuses(?string $roleKey, string $permissionKey): bool
+        public static function ceilingRefuses(?string $roleKey, string $permissionKey, bool $delegated = false): bool
         {
             return ($roleKey === 'deputy_board_director' && $permissionKey === 'approve_disbursement')
-                || parent::ceilingRefuses($roleKey, $permissionKey);
+                || parent::ceilingRefuses($roleKey, $permissionKey, $delegated);
         }
     });
 

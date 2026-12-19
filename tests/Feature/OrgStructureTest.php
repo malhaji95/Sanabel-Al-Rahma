@@ -67,7 +67,9 @@ it('lets the board and the oversight committee look at everything and write noth
         expect($user->isReadOnly())->toBeTrue();
 
         foreach (PermissionService::WRITE_PERMISSIONS as $write) {
-            expect($user->can_($write))->toBeFalse("{$key} must not hold {$write}");
+            // T-499 — the oversight committee's one write: it handles the
+            // confidential reports (PermissionService::READ_ONLY_MAY_HOLD).
+            expect($user->can_($write))->toBe(in_array($key, PermissionService::READ_ONLY_MAY_HOLD[$write] ?? [], true), "{$key} and {$write}");
         }
 
         expect($user->can_('view_full_case'))->toBeTrue()

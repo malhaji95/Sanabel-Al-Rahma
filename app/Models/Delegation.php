@@ -134,7 +134,7 @@ class Delegation extends Model
                         throw new DelegationRefused(__('sanabel.delegation.ungrantable'));
                     }
 
-                    if (app(PermissionService::class)::ceilingRefuses(self::HOLDER_ROLE, $key)) {
+                    if (app(PermissionService::class)::ceilingRefuses(self::HOLDER_ROLE, $key, delegated: true)) {
                         throw new DelegationRefused(__('sanabel.delegation.beyond_deputy'));
                     }
 
@@ -175,7 +175,7 @@ class Delegation extends Model
 
             if ($scope
                 && ! in_array($permission->key, self::UNDELEGABLE_KEYS, true)
-                && ! $service::ceilingRefuses(self::HOLDER_ROLE, $permission->key)) {
+                && ! $service::ceilingRefuses(self::HOLDER_ROLE, $permission->key, delegated: true)) {
                 $keys[$permission->key] = $scope;
             }
         }

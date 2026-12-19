@@ -13,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 
 /** T-33 — reference number, category, owner, status, resolution. Nothing more. */
 class ComplaintResource extends Resource
@@ -72,7 +73,9 @@ class ComplaintResource extends Resource
             || $user?->hasRole('council', 'board_director', 'deputy_board_director'))) {
             $query->where(fn (Builder $mine) => $mine
                 ->where('created_by', $user?->getKey())
-                ->orWhere('submitted_by', $user?->getKey()));
+                ->orWhere('submitted_by', $user?->getKey())
+                // T-499 — the oversight committee: the reports that go to it.
+                ->when($user?->can_('read_confidential_complaint'), fn (Builder $q) => $q->orWhere('is_confidential', true)));
         }
 
         // T-416 — and never a ticket about the person reading it.
@@ -82,13 +85,25 @@ class ComplaintResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
+            /*
+             | T-499 — issued by ComplaintService when the row is written
+             | (CreateComplaint), the CMP-… every other door gives; the form
+             | composed a random C-… of its own. Shown once there is one.
+             */
             Forms\Components\TextInput::make('reference_no')
                 ->label(__('sanabel.complaint.reference_no'))
-                ->disabled()->dehydrated()
-                ->default(fn () => 'C-'.now()->format('ymd').'-'.str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT)),
+                ->disabled()->dehydrated(false)
+                ->hiddenOn('create'),
 
-            Forms\Components\TextInput::make('subject_ar')->label(__('sanabel.complaint.subject'))->required(),
-            Forms\Components\Select::make('category')->label(__('sanabel.complaint.category'))->options(__('sanabel.complaint_category'))->required(),
+            /*
+             | T-499 — «نص الشكوى يلي كتبه المشتكي ما حدا بيقدر يعدله بعد
+             | الإرسال». Written once, on the create form; read-only after,
+             | and the model refuses a change by any other path.
+             */
+            Forms\Components\TextInput::make('subject_ar')->label(__('sanabel.complaint.subject'))->required()
+                ->disabledOn('edit'),
+            Forms\Components\Select::make('category')->label(__('sanabel.complaint.category'))->options(__('sanabel.complaint_category'))->required()
+                ->disabledOn('edit')->live(),
 
             // T-427 — «Triage»: set by the desk that takes the ticket in; the
             // escalation window reads it (ComplaintEscalation::dueWorkingDays).
@@ -98,7 +113,41 @@ class ComplaintResource extends Resource
                 ->in(array_keys(__('sanabel.complaint_priority')))
                 ->default('normal')->required(),
 
-            Forms\Components\Textarea::make('body_ar')->label(__('sanabel.complaint.body'))->columnSpanFull(),
+            Forms\Components\Textarea::make('body_ar')->label(__('sanabel.complaint.body'))->columnSpanFull()
+                ->disabledOn('edit'),
+
+            /*
+             | T-499 — «الشكوى بحق», chosen on the create form as on the
+             | contact desk, and read-only after. Against the executive
+             | director or his deputy, the ticket goes to oversight.
+             */
+            Forms\Components\Select::make('against_office')
+                ->label(__('sanabel.complaint.against_office'))
+                ->options(fn () => self::againstOptions())
+                ->in(Complaint::AGAINST_OFFICES)
+                ->default('none')
+                ->required(fn (string $operation) => $operation === 'create')
+                ->placeholder(__('sanabel.complaint.not_given'))
+                ->disabledOn('edit')
+                ->live(),
+
+            /*
+             | T-499 — the reporter's attachment, to whoever may act on this
+             | ticket, through the door that checks and writes the opening
+             | down (T-426, T-477). Never to the person it is about: the edit
+             | page refuses them.
+             */
+            Forms\Components\Placeholder::make('attachment_link')
+                ->label(__('sanabel.contact.attachment'))
+                ->content(fn (?Complaint $record) => new HtmlString(
+                    '<a href="'.e(route('family.document', $record->attachment_media_id)).'" target="_blank" rel="noopener" style="color: var(--primary-600, #2563eb);">'
+                    .e(__('sanabel.document.open')).'</a> · '
+                    .'<a href="'.e(route('family.document', ['media' => $record->attachment_media_id, 'download' => 1])).'" style="color: var(--primary-600, #2563eb);">'
+                    .e(__('sanabel.document.download')).'</a>'
+                ))
+                ->visible(fn (?Complaint $record) => $record?->attachment_media_id !== null
+                    && (bool) auth()->user()?->can('update', $record))
+                ->columnSpanFull(),
 
             /*
              | T-497 — «لم تصل الشكوى؟ تدخل ما عم تلاقي أي بيانات للمشتكي».
@@ -123,15 +172,22 @@ class ComplaintResource extends Resource
             Forms\Components\Select::make('against_user_id')
                 ->label(__('sanabel.complaint.against'))
                 ->options(fn () => User::pluck('name', 'id'))
-                ->searchable()->live(),
+                ->searchable()->live()
+                // T-499 — named at the door; the handler does not re-point it.
+                ->disabledOn('edit'),
 
-            // Rule 14 — the subject of a complaint is never offered as its owner.
+            /*
+             | Rule 14 — the subject of a complaint is never offered as its owner.
+             |
+             | T-499 — «قائمة «المسؤول» بتقتصر على المخولين بمعالجة الشكاوى،
+             | وما بتطلع فيها المناديب»: only those who may act on this ticket
+             | (ComplaintService::handlers), and the same list is the server's
+             | check, so an id typed into the request is refused.
+             */
             Forms\Components\Select::make('owner_id')
                 ->label(__('sanabel.complaint.owner'))
-                ->options(fn (Forms\Get $get) => User::when(
-                    $get('against_user_id'),
-                    fn ($q, $id) => $q->whereKeyNot($id)
-                )->pluck('name', 'id'))
+                ->options(fn (Forms\Get $get, ?Complaint $record) => self::ownerOptions($get, $record))
+                ->in(fn (Forms\Get $get, ?Complaint $record) => array_keys(self::ownerOptions($get, $record)))
                 ->searchable()
                 // T-427 — a ticket somebody is holding names who.
                 ->required(fn (Forms\Get $get, ?Complaint $record) => in_array($get('status'), Complaint::HELD_STATUSES, true)
@@ -171,6 +227,31 @@ class ComplaintResource extends Resource
                 ->hiddenOn('create')
                 ->columnSpanFull(),
         ])->columns(2);
+    }
+
+    /** T-499 — «الشكوى بحق», as the desk offers it. */
+    public static function againstOptions(): array
+    {
+        return collect(Complaint::AGAINST_OFFICES)
+            ->mapWithKeys(fn (string $office) => [$office => __('sanabel.complaint_against.'.$office)])
+            ->all();
+    }
+
+    /**
+     * T-499 — who may hold this ticket, id => name. On the create form, from
+     * what is chosen there; on a ticket, from the ticket as it was filed.
+     *
+     * @return array<int|string, string>
+     */
+    public static function ownerOptions(Forms\Get $get, ?Complaint $record): array
+    {
+        $service = app(ComplaintService::class);
+
+        $handlers = $record
+            ? $service->handlersOf($record)
+            : $service->handlers($get('category'), $get('against_office'), filled($get('against_user_id')) ? (int) $get('against_user_id') : null);
+
+        return $handlers->pluck('name', 'id')->all();
     }
 
     public static function table(Table $table): Table

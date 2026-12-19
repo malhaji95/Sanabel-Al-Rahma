@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ComplaintResource\Pages;
 
 use App\Filament\Resources\ComplaintResource;
 use App\Models\Complaint;
+use App\Services\ComplaintService;
 use App\Services\PermissionService;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -25,8 +26,23 @@ class CreateComplaint extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $user = auth()->user();
+        $service = app(ComplaintService::class);
 
-        if (($data['category'] ?? null) === Complaint::CONFIDENTIAL_CATEGORY
+        // T-499 — the CMP-… reference every door issues, when the row is written.
+        $data['reference_no'] = $service->issueReference();
+
+        /*
+         | T-499 — «الشكوى بحق» is stored on every filing, this one too, and
+         | against an office with one active holder it names him, as the
+         | contact desk does (ComplaintService::against).
+         */
+        [$office, $holder] = $service->against((string) ($data['against_office'] ?? ''));
+        $data['against_office'] = $office;
+        $data['against_user_id'] = $holder ?? ($data['against_user_id'] ?? null);
+
+        // T-499 — and a ticket that goes to oversight is filed, not decided,
+        // by a desk without its key, whatever kind was picked.
+        if (Complaint::goesToOversight($data['category'] ?? null, $office)
             && ! app(PermissionService::class)->has($user, 'handle_confidential_complaint')) {
             $data['status'] = 'new';
             $data['owner_id'] = null;

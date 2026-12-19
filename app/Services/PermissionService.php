@@ -164,7 +164,51 @@ class PermissionService
     public const ONLY_HELD_BY = [
         'suspend_account' => ['board_director', 'executive_director', 'deputy_executive_director'],
         'reactivate_account' => ['admin'],
+        /*
+         | T-499 — the association's promise of 19 December, after a
+         | confidential report on the executive director reached the executive
+         | director: «البلاغ السري والملاحظة الرقابية ما بيوصلوا إلا للجنة
+         | الرقابة والتدقيق ولرئيس مجلس الأمناء، وما بيشوفهن المدير التنفيذي
+         | ولا نائبه». The oversight committee and the chairman. Held in
+         | code, so a matrix edit, a break-glass grant or
+         | `sanabel:permissions-add-missing` gives them to nobody else. The
+         | chairman's deputy is not on the list: he uses them only while a
+         | delegation of the chairman's keys is open (ONLY_BY_DELEGATION).
+         */
+        'read_confidential_complaint' => self::CONFIDENTIAL_DESK,
+        'handle_confidential_complaint' => self::CONFIDENTIAL_DESK,
     ];
+
+    /** T-499 — who reads and handles a confidential report or oversight note. */
+    public const CONFIDENTIAL_DESK = ['oversight_director', 'board_director'];
+
+    /*
+     | T-499 — keys ONLY_HELD_BY refuses a role, which that role may still use
+     | through an open delegation of the chairman's keys (T-473), and by no
+     | other way: not its own row, a matrix edit or a break-glass grant.
+     */
+    public const ONLY_BY_DELEGATION = [
+        'read_confidential_complaint' => [Delegation::HOLDER_ROLE],
+        'handle_confidential_complaint' => [Delegation::HOLDER_ROLE],
+    ];
+
+    /*
+     | T-499 — the one write a read-only role may hold. «المعالج بيغير الحالة
+     | ويكتب المعالجة بس»: the oversight committee, read-only everywhere else,
+     | handles the reports that reach nobody but it and the chairman. Nothing
+     | else it is given writes, whatever the matrix says.
+     */
+    public const READ_ONLY_MAY_HOLD = [
+        'handle_confidential_complaint' => ['oversight_director'],
+    ];
+
+    /** T-499 — true when hard rule 1 refuses this role this key. */
+    public static function readOnlyRefuses(?Role $role, string $permissionKey): bool
+    {
+        return (bool) $role?->is_read_only
+            && in_array($permissionKey, self::WRITE_PERMISSIONS, true)
+            && ! in_array((string) $role->key, self::READ_ONLY_MAY_HOLD[$permissionKey] ?? [], true);
+    }
 
     /**
      * T-432 — «مع عدم منح هذه الأدوار صلاحيات تعديل ملفات الأسر أو تنفيذ
@@ -194,11 +238,14 @@ class PermissionService
     /**
      * T-448 — true when the role's ceiling leaves this key out, whatever grants it.
      * T-472 — or when the key is held by named roles only, and this is not one.
+     * T-499 — `$delegated` asks for a key held through an open delegation,
+     * which ONLY_BY_DELEGATION lets past ONLY_HELD_BY for the roles it names.
      */
-    public static function ceilingRefuses(?string $roleKey, string $permissionKey): bool
+    public static function ceilingRefuses(?string $roleKey, string $permissionKey, bool $delegated = false): bool
     {
         if (array_key_exists($permissionKey, self::ONLY_HELD_BY)
-            && ! in_array((string) $roleKey, self::ONLY_HELD_BY[$permissionKey], true)) {
+            && ! in_array((string) $roleKey, self::ONLY_HELD_BY[$permissionKey], true)
+            && ! ($delegated && in_array((string) $roleKey, self::ONLY_BY_DELEGATION[$permissionKey] ?? [], true))) {
             return true;
         }
 
@@ -235,12 +282,40 @@ class PermissionService
 
     public function has(?User $user, string $permissionKey): bool
     {
+        return $this->holds($user, $permissionKey)
+            || ($this->mayHold($user, $permissionKey) && $this->brokeGlassFor($user, $permissionKey));
+    }
+
+    /**
+     * T-499 — has() without break glass: what the account holds by its role
+     * or an open delegation. Asked of other people (who may own a ticket, who
+     * is woken for one), where leaning on somebody's glass would write down a
+     * use they never made.
+     */
+    public function holds(?User $user, string $permissionKey): bool
+    {
+        if ($this->mayHold($user, $permissionKey) && $this->permissionsFor($user)->has($permissionKey)) {
+            return true;
+        }
+
+        // T-473 — the chairman's keys his deputy holds while a delegation is
+        // open. Asked after the three refusals, as the glass is, so a
+        // delegation widens the deputy and lifts no hard rule. T-499 — the
+        // one widening: a key ONLY_BY_DELEGATION keeps for a delegation.
+        return $this->mayHold($user, $permissionKey, delegated: true)
+            && array_key_exists($permissionKey, $this->delegatedFor($user));
+    }
+
+    /** The refusals no grant of any kind lifts. */
+    private function mayHold(?User $user, string $permissionKey, bool $delegated = false): bool
+    {
         if (! $user || ! $user->is_active || ! $user->role) {
             return false;
         }
 
         // Hard rule 1 — council cannot write anything, whatever the pivot says.
-        if ($user->isReadOnly() && in_array($permissionKey, self::WRITE_PERMISSIONS, true)) {
+        // T-499 — less the one key READ_ONLY_MAY_HOLD names.
+        if (self::readOnlyRefuses($user->role, $permissionKey)) {
             return false;
         }
 
@@ -256,22 +331,11 @@ class PermissionService
         // whatever a matrix edit or a break-glass grant says. T-448 — and
         // read nothing past their own keys either. T-472 — and stopping an
         // account, or starting it again, is the named roles' alone.
-        if (self::ceilingRefuses($user->role->key, $permissionKey)) {
+        if (self::ceilingRefuses($user->role->key, $permissionKey, $delegated)) {
             return false;
         }
 
-        if ($this->permissionsFor($user)->has($permissionKey)) {
-            return true;
-        }
-
-        // T-473 — the chairman's keys his deputy holds while a delegation is
-        // open. Asked after the three refusals above, as the glass is, so a
-        // delegation widens the deputy and lifts no hard rule.
-        if (array_key_exists($permissionKey, $this->delegatedFor($user))) {
-            return true;
-        }
-
-        return $this->brokeGlassFor($user, $permissionKey);
+        return true;
     }
 
     /**
@@ -390,11 +454,16 @@ class PermissionService
 
     public function scopeFor(?User $user, string $permissionKey): ?string
     {
-        if (! $user?->role || self::ceilingRefuses($user->role->key, $permissionKey)) {
+        if (! $user?->role || self::ceilingRefuses($user->role->key, $permissionKey, delegated: true)) {
             return null;
         }
 
-        return $this->permissionsFor($user)->get($permissionKey)?->pivot?->scope
+        // T-499 — the role's own row only where the ceiling lets the row count.
+        $own = self::ceilingRefuses($user->role->key, $permissionKey)
+            ? null
+            : $this->permissionsFor($user)->get($permissionKey)?->pivot?->scope;
+
+        return $own
             // T-473 — a key held by delegation carries the chairman's scope.
             // Asked of has() only when delegated, so the hard rules still apply
             // and no break-glass use is written down for a scope question.
@@ -472,7 +541,7 @@ class PermissionService
      */
     public function grantedScope(Role $role, Permission $permission): ?string
     {
-        if ($role->is_read_only && in_array($permission->key, self::WRITE_PERMISSIONS, true)) {
+        if (self::readOnlyRefuses($role, $permission->key)) {
             return null;
         }
 

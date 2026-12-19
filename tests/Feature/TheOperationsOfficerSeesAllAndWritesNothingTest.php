@@ -54,8 +54,9 @@ it('holds the oversight keys less the confidential complaints, and no others', f
     // of this role rather than a coincidence of two lists.
     $oversight = Role::with('permissions')->where('key', 'oversight_director')->firstOrFail();
 
-    expect($oversight->permissions->pluck('key')->diff($role->permissions->pluck('key'))->values()->all())
-        ->toBe(['read_confidential_complaint']);
+    // T-499 — both confidential keys: the committee reads and handles them.
+    expect($oversight->permissions->pluck('key')->diff($role->permissions->pluck('key'))->sort()->values()->all())
+        ->toBe(['handle_confidential_complaint', 'read_confidential_complaint']);
 })->group('AUTH-01');
 
 it('refuses him every write, whatever the matrix says', function () {

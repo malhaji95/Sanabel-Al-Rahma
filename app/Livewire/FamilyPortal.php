@@ -59,8 +59,12 @@ class FamilyPortal extends Component
             attributes: ['reason' => __('sanabel.disbursement.dispute_receipt')],
         );
 
+        // T-499 — the confirmation carries the reference it promises.
         $this->run($id, fn (Disbursement $d) => app(DisbursementService::class)
-            ->disputeReceipt($d, auth()->user(), $this->reason), __('sanabel.disbursement.dispute_recorded'));
+            ->disputeReceipt($d, auth()->user(), $this->reason),
+            fn (Disbursement $d) => __('sanabel.disbursement.dispute_recorded', [
+                'ref' => (string) $d->complaint?->reference_no,
+            ]));
 
         $this->reason = '';
         $this->disputing = null;
@@ -116,7 +120,8 @@ class FamilyPortal extends Component
         $this->notice = __('sanabel.health_path.applied');
     }
 
-    private function run(int $id, callable $step, string $success): void
+    /** @param  string|\Closure(mixed): string  $success  the notice, or how to word it from the step's result */
+    private function run(int $id, callable $step, string|\Closure $success): void
     {
         $this->notice = $this->error = null;
 
@@ -131,14 +136,14 @@ class FamilyPortal extends Component
         }
 
         try {
-            $step($disbursement);
+            $result = $step($disbursement);
         } catch (\RuntimeException $e) {
             $this->error = $e->getMessage();
 
             return;
         }
 
-        $this->notice = $success;
+        $this->notice = $success instanceof \Closure ? $success($result) : $success;
     }
 
     public function render(): View

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Beneficiary;
+use App\Models\Complaint;
 use App\Models\Media;
 use App\Services\AuditTrail;
 use App\Services\MedicalAccess;
@@ -51,7 +52,26 @@ class FamilyDocumentController extends Controller
          | there, before any policy is asked and with nothing written: a 403
          | would confirm the file exists (T-360).
          */
-        abort_unless($media->owner instanceof Beneficiary, 404);
+        $owner = $media->owner;
+
+        abort_unless($owner instanceof Beneficiary || $owner instanceof Complaint, 404);
+
+        /*
+         | T-499 — a complaint's attachment is the reporter's, served by the
+         | same door to whoever may act on that ticket (ComplaintPolicy::update)
+         | and to nobody else: not a reader who only oversees, never the
+         | person it is about, never a desk without the confidential keys on
+         | a ticket that went to oversight.
+         */
+        if ($owner instanceof Complaint) {
+            if (! $user->can('update', $owner)) {
+                AuditTrail::refused($action, $media, $user, __('sanabel.permissions.denied'));
+
+                abort(403, __('sanabel.permissions.denied'));
+            }
+
+            return $this->serve($request, $media, $download, ['reference_no' => $owner->reference_no, 'kind' => $media->kind]);
+        }
 
         /*
          | T-429 — the paper is the family's, so the family's own policy is
@@ -78,6 +98,17 @@ class FamilyDocumentController extends Controller
             abort(403, __('sanabel.health.details_restricted'));
         }
 
+        return $this->serve($request, $media, $download, [
+            'file_number' => $owner->file_number,
+            'kind' => $media->kind,
+        ]);
+    }
+
+    /** Written down and handed out, once every check above has passed. */
+    private function serve(Request $request, Media $media, bool $download, array $context): RedirectResponse|StreamedResponse
+    {
+        $user = $request->user();
+
         // Nothing that has not cleared its checks is served, whoever asks.
         abort_unless($media->isServable(), 404);
 
@@ -85,11 +116,6 @@ class FamilyDocumentController extends Controller
 
         // A file streamed from here has to be there before it is written down.
         abort_if($request->boolean('download') && ! $disk->exists($media->storage_key), 404);
-
-        $context = [
-            'file_number' => $media->owner->file_number,
-            'kind' => $media->kind,
-        ];
 
         if ($download) {
             AuditTrail::downloaded($media, $user, $context);

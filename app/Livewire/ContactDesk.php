@@ -55,8 +55,11 @@ class ContactDesk extends Component
 
     public string $body = '';
 
-    /** T-497 — «المشكو منه»: an office from Complaint::NAMEABLE_OFFICES, or none. */
-    public string $against = '';
+    /**
+     * T-497 — «المشكو منه». T-499 — «الشكوى بحق», one of
+     * Complaint::AGAINST_OFFICES, «لا أحد محدد» unless the reporter picks.
+     */
+    public string $against = 'none';
 
     public $attachment = null;
 
@@ -110,7 +113,7 @@ class ContactDesk extends Component
             'email' => ['nullable', 'email', 'max:160'],
             'role' => ['required', 'string'],
             'category' => ['required', 'string'],
-            'against' => ['nullable', 'in:'.implode(',', Complaint::NAMEABLE_OFFICES)],
+            'against' => ['required', 'in:'.implode(',', Complaint::AGAINST_OFFICES)],
             'subject' => ['required', 'string', 'min:4', 'max:120'],
             'body' => ['required', 'string', 'min:10', 'max:4000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
@@ -121,7 +124,7 @@ class ContactDesk extends Component
             'email' => __('sanabel.contact.email'),
             'role' => __('sanabel.contact.role'),
             'category' => __('sanabel.contact.kind'),
-            'against' => __('sanabel.complaint.against'),
+            'against' => __('sanabel.complaint.against_office'),
             'subject' => __('sanabel.contact.subject'),
             'body' => __('sanabel.contact.body'),
             'attachment' => __('sanabel.contact.attachment'),
@@ -166,9 +169,28 @@ class ContactDesk extends Component
          | door opens already holding the two things it asks for.
          */
         $this->trackReference = $ticket->reference_no;
-        $this->trackContact = $this->phone !== '' ? $this->phone : $this->email;
+        /*
+         | T-499 — a signed-in reporter who typed no contact follows the ticket
+         | with the account's, which the ticket now keeps (ComplaintService::file).
+         */
+        $this->trackContact = $this->phone !== '' ? $this->phone
+            : ($this->email !== '' ? $this->email : $this->storedContact($ticket));
 
         $this->reset(['subject', 'body', 'attachment', 'consent', 'against']);
+    }
+
+    /** T-499 — the contact the ticket keeps, as the follow-up door asks it. */
+    private function storedContact(Complaint $ticket): string
+    {
+        if (filled($ticket->reporter_email)) {
+            return (string) $ticket->reporter_email;
+        }
+
+        try {
+            return (string) $ticket->reporter_phone_encrypted;
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     /** T-497 — the form again, for another request. */
@@ -287,8 +309,8 @@ class ContactDesk extends Component
             // T-486 — an ambassador's objection is filed from their own page.
             'categories' => array_diff_key(__('sanabel.complaint_category'), [Complaint::AMBASSADOR_POINTS_CATEGORY => true]),
             'roles' => __('sanabel.complaint_role'),
-            'offices' => collect(Complaint::NAMEABLE_OFFICES)
-                ->mapWithKeys(fn (string $office) => [$office => __('sanabel.role_names.'.$office)])
+            'offices' => collect(Complaint::AGAINST_OFFICES)
+                ->mapWithKeys(fn (string $office) => [$office => __('sanabel.complaint_against.'.$office)])
                 ->all(),
             'channels' => $this->channels(),
             // T-122 — the words under the desk are rows the association edits.

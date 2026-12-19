@@ -6,6 +6,7 @@ use App\Filament\Resources\ComplaintResource\Pages\EditComplaint;
 use App\Models\AuditLog;
 use App\Models\Complaint;
 use App\Models\CorrectiveAction;
+use App\Models\Delegation;
 use App\Models\Media;
 use App\Models\Setting;
 use App\Services\AnonymiseService;
@@ -432,10 +433,18 @@ it('brings back no confidential ticket\'s rows to a desk that may not handle con
 
     expect($ticket->is_confidential)->toBeTrue();
 
-    $desk = userWithRole('data_manager');
-    foreach (['manage_users', 'handle_complaint', 'read_confidential_complaint'] as $key) {
-        grantPermission($desk, $key);
-    }
+    // T-499 — the reading key is the confidential desk's alone
+    // (PermissionService::ONLY_HELD_BY), so the chairman's deputy stands in,
+    // under a delegation narrowed to these keys (ONLY_BY_DELEGATION).
+    $chairman = userWithRole('board_director');
+    $desk = userWithRole('deputy_board_director');
+    $delegate = function (array $keys) use ($chairman, $desk) {
+        Delegation::create([
+            'user_id' => $desk->id, 'granted_by' => $chairman->id, 'permission_keys' => $keys,
+            'reason_ar' => 'سفر رئيس مجلس الأمناء', 'starts_at' => now(), 'expires_at' => now()->addDays(7),
+        ]);
+    };
+    $delegate(['manage_users', 'handle_complaint', 'read_confidential_complaint']);
     $this->actingAs($desk->fresh());
 
     expect(AuditLogResource::hidesReporter($created))->toBeTrue();
@@ -446,7 +455,7 @@ it('brings back no confidential ticket\'s rows to a desk that may not handle con
         ->assertCanNotSeeTableRecords([$created, $attached]);
 
     // The desk that may handle it still may ask.
-    grantPermission($desk, 'handle_confidential_complaint');
+    $delegate(['handle_confidential_complaint']);
     $this->actingAs($desk->fresh());
 
     Livewire::test(ListAuditLogs::class)

@@ -10,9 +10,14 @@ class ComplaintPolicy
 {
     use DeniesReadOnlyRoles;
 
+    /*
+     | T-499 — and the oversight committee, which handles the reports that
+     | reach nobody but it and the chairman, and holds neither complaint key
+     | of the general desk.
+     */
     public function viewAny(User $user): bool
     {
-        return $this->opensScreen($user, 'handle_complaint', 'file_complaint');
+        return $this->opensScreen($user, 'handle_complaint', 'file_complaint', 'read_confidential_complaint');
     }
 
     /*
@@ -27,8 +32,15 @@ class ComplaintPolicy
             return false;
         }
 
-        if ($model->is_confidential && ! $user->can_('read_confidential_complaint')) {
-            return false;
+        if ($model->is_confidential) {
+            /*
+             | T-499 — a confidential report, an oversight note, or a
+             | complaint against the executive director or his deputy is read
+             | by the holders of the reading key — the oversight committee and
+             | the chairman (PermissionService::ONLY_HELD_BY) — and by nobody
+             | else, whatever else they hold.
+             */
+            return $user->can_('read_confidential_complaint');
         }
 
         /*
@@ -53,11 +65,24 @@ class ComplaintPolicy
      | confidential one. Latent while only the two directors hold all three;
      | a wall that depends on who happens to be seated is not one.
      */
+    /*
+     | T-499 — a ticket that goes to oversight asks the confidential keys and
+     | not the general desk's: the oversight committee handles it, read-only
+     | everywhere else (PermissionService::READ_ONLY_MAY_HOLD), and holds no
+     | `handle_complaint`. has() applies hard rule 1 with its one exception.
+     */
     private function mayActOn(User $user, Complaint $model): bool
     {
-        return ! $model->isAbout($user)
-            && $this->canWrite($user, 'handle_complaint')
-            && (! $model->is_confidential || $this->canWrite($user, 'handle_confidential_complaint'));
+        if ($model->isAbout($user)) {
+            return false;
+        }
+
+        if ($model->is_confidential) {
+            return $this->permissions()->has($user, 'handle_confidential_complaint')
+                && $this->permissions()->has($user, 'read_confidential_complaint');
+        }
+
+        return $this->canWrite($user, 'handle_complaint');
     }
 
     public function create(User $user): bool

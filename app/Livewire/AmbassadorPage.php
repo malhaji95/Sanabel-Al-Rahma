@@ -102,6 +102,8 @@ class AmbassadorPage extends Component
             'subject_ar' => __('sanabel.ambassador_points.objection_subject', ['month' => $this->objectionMonth]),
             'body_ar' => $this->objectionBody,
             'category' => Complaint::AMBASSADOR_POINTS_CATEGORY,
+            // T-499 — about the points, not a person: «لا أحد محدد».
+            'against_office' => 'none',
         ], null, auth()->user());
 
         $this->objectionBody = '';

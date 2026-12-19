@@ -60,7 +60,9 @@ it('opens a numbered complaint when the family says it did not', function () {
     expect($payment->status)->toBe('disputed')
         ->and($payment->dispute_reason_ar)->not->toBeEmpty()
         ->and($payment->complaint_id)->not->toBeNull()
-        ->and(Complaint::find($payment->complaint_id)->reference_no)->toStartWith('CMP-');
+        ->and(Complaint::find($payment->complaint_id)->reference_no)->toStartWith('CMP-')
+        // T-499 — «الشكوى بحق»: about the transfer, «لا أحد محدد».
+        ->and(Complaint::find($payment->complaint_id)->against_office)->toBe('none');
 });
 
 it('lets nobody else answer for a family', function () {
@@ -165,7 +167,11 @@ it('answers from the page, both ways', function () {
         ->test(FamilyPortal::class)
         ->set('reason', 'لم يصلني شيء حتى اليوم')
         ->call('dispute', $second->id)
-        ->assertSet('notice', __('sanabel.disbursement.dispute_recorded'));
+        // T-499 — with the reference it promises.
+        ->assertSet('notice', __('sanabel.disbursement.dispute_recorded', [
+            'ref' => $second->refresh()->complaint->reference_no,
+        ]))
+        ->assertSee($second->complaint->reference_no);
 
     expect($second->refresh()->status)->toBe('disputed');
 });

@@ -326,7 +326,9 @@ it('accepts an objection inside thirty days of the month’s end, and refuses it
 
     $complaint = Complaint::first();
     expect($complaint->category)->toBe('ambassador_points')
-        ->and($complaint->submitted_by)->toBe($this->person->getKey());
+        ->and($complaint->submitted_by)->toBe($this->person->getKey())
+        // T-499 — «الشكوى بحق»: about the points, «لا أحد محدد».
+        ->and($complaint->against_office)->toBe('none');
 
     Carbon::setTestNow('2026-05-01 00:30:00');
 

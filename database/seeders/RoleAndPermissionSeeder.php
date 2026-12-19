@@ -170,7 +170,10 @@ class RoleAndPermissionSeeder extends Seeder
         'deputy_board_director' => [
             'view_full_case' => 'all', 'view_masked_case' => 'all',
             'search_by_national_id' => 'all', 'browse_job_market' => 'all', 'view_reports' => 'all',
-            'read_confidential_complaint' => 'all', 'view_impact_report' => 'all',
+            // T-499 — not the confidential reports: «ما بيوصلوا إلا للجنة
+            // الرقابة والتدقيق ولرئيس مجلس الأمناء». He reads and handles them
+            // under a delegation, as he uses the chairman's other keys.
+            'view_impact_report' => 'all',
             // T-487 — the volunteer directory the chairman reads.
             'view_volunteers' => 'all',
         ],
@@ -183,13 +186,13 @@ class RoleAndPermissionSeeder extends Seeder
             'handle_complaint' => 'all', 'manage_campaigns' => 'all', 'approve_content' => 'all',
             'approve_disbursement' => 'all',
             /*
-             | T-257 — «يجب أن يفرض الخادم فصلًا في الصلاحيات يمنع الدعم
-             | العام من قراءة محتوى البلاغ أو مرفقاته», 5 November. Its own
-             | key, held by few: the general desk holds `handle_complaint`
-             | and must not reach these at all.
+             | T-257 gave this office both confidential keys. T-499 — 19
+             | December, after a report on the executive director reached him:
+             | «البلاغ السري والملاحظة الرقابية ما بيوصلوا إلا للجنة الرقابة
+             | والتدقيق ولرئيس مجلس الأمناء، وما بيشوفهن المدير التنفيذي ولا
+             | نائبه». Neither key is here, and PermissionService::ONLY_HELD_BY
+             | refuses them to this office whatever a later edit says.
              */
-            'read_confidential_complaint' => 'all',
-            'handle_confidential_complaint' => 'all',
             // T-145 — the health path: the cards and the askings before them.
             'issue_referral' => 'all',
             /*
@@ -260,9 +263,7 @@ class RoleAndPermissionSeeder extends Seeder
             'approve_disbursement' => 'all', 'manage_distribution' => 'all',
             // T-488 — the third hand on an ambassador's points.
             'approve_ambassador_correction' => 'all',
-            // T-257 — the deputy holds the role, so the deputy holds the desk.
-            'read_confidential_complaint' => 'all',
-            'handle_confidential_complaint' => 'all',
+            // T-499 — and neither confidential key, as the director (above).
             'file_complaint' => 'own', 'view_reports' => 'all',
             // 13 Oct 2026 — the authorised became four: both directors and
             // both deputies.
@@ -316,13 +317,15 @@ class RoleAndPermissionSeeder extends Seeder
             'search_by_national_id' => 'all', 'view_reports' => 'all',
             /*
              | T-257 — the oversight committee reads the confidential
-             | reports, because they are the reason that path exists. The
-             | reading key only: `is_read_only` refuses every write
-             | whatever the matrix says, so acting on a report is the
-             | executive's and reading it is theirs. Two keys, because
-             | they are two different acts.
+             | reports, because they are the reason that path exists.
+             |
+             | T-499 — and handles them, with the chairman and nobody else:
+             | «ما بيوصلوا إلا للجنة الرقابة والتدقيق ولرئيس مجلس الأمناء …
+             | والمعالج بيغير الحالة ويكتب المعالجة بس». The one write this
+             | read-only role holds (PermissionService::READ_ONLY_MAY_HOLD).
              */
             'read_confidential_complaint' => 'all',
+            'handle_confidential_complaint' => 'all',
         ],
 
         /*

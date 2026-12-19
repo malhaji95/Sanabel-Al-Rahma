@@ -91,7 +91,9 @@ it('walls a confidential report off from the general desk', function () {
     expect($report->is_confidential)->toBeTrue()
         // A desk without the reading key does not get the row at all.
         ->and(Complaint::query()->readableBy(userWithRole('case_officer'))->count())->toBe(0)
-        ->and(Complaint::query()->readableBy(userWithRole('executive_director'))->count())->toBe(1);
+        // T-499 — the oversight committee and the chairman, not the executive director.
+        ->and(Complaint::query()->readableBy(userWithRole('executive_director'))->count())->toBe(0)
+        ->and(Complaint::query()->readableBy(userWithRole('oversight_director'))->count())->toBe(1);
 });
 
 it('follows a ticket with its reference and the contact it was opened with', function () {

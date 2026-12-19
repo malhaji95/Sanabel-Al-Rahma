@@ -87,6 +87,14 @@ it('strikes every write off a role that only looks', function () {
         $role = Role::with('permissions')->where('key', $key)->first();
 
         foreach (Permission::whereIn('key', PermissionService::WRITE_PERMISSIONS)->get() as $write) {
+            // T-499 — less the one write the oversight committee holds: it
+            // handles the confidential reports (READ_ONLY_MAY_HOLD).
+            if (in_array($key, PermissionService::READ_ONLY_MAY_HOLD[$write->key] ?? [], true)) {
+                expect($page->grant($role, $write))->toBe('all');
+
+                continue;
+            }
+
             expect($page->grant($role, $write))->toBeNull("{$key} must show no {$write->key}");
         }
 

@@ -115,6 +115,19 @@ class ComplaintEscalation
             $desk = array_values(array_diff($above, [$subject]));
 
             /*
+             | T-499 — a ticket that goes to oversight wakes only those who may
+             | handle it — the oversight committee and the chairman
+             | (ComplaintService::handlersOf) — never the general desk above,
+             | and never anybody who holds the office it is against. Its owner
+             | too, if the owner is no longer one of them.
+             */
+            if ($complaint->is_confidential || in_array($complaint->against_office, Complaint::OVERSIGHT_OFFICES, true)) {
+                $allowed = app(ComplaintService::class)->handlersOf($complaint)->modelKeys();
+                $owner = array_values(array_intersect($owner, $allowed));
+                $desk = array_values(array_diff($allowed, $owner));
+            }
+
+            /*
              | Addressed to nobody is worse than not sent at all (T-95). The
              | row is left unstamped, so it is chased the day the association
              | names somebody rather than passed over for good.

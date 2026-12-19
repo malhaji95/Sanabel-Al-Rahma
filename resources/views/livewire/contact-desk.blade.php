@@ -202,15 +202,14 @@
                     @error('category') <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
 
-                {{-- T-497 — «المشكو منه», by office: a complaint about the
-                     executive director never reaches the executive director. --}}
+                {{-- T-497 — «المشكو منه», by office. T-499 — «الشكوى بحق»: against
+                     the executive director or his deputy it goes to oversight
+                     and the chairman, and never reaches the office it is about. --}}
                 <div>
                     <label class="field-label" for="c-against">
-                        {{ __('sanabel.complaint.against') }}
-                        <span class="font-normal" style="color: var(--text-muted);">{{ __('sanabel.optional') }}</span>
+                        {{ __('sanabel.complaint.against_office') }}
                     </label>
                     <select id="c-against" wire:model="against" class="field">
-                        <option value="">{{ __('sanabel.contact.against_nobody') }}</option>
                         @foreach ($offices as $key => $label)
                             <option value="{{ $key }}">{{ $label }}</option>
                         @endforeach

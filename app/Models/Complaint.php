@@ -45,6 +45,36 @@ class Complaint extends Model
      */
     public const NAMEABLE_OFFICES = ['executive_director', 'deputy_executive_director'];
 
+    /*
+     | T-499 — «بنضيف خيار «الشكوى بحق» وقت تقديم الشكوى، وإذا كانت بحق
+     | المدير التنفيذي أو نائبه بتروح تلقائيا للرقابة ورئيس المجلس وما بتوصل
+     | للشخص المشكو منه أبدا», the association, 19 December. The choices, in
+     | the order the desk offers them; stored in `against_office` on every
+     | filing. A row filed before T-499 has none.
+     */
+    public const AGAINST_OFFICES = [
+        'none', 'executive_director', 'deputy_executive_director', 'staff', 'delegate', 'other',
+    ];
+
+    /** T-499 — the offices a complaint against which goes to oversight: these are role keys. */
+    public const OVERSIGHT_OFFICES = self::NAMEABLE_OFFICES;
+
+    /*
+     | T-499 — «نص الشكوى يلي كتبه المشتكي ما حدا بيقدر يعدله بعد الإرسال».
+     | What the reporter wrote and who they are: refused on any save after
+     | the row is written, except a system correction (asSystem). The wall
+     | (`is_confidential`) and the reference are held with them: a desk that
+     | could lower the one or rename the other would undo the routing.
+     */
+    public const REPORTER_COLUMNS = [
+        'reference_no', 'submitted_by', 'subject_ar', 'body_ar', 'category', 'attachment_media_id',
+        'reporter_name_ar', 'reporter_phone_encrypted', 'reporter_phone_hash', 'reporter_email', 'reporter_role',
+        'against_office', 'is_confidential',
+    ];
+
+    /** T-499 — set while a system correction runs (asSystem). */
+    private static int $systemWrites = 0;
+
     /**
      * T-257 — their six, mapped onto the four that existed plus the two
      * that did not. «مسندة» is their «قيد المراجعة»: a ticket somebody is
@@ -100,13 +130,48 @@ class Complaint extends Model
         'reporter_email', 'reporter_role', 'is_confidential', 'attachment_media_id',
         // T-319 — the appeal and the desk it came back from.
         'appealed_at', 'appeal_reason_ar', 'appealed_from_owner_id',
+        // T-499
+        'against_office',
     ];
 
     protected $casts = [
         'reporter_phone_encrypted' => 'encrypted',
         'is_confidential' => 'boolean',
         'appealed_at' => 'datetime',
+        'status_changed_at' => 'datetime',
     ];
+
+    /**
+     * T-499 — a write the system makes to what the reporter wrote: the
+     * attachment stored in the filing's own transaction, and a correction
+     * (`sanabel:complaint-against`). Nothing a screen reaches.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    public static function asSystem(callable $write): mixed
+    {
+        self::$systemWrites++;
+
+        try {
+            return $write();
+        } finally {
+            self::$systemWrites--;
+        }
+    }
+
+    /**
+     * T-499 — a confidential report, an oversight note, or a complaint
+     * against the executive director or his deputy: each goes to oversight,
+     * whatever kind the reporter picked.
+     */
+    public static function goesToOversight(?string $category, ?string $againstOffice): bool
+    {
+        return $category === self::CONFIDENTIAL_CATEGORY
+            || in_array($againstOffice, self::OVERSIGHT_OFFICES, true);
+    }
 
     protected $hidden = ['reporter_phone_encrypted', 'reporter_phone_hash'];
 
@@ -292,16 +357,41 @@ class Complaint extends Model
             return $query;
         }
 
-        return $query->where(fn (Builder $q) => $q
+        $query->where(fn (Builder $q) => $q
             ->whereNull('against_user_id')
             ->orWhere('against_user_id', '<>', $user->getKey()));
+
+        /*
+         | T-499 — «وما بتوصل للشخص المشكو منه أبدا»: a complaint against an
+         | office is about everybody who holds it, not only the one holder
+         | `against_user_id` could name. A vacant office, or one held by two,
+         | named nobody and the complaint reached them all.
+         */
+        $office = $user->role?->key;
+
+        if (in_array($office, self::OVERSIGHT_OFFICES, true)) {
+            $query->where(fn (Builder $q) => $q
+                ->whereNull('against_office')
+                ->orWhere('against_office', '<>', $office));
+        }
+
+        return $query;
     }
 
-    /** T-416 — whether this ticket is about that person. */
+    /** T-416 — whether this ticket is about that person. T-499 — or about the office they hold. */
     public function isAbout(?User $user): bool
     {
-        return $user !== null
-            && $this->against_user_id !== null
+        if ($user === null) {
+            return false;
+        }
+
+        if ($this->against_office !== null
+            && in_array($this->against_office, self::OVERSIGHT_OFFICES, true)
+            && $user->role?->key === $this->against_office) {
+            return true;
+        }
+
+        return $this->against_user_id !== null
             && (int) $this->against_user_id === (int) $user->getKey();
     }
 
@@ -354,6 +444,16 @@ class Complaint extends Model
     protected static function booted(): void
     {
         static::saving(function (self $m) {
+            /*
+             | T-499 — «نص الشكوى يلي كتبه المشتكي ما حدا بيقدر يعدله بعد
+             | الإرسال». The handler moves the status, the owner and the
+             | priority and writes the handling; what the reporter wrote stays
+             | as they sent it, by any path but a system correction.
+             */
+            if ($m->exists && self::$systemWrites === 0 && $m->isDirty(self::REPORTER_COLUMNS)) {
+                throw new \RuntimeException(__('sanabel.complaints.reporter_text_locked'));
+            }
+
             /** Rule 14 — a complaint is never assigned to the person it is about. */
             // T-422 — compared as numbers: a form posts the id as a string,
             // and «5» against 5 under === let the subject become the owner.
@@ -393,7 +493,19 @@ class Complaint extends Model
                     && $m->getOriginal('appealed_at') === null
                     && $m->isDirty('appealed_at') && $m->appealed_at !== null;
 
-                if (! $isAppeal && ! in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
+                /*
+                 | T-499 — and a system correction that releases an owner who
+                 | may no longer handle a held ticket hands it back as new
+                 | (ComplaintService::releaseIfBarred), so a held ticket still
+                 | names its holder. Under asSystem only, the owner cleared in
+                 | the same save.
+                 */
+                $isRelease = self::$systemWrites > 0
+                    && in_array($from, self::HELD_STATUSES, true)
+                    && $to === 'new'
+                    && $m->isDirty('owner_id') && ! $m->owner_id;
+
+                if (! $isAppeal && ! $isRelease && ! in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
                     throw new \RuntimeException(__('sanabel.complaints.transition_refused', [
                         'from' => __('sanabel.complaint_status.'.$from),
                         'to' => __('sanabel.complaint_status.'.$to),
@@ -456,9 +568,26 @@ class Complaint extends Model
                 throw new \RuntimeException(__('sanabel.complaints.decision_text_required'));
             }
 
+            /*
+             | T-499 — nor to anybody who holds the office it is against: the
+             | owner list leaves them out, and this holds whatever wrote it.
+             */
+            if ($m->isDirty('owner_id') && $m->owner_id
+                && in_array($m->against_office, self::OVERSIGHT_OFFICES, true)
+                && User::query()->whereKey($m->owner_id)->whereHas('role', fn ($q) => $q->where('key', $m->against_office))->exists()) {
+                throw new \RuntimeException(__('sanabel.complaints.owner_conflict'));
+            }
+
             // T-257 — choosing the confidential kind is choosing the wall.
-            if ($m->category === self::CONFIDENTIAL_CATEGORY) {
+            // T-499 — and so is a complaint against the executive director
+            // or his deputy, whatever kind was picked. Never lowered here.
+            if (self::goesToOversight($m->category, $m->against_office)) {
                 $m->is_confidential = true;
+            }
+
+            // T-499 — «آخر تحديث» on the reporter's list is the status's.
+            if ($m->isDirty('status')) {
+                $m->status_changed_at = now();
             }
         });
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Complaint;
+use App\Models\Delegation;
 use App\Services\ComplaintService;
 
 /*
@@ -26,9 +27,19 @@ beforeEach(function () {
     expect($this->ticket->is_confidential)->toBeTrue();
 
     // Reads confidential reports and handles ordinary ones, and no more.
-    $this->reader = userWithRole('case_officer');
-    grantPermission($this->reader, 'handle_complaint');
-    grantPermission($this->reader, 'read_confidential_complaint');
+    // T-499 — the reading key is held by the confidential desk alone
+    // (PermissionService::ONLY_HELD_BY); the chairman's deputy uses it only
+    // under a delegation (ONLY_BY_DELEGATION), here narrowed to those two.
+    $this->chairman = userWithRole('board_director');
+    $this->reader = userWithRole('deputy_board_director');
+    $this->delegate = function (array $keys) {
+        Delegation::create([
+            'user_id' => $this->reader->id, 'granted_by' => $this->chairman->id, 'permission_keys' => $keys,
+            'reason_ar' => 'سفر رئيس مجلس الأمناء', 'starts_at' => now(), 'expires_at' => now()->addDays(7),
+        ]);
+        $this->reader->forgetGrants();
+    };
+    ($this->delegate)(['handle_complaint', 'read_confidential_complaint']);
 });
 
 it('lets the reader read a confidential report but not act on it', function () {
@@ -38,9 +49,9 @@ it('lets the reader read a confidential report but not act on it', function () {
 });
 
 it('lets the holder of the handling key act on it', function () {
-    grantPermission($this->reader, 'handle_confidential_complaint');
+    ($this->delegate)(['handle_confidential_complaint']);
 
-    expect($this->reader->fresh()->can('update', $this->ticket))->toBeTrue();
+    expect($this->reader->can('update', $this->ticket))->toBeTrue();
 });
 
 it('keeps an ordinary ticket in the reader\'s hands as before', function () {
@@ -54,6 +65,21 @@ it('keeps an ordinary ticket in the reader\'s hands as before', function () {
     ]);
 
     expect($this->reader->can('update', $ordinary))->toBeTrue();
+});
+
+/*
+ | T-499 — and a key granted outside the confidential desk is refused, so the
+ | case officer of T-417 can no longer be handed the reading key at all.
+ */
+it('refuses the confidential keys to any role outside the confidential desk, whatever the matrix says', function () {
+    $officer = userWithRole('case_officer');
+    grantPermission($officer, 'handle_complaint');
+    grantPermission($officer, 'read_confidential_complaint');
+    grantPermission($officer, 'handle_confidential_complaint');
+
+    expect($officer->can_('read_confidential_complaint'))->toBeFalse()
+        ->and($officer->can('view', $this->ticket))->toBeFalse()
+        ->and($officer->can('update', $this->ticket))->toBeFalse();
 });
 
 it('lets nobody without the reading key open a confidential report, however reached', function () {

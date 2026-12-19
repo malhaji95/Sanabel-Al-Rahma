@@ -80,7 +80,8 @@ it('lets someone who only files complaints open only their own', function () {
 it('files a confidential report without letting a desk without the key decide it', function () {
     $desk = userWithRole('case_officer');
     grantPermission($desk, 'handle_complaint');
-    $other = userWithRole('deputy_executive_director');
+    // T-499 — the owner list of a confidential report offers its own desk only.
+    $other = userWithRole('oversight_director');
 
     $this->actingAs($desk);
 

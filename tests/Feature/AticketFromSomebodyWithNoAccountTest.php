@@ -139,27 +139,31 @@ it('keeps a confidential report away from the general desk', function () {
     // The general desk does not get the row at all: nothing to count,
     // nothing to search, nothing to read in a screenshot.
     expect($readable($support))->toBe(['inquiry'])
-        ->and($readable($director))->toContain('confidential')
+        // T-499 — nor the executive director: «ما بيوصلوا إلا للجنة الرقابة
+        // والتدقيق ولرئيس مجلس الأمناء».
+        ->and($readable($director))->not->toContain('confidential')
         // The oversight committee reads them — that is why the path exists.
         ->and($readable($oversight))->toContain('confidential');
 });
 
-it('lets the oversight committee read a report and never write one', function () {
+it('lets the oversight committee read and handle a report, and the executive director neither', function () {
     visitorTicket(['category' => 'confidential']);
 
     $oversight = userWithRole('oversight_director');
     $director = userWithRole('executive_director');
 
     /*
-     | Two keys, because they are two different acts. Reading is not a
-     | write, so the oversight committee holds it despite being a read-only
-     | role; handling is a write, so they do not hold it and `is_read_only`
-     | would refuse it even if the matrix were edited to grant it.
+     | T-499 — «البلاغ السري والملاحظة الرقابية ما بيوصلوا إلا للجنة الرقابة
+     | والتدقيق ولرئيس مجلس الأمناء … والمعالج بيغير الحالة ويكتب المعالجة
+     | بس». The oversight committee holds both keys, handling being the one
+     | write its read-only role may hold; the executive director holds
+     | neither. (Before T-499: the committee read, the director acted.)
      */
     expect($oversight->can_('read_confidential_complaint'))->toBeTrue()
-        ->and($oversight->can_('handle_confidential_complaint'))->toBeFalse()
-        ->and($director->can_('read_confidential_complaint'))->toBeTrue()
-        ->and($director->can_('handle_confidential_complaint'))->toBeTrue();
+        ->and($oversight->can_('handle_confidential_complaint'))->toBeTrue()
+        ->and($oversight->can_('handle_complaint'))->toBeFalse()
+        ->and($director->can_('read_confidential_complaint'))->toBeFalse()
+        ->and($director->can_('handle_confidential_complaint'))->toBeFalse();
 });
 
 it('stores an attachment the way a family’s documents are stored', function () {

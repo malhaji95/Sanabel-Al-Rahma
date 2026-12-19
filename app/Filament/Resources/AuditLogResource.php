@@ -7,6 +7,7 @@ use App\Models\Assessment;
 use App\Models\AuditLog;
 use App\Models\Beneficiary;
 use App\Models\Complaint;
+use App\Models\CorrectiveAction;
 use App\Models\HealthRecord;
 use App\Models\HouseholdMember;
 use App\Models\Media;
@@ -78,15 +79,31 @@ class AuditLogResource extends Resource
             ->where(function (Builder $q) use ($user) {
                 $q->where('against_user_id', $user?->getKey() ?? 0);
 
+                // T-499 — and every ticket against the office the reader holds.
+                if (in_array($user?->role?->key, Complaint::OVERSIGHT_OFFICES, true)) {
+                    $q->orWhere('against_office', $user->role->key);
+                }
+
                 if (! $user?->can_('read_confidential_complaint')) {
                     $q->orWhere('is_confidential', true);
                 }
             })
             ->select('id');
 
-        return parent::getEloquentQuery()->where(fn (Builder $q) => $q
-            ->where('entity_type', '<>', Complaint::class)
-            ->orWhereNotIn('entity_id', $closed));
+        /*
+         | T-499 — and the rows of what hangs off such a ticket: the
+         | reporter's attachment (stored, read, downloaded) and the corrective
+         | actions its decision left. Each names the ticket it belongs to.
+         */
+        $attachments = Media::withTrashed()->where('owner_type', Complaint::class)->whereIn('owner_id', $closed)->select('id');
+        $actions = CorrectiveAction::query()->whereIn('complaint_id', $closed)->select('id');
+
+        return parent::getEloquentQuery()
+            ->where(fn (Builder $q) => $q
+                ->where('entity_type', '<>', Complaint::class)
+                ->orWhereNotIn('entity_id', $closed))
+            ->whereNot(fn (Builder $q) => $q->where('entity_type', Media::class)->whereIn('entity_id', $attachments))
+            ->whereNot(fn (Builder $q) => $q->where('entity_type', CorrectiveAction::class)->whereIn('entity_id', $actions));
     }
 
     /*
@@ -145,16 +162,23 @@ class AuditLogResource extends Resource
     {
         $user = auth()->user();
 
-        if ($user?->can_('handle_complaint') && $user->can_('handle_confidential_complaint')) {
+        $ordinary = (bool) $user?->can_('handle_complaint');
+        $confidential = (bool) $user?->can_('handle_confidential_complaint');
+
+        if ($ordinary && $confidential) {
             return $query;
         }
 
         // A desk that handles complaints but not confidential ones is still
         // shown the reporter of a confidential ticket masked, so the same
-        // question about a person must not name them either.
-        $closed = $user?->can_('handle_complaint')
-            ? Complaint::withTrashed()->withoutGlobalScopes()->where('is_confidential', true)->select('id')
-            : Complaint::withTrashed()->withoutGlobalScopes()->select('id');
+        // question about a person must not name them either. T-499 — and the
+        // oversight committee, which handles only the confidential ones, the
+        // other way round.
+        $closed = match (true) {
+            $ordinary => Complaint::withTrashed()->withoutGlobalScopes()->where('is_confidential', true)->select('id'),
+            $confidential => Complaint::withTrashed()->withoutGlobalScopes()->where('is_confidential', false)->select('id'),
+            default => Complaint::withTrashed()->withoutGlobalScopes()->select('id'),
+        };
 
         $attachments = Media::withTrashed()->where('owner_type', Complaint::class)->whereIn('owner_id', $closed)->select('id');
 

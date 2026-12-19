@@ -1046,6 +1046,8 @@ class DisbursementService
                 'subject_ar' => __('sanabel.disbursement.dispute_subject'),
                 'body_ar' => $reasonAr,
                 'category' => 'payment',
+                // T-499 — about the transfer, not a person: «لا أحد محدد».
+                'against_office' => 'none',
             ], actor: $family, family: $disbursement->beneficiary);
 
             $disbursement->forceFill([
