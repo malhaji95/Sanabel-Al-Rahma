@@ -36,6 +36,16 @@ class BeneficiaryFactory extends Factory
             // T-188 — required on a married or a widowed file, so a
             // fixture carries one the way a real file does.
             'spouse_national_id_encrypted' => '08'.fake()->numerify('#########'),
+            /*
+             | T-496 — a married applicant's spouse is now priced from the
+             | file. Every figure the suite asserts was written for the
+             | applicant and the member rows, so a fixture's spouse is
+             | switched off (a spouse who left the family, which the file
+             | allows) and the figures stay what they were. A test about the
+             | spouse switches them on, as the column's own default is. They
+             | still live there, so they are among the residents (T-482).
+             */
+            'spouse_counted_in_need' => false,
             'support_type' => 'monthly',
             // T-299 — the form asks every file how the household got through
             // the last thirty days, so a fixture answers it the way a real

@@ -604,6 +604,12 @@ class CaseService
 
         $target ??= $this->resolveChangeTarget($case, $payload);
 
+        $old = collect($payload)
+            ->keys()
+            ->filter(fn (string $field) => array_key_exists($field, $target->getAttributes()))
+            ->mapWithKeys(fn (string $field) => [$field => $target->{$field}])
+            ->all();
+
         return ChangeRequest::create([
             'entity_type' => $target::class,
             'entity_id' => $target->getKey(),
@@ -620,13 +626,10 @@ class CaseService
              | sides are the same kind of thing, and the column they are
              | stored in is encrypted either way.
              */
-            'old_json' => collect($payload)
-                ->keys()
-                ->filter(fn (string $field) => array_key_exists($field, $target->getAttributes()))
-                ->mapWithKeys(fn (string $field) => [$field => $target->{$field}])
-                ->all(),
+            'old_json' => $old,
             'reason_ar' => $reasonAr,
-            'is_material' => ChangeRequest::isMaterial($payload),
+            // T-496 — the old kinship too: a row leaving «زوجة» moves the need.
+            'is_material' => ChangeRequest::isMaterial($payload, $old),
             'requested_by' => $requester->getKey(),
             'status' => 'pending',
         ]);
@@ -724,8 +727,10 @@ class CaseService
             );
 
             // T-482 — a file always has somebody the support is for. Thrown
-            // inside the transaction, so the change is not kept.
-            if (array_key_exists('counted_in_need', $payload)) {
+            // inside the transaction, so the change is not kept. T-496 — the
+            // spouse of a married applicant is one of them, and a member
+            // row made «زوج/ة» takes the spouse on file's place.
+            if (array_intersect_key($payload, array_flip(['counted_in_need', 'spouse_counted_in_need', 'marital_status', 'relation'])) !== []) {
                 $file = $model instanceof Beneficiary
                     ? $model->fresh()
                     : $model->beneficiary()->withoutGlobalScope(RegionScope::class)->first();

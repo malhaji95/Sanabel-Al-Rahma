@@ -568,6 +568,22 @@ class BeneficiaryResource extends Resource
                                 ->visible(fn (Forms\Get $get) => $get('marital_status') === 'married'
                                     && $get('spouse_work_status') === 'yes'),
 
+                            /*
+                             | T-496 — «لازم بمجرد ما يتم اختيار متزوج أو
+                             | متزوجة يتم احتسابه مباشرة من ضمن المعالين،
+                             | ويتم حساب مبلغ له», 19 December. While the
+                             | file says «متزوج» the spouse is one of the
+                             | family the support is for, priced in the need,
+                             | and this is their «معال» (T-482): ON, and OFF
+                             | for a spouse who has left the family. What they
+                             | earn, if written, stays the family's (T-492).
+                             */
+                            Forms\Components\Toggle::make('spouse_counted_in_need')
+                                ->label(__('sanabel.beneficiary.spouse_counted_in_need'))
+                                ->helperText(__('sanabel.beneficiary.spouse_counted_in_need_help'))
+                                ->default(true)
+                                ->visible(fn (Forms\Get $get) => $get('marital_status') === 'married'),
+
                             Forms\Components\FileUpload::make('spouse_proof')
                                 ->label(fn (Forms\Get $get) => $get('marital_status') === 'widowed'
                                     ? __('sanabel.beneficiary.spouse_proof_death')
@@ -1326,7 +1342,15 @@ class BeneficiaryResource extends Resource
                                 fn ($row) => ($row['relation'] ?? null) !== 'head' && ($row['counted_in_need'] ?? true)
                             );
 
-                            if (! $memberOn && ! ($get('counted_in_need') ?? true)) {
+                            // T-496 — the spouse of a married applicant,
+                            // unless a member row is that spouse.
+                            $spouseOn = $get('marital_status') === 'married'
+                                && ($get('spouse_counted_in_need') ?? true)
+                                && ! collect((array) $value)->contains(
+                                    fn ($row) => ($row['relation'] ?? null) === DependencyRules::SPOUSE
+                                );
+
+                            if (! $memberOn && ! $spouseOn && ! ($get('counted_in_need') ?? true)) {
                                 $fail(__('sanabel.beneficiary.nobody_in_need'));
                             }
                         })
@@ -3772,8 +3796,11 @@ class BeneficiaryResource extends Resource
             : null;
 
         // T-482 — «معال» left unanswered is ON, as the column's default is.
-        if (array_key_exists('counted_in_need', $data)) {
-            $data['counted_in_need'] = (bool) ($data['counted_in_need'] ?? true);
+        // T-496 — the spouse's too.
+        foreach (['counted_in_need', 'spouse_counted_in_need'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $data[$key] = (bool) ($data[$key] ?? true);
+            }
         }
 
         // T-482 — always the rules' answer: no form types it any more.

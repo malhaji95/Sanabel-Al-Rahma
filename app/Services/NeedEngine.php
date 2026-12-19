@@ -103,6 +103,20 @@ class NeedEngine
             $perClass[$class] = ($perClass[$class] ?? 0) + 1;
         }
 
+        /*
+         | T-496 — «لازم بمجرد ما يتم اختيار متزوج أو متزوجة يتم احتسابه
+         | مباشرة من ضمن المعالين، ويتم حساب مبلغ له», 19 December. The
+         | spouse written on a married applicant is priced like a member:
+         | the elderly class when the applicant is elderly (they take the
+         | applicant's age), otherwise the wife class for a man's wife and
+         | the adult class for a woman's husband. A member row under «زوج/ة» is that spouse, priced above
+         | as a member and not again here; their «معال» OFF leaves them out.
+         */
+        if ($beneficiary->spouseInNeed()) {
+            $class = $beneficiary->spouseClass();
+            $perClass[$class] = ($perClass[$class] ?? 0) + 1;
+        }
+
         // A reference the association has not approved is null, never zero.
         // Anything missing is collected and the assessment is refused below,
         // rather than quietly computing a need on a number nobody chose.

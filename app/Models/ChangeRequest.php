@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\TracksCreator;
+use App\Services\DependencyRules;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,12 @@ class ChangeRequest extends Model
         'care_burden_band', 'monthly_medical_cost',
         // T-482 — «معال»: who the need is computed for.
         'counted_in_need',
+        // T-496 — the spouse of a married applicant is priced: their
+        // «معال», and the marital status that makes them one of the family.
+        'spouse_counted_in_need', 'marital_status',
+        // and the applicant's gender, which prices that spouse as a wife
+        // or as an adult.
+        'gender',
     ];
 
     /**
@@ -109,6 +116,8 @@ class ChangeRequest extends Model
          | exist. It describes one now.
          */
         'spouse_name_ar', 'spouse_national_id_encrypted',
+        // T-496 — «معال» on the spouse written on the applicant.
+        'spouse_counted_in_need',
         // The four consents (T-69). A consent is a fact about what the
         // family agreed to, so correcting one goes the same way as
         // correcting anything else on a live file.
@@ -203,8 +212,18 @@ class ChangeRequest extends Model
         return $this->belongsTo(Beneficiary::class);
     }
 
-    public static function isMaterial(array $payload): bool
+    /**
+     * T-496 — and a member's kinship changed to or from «زوجة»: a spouse
+     * row replaces the spouse written on the file, so the need moves.
+     * `$old` is what the target held before (the request's `old_json`).
+     */
+    public static function isMaterial(array $payload, array $old = []): bool
     {
+        if (array_key_exists('relation', $payload)
+            && in_array(DependencyRules::SPOUSE, [$payload['relation'], $old['relation'] ?? null], true)) {
+            return true;
+        }
+
         return (bool) array_intersect(array_keys($payload), self::MATERIAL_FIELDS);
     }
 

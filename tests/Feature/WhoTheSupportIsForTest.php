@@ -127,7 +127,9 @@ it('takes a member switched off out of the need and out of the household size it
     $after = app(NeedEngine::class)->compute($case->refresh());
 
     expect($case->householdSize())->toBe(6)
-        ->and($case->residentCount())->toBe(7)
+        // T-496 — the residents are the seven and the fixture's wife, whose
+        // «معال» is OFF (see the factory) but who lives there.
+        ->and($case->residentCount())->toBe(8)
         ->and($before['snapshot']['rates']['adult']['count'])->toBe(4)
         ->and($after['snapshot']['rates']['adult']['count'])->toBe(3)
         ->and($before['snapshot']['rent_reference']['band'])->toBe('7+')

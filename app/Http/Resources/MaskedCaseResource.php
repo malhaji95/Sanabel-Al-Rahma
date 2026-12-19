@@ -212,9 +212,10 @@ class MaskedCaseResource extends JsonResource
                 ?? $case->region?->ancestorOfType('governorate')?->name_ar,
             // T-482 — the family the support is for, the applicant among
             // them while ON and a «رب الأسرة» row not counted twice: the
-            // number the need and the score are computed for.
+            // number the need and the score are computed for. T-496 — the
+            // spouse of a married applicant among them, once.
             'family_size' => $case->householdSize(),
-            'age_bands' => $this->ageBands($members),
+            'age_bands' => $this->ageBands($case, $members),
             'need_type' => $case->support_type,
             'need_type_label' => __('sanabel.masked.need_type.'.$case->support_type),
             'need_amount' => $coverage->needAmount($case),
@@ -884,13 +885,17 @@ class MaskedCaseResource extends JsonResource
     }
 
     /** Counts per band only — never an exact age, and never a child's details. */
-    private function ageBands($members): array
+    private function ageBands(Beneficiary $case, $members): array
     {
+        // T-496 — the spouse written on a married applicant, in the class
+        // they are priced in, while their «معال» is ON.
+        $spouse = $case->spouseInNeed() ? $case->spouseClass() : null;
+
         return [
             'child' => $members->where('person_class', 'child')->count(),
-            'adult' => $members->where('person_class', 'adult')->count(),
-            'wife' => $members->where('person_class', 'wife')->count(),
-            'elderly' => $members->where('person_class', 'elderly')->count(),
+            'adult' => $members->where('person_class', 'adult')->count() + ($spouse === 'adult' ? 1 : 0),
+            'wife' => $members->where('person_class', 'wife')->count() + ($spouse === 'wife' ? 1 : 0),
+            'elderly' => $members->where('person_class', 'elderly')->count() + ($spouse === 'elderly' ? 1 : 0),
         ];
     }
 

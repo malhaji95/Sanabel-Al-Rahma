@@ -197,6 +197,8 @@ class Beneficiary extends Model
         'dependent', 'has_documented_condition', 'unable_to_earn',
         // T-482 — «معال»: هل هو من الأسرة التي يُطلب لها الدعم.
         'counted_in_need',
+        // T-496 — «معال» الزوج/ة المكتوب على صاحب الطلب.
+        'spouse_counted_in_need',
         // T-484 — «صفة صاحب الطلب».
         'applicant_capacity',
         // T-299 — كيف غطّت الأسرة مصاريفها خلال آخر ثلاثين يومًا. وصفٌ لا حساب.
@@ -308,6 +310,7 @@ class Beneficiary extends Model
             'declared_monthly_income' => 'integer',
             'dependent' => 'boolean',
             'counted_in_need' => 'boolean',
+            'spouse_counted_in_need' => 'boolean',
             'has_documented_condition' => 'boolean',
             'unable_to_earn' => 'boolean',
             // More than one way of getting through a month, because a
@@ -407,16 +410,77 @@ class Beneficiary extends Model
         return $this->counted_in_need ?? true;
     }
 
+    /*
+     | T-496 — «لازم بمجرد ما يتم اختيار متزوج أو متزوجة يتم احتسابه مباشرة
+     | من ضمن المعالين، ويتم حساب مبلغ له», 19 December.
+     |
+     | The spouse is written on the applicant (T-128, T-172), not as a member
+     | row, so nothing priced them unless the researcher also added a row.
+     | While the file says «متزوج», the spouse is a person of the household
+     | on their own. A member row under «زوج/ة» is the same person written
+     | there, and then that row is the spouse — never both. A widowhood or a
+     | divorce names a spouse who is not in the house.
+     */
+    public function spouseOnFile(): bool
+    {
+        return $this->marital_status === 'married'
+            && ! $this->countedMembers()->contains(
+                fn (HouseholdMember $m) => $m->relation === DependencyRules::SPOUSE
+            );
+    }
+
+    /** T-496 — and only while their «معال» is ON. */
+    public function spouseInNeed(): bool
+    {
+        return $this->spouseOnFile() && ($this->spouse_counted_in_need ?? true);
+    }
+
+    /*
+     | T-496 — no date of birth is asked of the spouse on the file, so they
+     | take the applicant's age for their class and for earning: an elderly
+     | applicant's spouse is elderly by the same rule a member row is
+     | (DependencyRules::personClass), priced in the elderly class and a
+     | dependant as an elderly member row is. Otherwise they are of working
+     | age. A member row under «زوج/ة» carries its own age and replaces them.
+     */
+    public function spouseIsElderly(): bool
+    {
+        return $this->birth_date !== null
+            && DependencyRules::personClass(
+                (int) $this->birth_date->diffInYears(now()),
+                DependencyRules::SPOUSE,
+            ) === 'elderly';
+    }
+
+    /**
+     * T-496 — the money class they are priced in: the elderly class for an
+     * elderly applicant's spouse, otherwise the wife class for a man's wife
+     * and the adult class for a woman's husband.
+     */
+    public function spouseClass(): string
+    {
+        if ($this->spouseIsElderly()) {
+            return 'elderly';
+        }
+
+        return $this->gender === 'female' ? 'adult' : 'wife';
+    }
+
     /** The family the support is for. */
     public function householdSize(): int
     {
-        return $this->membersInNeed()->count() + ($this->applicantInNeed() ? 1 : 0);
+        return $this->membersInNeed()->count()
+            + ($this->applicantInNeed() ? 1 : 0)
+            + ($this->spouseInNeed() ? 1 : 0);
     }
 
-    /** Everybody living in the house, whatever their «معال» says. */
+    /**
+     * Everybody living in the house, whatever their «معال» says (T-482).
+     * T-496 — the spouse on the file among them, ON or OFF.
+     */
     public function residentCount(): int
     {
-        return $this->countedMembers()->count() + 1;
+        return $this->countedMembers()->count() + 1 + ($this->spouseOnFile() ? 1 : 0);
     }
 
     /**
@@ -461,6 +525,22 @@ class Beneficiary extends Model
             'work_income' => (int) $this->work_income,
         ];
 
+        // T-496 — the spouse written on the applicant, as a person of the
+        // household, of the applicant's age (spouseIsElderly): an elderly
+        // spouse is a dependant as an elderly member row is (T-482), and
+        // otherwise not; no documented condition is recorded for them.
+        $spouseAge = $this->birth_date === null ? null : (int) $this->birth_date->diffInYears(now());
+        $spouse = (object) [
+            'is_applicant' => false,
+            'relation' => DependencyRules::SPOUSE,
+            'is_orphan' => false,
+            'person_class' => $this->spouseClass(),
+            'dependent' => $this->spouseIsElderly()
+                && DependencyRules::isDependent($spouseAge, isStudent: false, hasOwnIncome: false),
+            'unable_to_earn' => DependencyRules::isUnableToEarn(false),
+            'work_income' => (int) $this->spouse_work_income,
+        ];
+
         // T-482 — only the family the support is for.
         return $this->membersInNeed()
             ->map(fn (HouseholdMember $m) => (object) [
@@ -473,6 +553,7 @@ class Beneficiary extends Model
                 'unable_to_earn' => (bool) $m->unable_to_earn,
                 'work_income' => (int) $m->work_income,
             ])
+            ->when($this->spouseInNeed(), fn (Collection $people) => $people->prepend($spouse))
             ->when($this->applicantInNeed(), fn (Collection $people) => $people->prepend($applicant))
             ->values();
     }

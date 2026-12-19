@@ -52,6 +52,10 @@ return [
             ['name' => 'spouse_profession_ar', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.profession_ar'],
             ['name' => 'spouse_workplace_ar', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.workplace_ar'],
             ['name' => 'spouse_work_income', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.work_income'],
+            // T-496 — «معال» on the spouse of a married applicant: priced in
+            // the need, ON unless the delegate switches it off. Its own label:
+            // the applicant's «معال» box is on the same step.
+            ['name' => 'spouse_counted_in_need', 'type' => 'bool', 'required' => false, 'default' => true, 'label' => 'sanabel.beneficiary.spouse_counted_in_need_box'],
             ['name' => 'work_status', 'type' => 'select', 'required' => false, 'label' => 'sanabel.beneficiary.work_status'],
             ['name' => 'profession_ar', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.profession_ar'],
             ['name' => 'workplace_ar', 'type' => 'text', 'required' => false, 'label' => 'sanabel.beneficiary.workplace_ar'],
