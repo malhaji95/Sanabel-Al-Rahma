@@ -9,6 +9,7 @@ use App\Models\Donation;
 use App\Models\DonationAssignment;
 use App\Models\Gift;
 use App\Payments\PaymentGateway;
+use App\Services\ComplaintService;
 use App\Services\GiftService;
 use App\Services\MediaService;
 use App\Services\TransferRouting;
@@ -186,6 +187,8 @@ class DonorPortal extends Component
                 'card' => app(GiftService::class)->cardUrl($gift),
                 'share' => app(GiftService::class)->shareLink($gift),
             ]),
+            // T-497 — «شكاواي»: what this account filed, read-only.
+            'complaints' => app(ComplaintService::class)->filedBy(auth()->user()),
             // The same wallet the basket sends earmarked money to.
             'generalRoute' => app(TransferRouting::class)->wallet(),
             'donations' => $donations->map(fn (Donation $donation) => [

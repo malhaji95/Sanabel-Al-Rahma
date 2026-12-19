@@ -6,6 +6,7 @@ use App\Filament\Resources\ComplaintResource\Pages;
 use App\Filament\Resources\ComplaintResource\RelationManagers;
 use App\Models\Complaint;
 use App\Models\User;
+use App\Services\ComplaintService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -98,6 +99,26 @@ class ComplaintResource extends Resource
                 ->default('normal')->required(),
 
             Forms\Components\Textarea::make('body_ar')->label(__('sanabel.complaint.body'))->columnSpanFull(),
+
+            /*
+             | T-497 — «لم تصل الشكوى؟ تدخل ما عم تلاقي أي بيانات للمشتكي».
+             | Stored since T-257 and drawn nowhere. Read-only, and only for
+             | the desk that may act on this ticket: the edit page already
+             | asks ComplaintPolicy::update, which needs the confidential
+             | handling key for a report and refuses the person it is about;
+             | asked again here so no later page shows them by accident.
+             */
+            Forms\Components\Section::make(__('sanabel.complaint.reporter'))
+                ->schema(fn (?Complaint $record) => $record === null ? [] : collect(
+                    app(ComplaintService::class)->reporterDetails($record)
+                )->map(fn (?string $value, string $key) => Forms\Components\Placeholder::make('reporter_'.$key)
+                    ->label(__('sanabel.complaint.reporter_'.$key))
+                    ->content(filled($value) ? $value : __('sanabel.complaint.not_given'))
+                    ->extraAttributes(in_array($key, ['phone', 'email'], true) ? ['dir' => 'ltr', 'class' => 'tabular'] : [])
+                )->values()->all())
+                ->columns(2)
+                ->visible(fn (?Complaint $record) => $record !== null && (bool) auth()->user()?->can('update', $record))
+                ->columnSpanFull(),
 
             Forms\Components\Select::make('against_user_id')
                 ->label(__('sanabel.complaint.against'))

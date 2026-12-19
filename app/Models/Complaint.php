@@ -34,6 +34,17 @@ class Complaint extends Model
     /** The one kind that is also a wall: see `is_confidential`. */
     public const CONFIDENTIAL_CATEGORY = 'confidential';
 
+    /*
+     | T-497 — «تم رفع تذكرة شكوى بلاغ سري، وهي الشكوى أصلاً على المدير
+     | التنفيذي», 19 December. The contact desk had no way to say who a
+     | complaint is about, so a report on the executive director reached the
+     | executive director: he holds both confidential keys. A visitor does not
+     | know the staff by name and the desk does not list them, so the reporter
+     | names an office; ComplaintService::file writes its holder into
+     | `against_user_id`, the column every wall already reads (T-416, T-422).
+     */
+    public const NAMEABLE_OFFICES = ['executive_director', 'deputy_executive_director'];
+
     /**
      * T-257 — their six, mapped onto the four that existed plus the two
      * that did not. «مسندة» is their «قيد المراجعة»: a ticket somebody is
@@ -107,6 +118,9 @@ class Complaint extends Model
      | to every reader of the log, the council and the oversight desk among
      | them, who may not act on a ticket at all. Nothing reads them back from
      | the log; the row keeps that they were given.
+     |
+     | T-497 — the edit page now shows them to the desk that acts on the
+     | ticket (ComplaintService::reporterDetails); the log still does not.
      */
     protected function auditRedactedKeys(): array
     {

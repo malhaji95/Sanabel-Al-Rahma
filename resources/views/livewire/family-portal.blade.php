@@ -220,4 +220,5 @@
         </div>
     @endif
 
+    <x-my-complaints :complaints="$complaints" />
 </div>

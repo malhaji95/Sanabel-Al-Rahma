@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Beneficiary;
 use App\Models\Disbursement;
 use App\Models\ReferralRequest;
+use App\Services\ComplaintService;
 use App\Services\CoverageService;
 use App\Services\DisbursementService;
 use App\Services\HealthPathService;
@@ -158,6 +159,8 @@ class FamilyPortal extends Component
                     ->get()
                 : collect(),
             'confirmDays' => DisbursementService::confirmDays(),
+            // T-497 — «شكاواي»: what this account filed, read-only.
+            'complaints' => app(ComplaintService::class)->filedBy(auth()->user()),
             // T-145 — their own askings, newest first, with the card where one
             // has been issued. The code is read here and never sent in a
             // notification.

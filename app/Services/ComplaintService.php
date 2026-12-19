@@ -6,8 +6,10 @@ use App\Models\Beneficiary;
 use App\Models\Complaint;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Throwable;
 
 /**
  * T-257 — the contact desk, as the association drew it on 5 November.
@@ -52,6 +54,8 @@ class ComplaintService
             throw new RuntimeException(__('sanabel.complaints.unknown_category'));
         }
 
+        $against = $this->holderOf((string) ($data['against_office'] ?? ''));
+
         $phone = trim((string) ($data['reporter_phone'] ?? ''));
         $email = trim((string) ($data['reporter_email'] ?? ''));
 
@@ -61,13 +65,14 @@ class ComplaintService
             throw new RuntimeException(__('sanabel.complaints.contact_required'));
         }
 
-        return DB::transaction(function () use ($data, $subject, $body, $category, $phone, $email, $attachment, $actor, $family) {
+        return DB::transaction(function () use ($data, $subject, $body, $category, $phone, $email, $attachment, $actor, $family, $against) {
             $complaint = Complaint::create([
                 'reference_no' => Complaint::nextReference(),
                 'submitted_by' => $actor?->getKey(),
                 'subject_ar' => $subject,
                 'body_ar' => $body,
                 'category' => $category,
+                'against_user_id' => $against,
                 'status' => 'new',
                 'reporter_name_ar' => filled($data['reporter_name_ar'] ?? null)
                     ? trim((string) $data['reporter_name_ar'])
@@ -94,6 +99,31 @@ class ComplaintService
 
             return $complaint->refresh();
         });
+    }
+
+    /*
+     | T-497 — the office the reporter named, as the one person who holds it
+     | today. Not a guess: an office nobody active holds, or several do, names
+     | nobody, and the desk sets «المشكو منه» on the panel from what the
+     | reporter wrote.
+     */
+    private function holderOf(string $office): ?int
+    {
+        if ($office === '') {
+            return null;
+        }
+
+        if (! in_array($office, Complaint::NAMEABLE_OFFICES, true)) {
+            throw new RuntimeException(__('sanabel.complaints.unknown_office'));
+        }
+
+        $holders = User::query()
+            ->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->where('key', $office))
+            ->limit(2)
+            ->pluck('id');
+
+        return $holders->count() === 1 ? (int) $holders->first() : null;
     }
 
     /**
@@ -211,9 +241,58 @@ class ComplaintService
             // justice», and whether they already have.
             'may_appeal' => $complaint->mayBeAppealed(),
             'appealed_at' => $complaint->appealed_at,
+            // T-497 — «آخر تحديث» on the reporter's own list.
+            'updated_at' => $complaint->updated_at,
             // Never: the internal note, the owner's name, who it is about,
             // the attachment, or anything of an investigation. Their own
             // page says so and it is the whole point of a public view.
+        ];
+    }
+
+    /*
+     | T-497 — «يجب أن تظهر وتبقى لديه في حسابه من أجل مراجعة الشكوى». The
+     | tickets a signed-in reporter filed, read back through publicView and
+     | nothing else: no note, no owner, nobody it is about. Read-only; an
+     | appeal is made on the contact desk, with the reference and contact.
+     */
+    /** @return Collection<int, array<string, mixed>> */
+    public function filedBy(User $user): Collection
+    {
+        return Complaint::query()
+            ->where('submitted_by', $user->getKey())
+            ->latest('id')
+            ->take(50)
+            ->get()
+            ->map(fn (Complaint $complaint) => $this->publicView($complaint));
+    }
+
+    /*
+     | T-497 — «لم تصل الشكوى؟ تدخل ما عم تلاقي أي بيانات للمشتكي». They were
+     | written all along (name, phone encrypted, address, capacity) and the
+     | panel's form had no field for any of them. For the desk that acts on
+     | the ticket only (ComplaintPolicy::update, which asks the confidential
+     | handling key of a confidential report). A signed-in reporter who typed
+     | no contact is reached through the account: its address, and its phone
+     | (a household's file phone when the account has none).
+     */
+    /** @return array{name:?string, phone:?string, email:?string, role:?string} */
+    public function reporterDetails(Complaint $complaint): array
+    {
+        $account = $complaint->submitted_by ? User::query()->find($complaint->submitted_by) : null;
+
+        try {
+            $phone = $complaint->reporter_phone_encrypted;
+        } catch (Throwable) {
+            $phone = null;
+        }
+
+        return [
+            'name' => $complaint->reporter_name_ar ?: $account?->name,
+            'phone' => filled($phone) ? (string) $phone : ($account ? app(NotificationService::class)->phoneOf($account) : null),
+            'email' => $complaint->reporter_email ?: $account?->email,
+            'role' => filled($complaint->reporter_role)
+                ? __('sanabel.complaint_role.'.$complaint->reporter_role)
+                : null,
         ];
     }
 }

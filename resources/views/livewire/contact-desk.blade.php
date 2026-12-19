@@ -112,18 +112,41 @@
             @endif
         </div>
     @else
+        {{-- T-497 — «لا يوجد عند رفع المشتكي رقم الشكوى»: the number stands
+             in place of the form, with the line to keep it and where it is
+             kept for somebody signed in. --}}
         @if ($reference)
-            <div class="card mt-5 text-center"
+            <div class="card mt-5 text-center" role="status"
+                 style="border-color: var(--accent);"
                  x-data x-init="$nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'center' }))">
                 <p class="font-medium" style="color: var(--accent);">{{ __('sanabel.contact.filed') }}</p>
-                <p class="tabular mt-2 text-lg font-bold" dir="ltr">{{ $reference }}</p>
-                <p class="mt-2 text-sm" style="color: var(--text-muted);">{{ __('sanabel.contact.keep_reference') }}</p>
-                <button type="button" wire:click="openDoor('track')" class="btn-secondary mt-4">
-                    {{ __('sanabel.contact.door_track') }}
+                <p class="mt-3 text-sm" style="color: var(--text-muted);">{{ __('sanabel.complaint.reference_no') }}</p>
+                <p class="tabular mt-1 text-2xl font-bold" dir="ltr">{{ $reference }}</p>
+                <button type="button" class="btn-secondary mt-2"
+                        x-data="{ copied: false }"
+                        x-on:click="navigator.clipboard?.writeText(@js($reference)); copied = true">
+                    <span x-show="! copied">{{ __('sanabel.contact.copy_reference') }}</span>
+                    <span x-show="copied" x-cloak>{{ __('sanabel.contact.copied') }}</span>
                 </button>
-            </div>
-        @endif
+                <p class="mt-3 text-sm font-medium">{{ __('sanabel.contact.keep_reference') }}</p>
 
+                @if ($this->myComplaintsUrl())
+                    <p class="mt-2 text-sm" style="color: var(--text-muted);">
+                        {{ __('sanabel.contact.kept_in_account') }}
+                        <a href="{{ $this->myComplaintsUrl() }}" style="color: var(--accent);">{{ __('sanabel.complaint.mine') }}</a>
+                    </p>
+                @endif
+
+                <div class="mt-4 flex flex-wrap justify-center gap-2">
+                    <button type="button" wire:click="openDoor('track')" class="btn-secondary">
+                        {{ __('sanabel.contact.door_track') }}
+                    </button>
+                    <button type="button" wire:click="another" class="btn-secondary">
+                        {{ __('sanabel.contact.another') }}
+                    </button>
+                </div>
+            </div>
+        @else
         <div class="card mt-5">
             @if ($door === 'secret')
                 {{-- Their warning, word for word. --}}
@@ -179,6 +202,23 @@
                     @error('category') <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
 
+                {{-- T-497 — «المشكو منه», by office: a complaint about the
+                     executive director never reaches the executive director. --}}
+                <div>
+                    <label class="field-label" for="c-against">
+                        {{ __('sanabel.complaint.against') }}
+                        <span class="font-normal" style="color: var(--text-muted);">{{ __('sanabel.optional') }}</span>
+                    </label>
+                    <select id="c-against" wire:model="against" class="field">
+                        <option value="">{{ __('sanabel.contact.against_nobody') }}</option>
+                        @foreach ($offices as $key => $label)
+                            <option value="{{ $key }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs" style="color: var(--text-muted);">{{ __('sanabel.contact.against_help') }}</p>
+                    @error('against') <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                </div>
+
                 <div>
                     <label class="field-label" for="c-subject">{{ __('sanabel.contact.subject') }}</label>
                     <input id="c-subject" type="text" wire:model="subject" class="field">
@@ -218,6 +258,7 @@
                 </button>
             </form>
         </div>
+        @endif
     @endif
 
     {{-- The association's own channels, each drawn only once adopted. --}}

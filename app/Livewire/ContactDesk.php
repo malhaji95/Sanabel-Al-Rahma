@@ -55,6 +55,9 @@ class ContactDesk extends Component
 
     public string $body = '';
 
+    /** T-497 — «المشكو منه»: an office from Complaint::NAMEABLE_OFFICES, or none. */
+    public string $against = '';
+
     public $attachment = null;
 
     public bool $consent = false;
@@ -86,6 +89,9 @@ class ContactDesk extends Component
     {
         $this->door = in_array($door, ['new', 'track', 'secret'], true) ? $door : 'new';
         $this->error = null;
+        // T-497 — the confirmation stands in place of the form; another door
+        // is another request.
+        $this->reference = null;
 
         // The confidential door is the same form with its kind already
         // chosen, which is how their own mock-up behaves.
@@ -104,6 +110,7 @@ class ContactDesk extends Component
             'email' => ['nullable', 'email', 'max:160'],
             'role' => ['required', 'string'],
             'category' => ['required', 'string'],
+            'against' => ['nullable', 'in:'.implode(',', Complaint::NAMEABLE_OFFICES)],
             'subject' => ['required', 'string', 'min:4', 'max:120'],
             'body' => ['required', 'string', 'min:10', 'max:4000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
@@ -114,6 +121,7 @@ class ContactDesk extends Component
             'email' => __('sanabel.contact.email'),
             'role' => __('sanabel.contact.role'),
             'category' => __('sanabel.contact.kind'),
+            'against' => __('sanabel.complaint.against'),
             'subject' => __('sanabel.contact.subject'),
             'body' => __('sanabel.contact.body'),
             'attachment' => __('sanabel.contact.attachment'),
@@ -139,6 +147,7 @@ class ContactDesk extends Component
                 'reporter_phone' => $this->phone,
                 'reporter_email' => $this->email,
                 'reporter_role' => $this->role,
+                'against_office' => $this->against,
             ], $this->attachment instanceof TemporaryUploadedFile ? $this->attachment : null,
                 auth()->user());
         } catch (\RuntimeException $e) {
@@ -150,7 +159,34 @@ class ContactDesk extends Component
         // Read off the row that was written, never composed here.
         $this->reference = $ticket->reference_no;
 
-        $this->reset(['subject', 'body', 'attachment', 'consent']);
+        /*
+         | T-497 — «لا يوجد عند رفع المشتكي رقم الشكوى». The number was drawn
+         | above a form still full of the reporter's name and number, easy to
+         | read past. The confirmation now replaces the form, and the follow-up
+         | door opens already holding the two things it asks for.
+         */
+        $this->trackReference = $ticket->reference_no;
+        $this->trackContact = $this->phone !== '' ? $this->phone : $this->email;
+
+        $this->reset(['subject', 'body', 'attachment', 'consent', 'against']);
+    }
+
+    /** T-497 — the form again, for another request. */
+    public function another(): void
+    {
+        $this->reference = $this->error = null;
+    }
+
+    /** T-497 — where a signed-in reporter finds «شكاواي». */
+    public function myComplaintsUrl(): ?string
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return null;
+        }
+
+        return ($user->isFamily() ? route('family.portal') : route('donor.portal')).'#my-complaints';
     }
 
     public function track(): void
@@ -251,6 +287,9 @@ class ContactDesk extends Component
             // T-486 — an ambassador's objection is filed from their own page.
             'categories' => array_diff_key(__('sanabel.complaint_category'), [Complaint::AMBASSADOR_POINTS_CATEGORY => true]),
             'roles' => __('sanabel.complaint_role'),
+            'offices' => collect(Complaint::NAMEABLE_OFFICES)
+                ->mapWithKeys(fn (string $office) => [$office => __('sanabel.role_names.'.$office)])
+                ->all(),
             'channels' => $this->channels(),
             // T-122 — the words under the desk are rows the association edits.
             'page' => Page::where('slug', 'contact')->where('is_published', true)->first(),
