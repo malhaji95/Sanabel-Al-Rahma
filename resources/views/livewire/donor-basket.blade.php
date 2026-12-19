@@ -159,6 +159,9 @@
                     {{-- T-434 — read before the transfer, not after. --}}
                     <x-refund-policy />
 
+                    {{-- T-498 — the fees and the share, and what is paid in all. --}}
+                    <x-donation-extras :extras="$extras" id="basket-extras" />
+
                     <div>
                         <label class="field-label" for="transaction-ref">
                             {{ __('sanabel.donation.transaction_ref') }}

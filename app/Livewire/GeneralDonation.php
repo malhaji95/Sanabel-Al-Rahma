@@ -5,11 +5,12 @@ namespace App\Livewire;
 use App\Exceptions\DuplicateTransactionRef;
 use App\Http\Resources\MaskedCaseResource;
 use App\Livewire\Concerns\CarriesAmbassadorCode;
+use App\Livewire\Concerns\OffersDonationExtras;
 use App\Models\Beneficiary;
 use App\Models\Campaign;
+use App\Models\Donation;
 use App\Models\Donor;
 use App\Payments\PaymentGateway;
-use App\Payments\ShamCash\ShamCashPayment;
 /*
  | T-135 — this used to import App\Payments\DuplicateTransactionRef, a class
  | that does not exist. PHP does not complain about catching a class it has
@@ -19,6 +20,7 @@ use App\Payments\ShamCash\ShamCashPayment;
  | anybody. Hard rule 1 says a duplicate is refused with a message asking for
  | review; the refusal worked and the message was unreachable.
  */
+use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\CoverageService;
 use App\Services\IdentityFormat;
 use App\Services\MediaService;
@@ -61,6 +63,7 @@ use Throwable;
 class GeneralDonation extends Component
 {
     use CarriesAmbassadorCode;
+    use OffersDonationExtras;
     use WithFileUploads;
 
     /*
@@ -131,7 +134,7 @@ class GeneralDonation extends Component
         $signedIn = (bool) auth()->user()?->givesAsThemselves();
 
         $this->validate(array_filter([
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
             'name' => $signedIn ? null : ['required', 'string', 'min:3', 'max:191'],
             'phone' => $signedIn ? null : ['nullable', 'string', IdentityFormat::phoneRule()],
         ]), attributes: [
@@ -139,6 +142,9 @@ class GeneralDonation extends Component
             'name' => __('sanabel.donation.donor'),
             'phone' => __('sanabel.donor.phone'),
         ]);
+
+        // T-498 — والفاتورةُ على الإجماليّ: التبرعُ وما أضافه المتبرعُ إليه.
+        $extras = $this->donationExtras((int) $this->amount);
 
         // نفسُ الحدِّ ونفسُ المفتاح: البابُ واحدٌ وإن تعدّدَ الزرّ.
         if (RateLimiter::tooManyAttempts($key = 'donate:'.request()->ip(), 10)) {
@@ -159,7 +165,7 @@ class GeneralDonation extends Component
                     'route' => 'platform',
                     'campaign_id' => $this->carriedCampaign($this->campaignId)?->getKey(),
                     'beneficiary_id' => $this->carriedCase($this->beneficiaryId)?->getKey(),
-                ],
+                ] + $extras,
                 route('shamcash.callback'),
                 route('pay.shamcash.return'),
                 __('sanabel.donation.shamcash_note'),
@@ -191,7 +197,7 @@ class GeneralDonation extends Component
         $signedIn = (bool) auth()->user()?->givesAsThemselves();
 
         $this->validate(array_filter([
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
             'transactionRef' => ['required', 'string', 'max:191'],
             'name' => $signedIn ? null : ['required', 'string', 'min:3', 'max:191'],
             // T-121 asked for a length here too; T-339 replaced it with a
@@ -207,6 +213,9 @@ class GeneralDonation extends Component
             'phone' => __('sanabel.donor.phone'),
             'receipt' => __('sanabel.donation.receipt_upload'),
         ]);
+
+        // T-498 — the fees and the share, worked out here from what was ticked.
+        $extras = $this->donationExtras((int) $this->amount);
 
         /*
          | The page is open to anybody, so the one thing worth limiting is how
@@ -243,7 +252,7 @@ class GeneralDonation extends Component
                 'campaign_id' => $this->carriedCampaign($this->campaignId)?->getKey(),
                 // T-370 — or the file it named.
                 'beneficiary_id' => $this->carriedCase($this->beneficiaryId)?->getKey(),
-            ]);
+            ] + $extras);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
 
@@ -272,6 +281,7 @@ class GeneralDonation extends Component
         $this->amount = null;
         $this->transactionRef = '';
         $this->receipt = null;
+        $this->resetDonationExtras();
         $this->notice = __('sanabel.public.transfer_recorded');
         // T-262 — the receipt, at the moment of giving and not a day later.
         $this->receiptUrl = route('donation.receipt', ['token' => $donation->receipt_token]);
@@ -490,6 +500,8 @@ class GeneralDonation extends Component
             'signedIn' => (bool) auth()->user()?->givesAsThemselves(),
             // T-386 — زرُّ الدفعِ الفوريّ, لمن فُتِحَ له وحدَه.
             'shamCashOpen' => ShamCashPayment::openTo(auth()->user()),
+            // T-498 — the two options and the breakdown for the amount typed.
+            'extras' => $this->donationExtrasView((int) $this->amount),
         ])->layout('layouts.app');
     }
 }

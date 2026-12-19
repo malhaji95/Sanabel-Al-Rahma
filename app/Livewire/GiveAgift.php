@@ -4,7 +4,9 @@ namespace App\Livewire;
 
 use App\Exceptions\DuplicateTransactionRef;
 use App\Livewire\Concerns\CarriesAmbassadorCode;
+use App\Livewire\Concerns\OffersDonationExtras;
 use App\Models\Campaign;
+use App\Models\Donation;
 use App\Models\Donor;
 use App\Models\GiftCard;
 use App\Payments\PaymentGateway;
@@ -40,6 +42,7 @@ use Livewire\WithFileUploads;
 class GiveAgift extends Component
 {
     use CarriesAmbassadorCode;
+    use OffersDonationExtras;
     use WithFileUploads;
 
     /** One row per card. «إمكانية إضافة أكثر من بطاقة إهداء ضمن العملية نفسها». */
@@ -173,7 +176,7 @@ class GiveAgift extends Component
             'cards.*.recipient_name_ar' => ['required', 'string', 'min:2', 'max:191'],
             'cards.*.recipient_country_code' => ['required', 'string', 'max:8'],
             'cards.*.recipient_phone' => ['required', 'string', 'min:6', 'max:20'],
-            'cards.*.amount' => ['required', 'integer', 'min:1'],
+            'cards.*.amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
             'cards.*.campaign_id' => ['nullable', 'integer'],
             'cards.*.send_at' => ['nullable', 'date'],
             'transactionRef' => ['required', 'string', 'max:191'],
@@ -229,6 +232,17 @@ class GiveAgift extends Component
             }
         }
 
+        // T-498 — the cards together are one donation, held to the same
+        // ceiling as each card, so the total and its extras stay an integer.
+        if ($this->total > Donation::maxAmount()) {
+            $this->error = __('sanabel.extras.amount_too_large', ['max' => number_format(Donation::maxAmount())]);
+
+            return;
+        }
+
+        // T-498 — the fees and the share, beside the cards' total and not in it.
+        $extras = $this->donationExtras($this->total);
+
         // The same limit the general page carries, for the same reason: a
         // verifier reading invented references is not reading the real ones.
         if (RateLimiter::tooManyAttempts($key = 'donate:'.request()->ip(), 10)) {
@@ -252,7 +266,7 @@ class GiveAgift extends Component
                 'amount' => $this->total,
                 'transaction_ref' => $this->transactionRef,
                 'route' => 'platform',
-            ]);
+            ] + $extras);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
 
@@ -287,6 +301,7 @@ class GiveAgift extends Component
         $this->cards = [$this->blankCard()];
         $this->transactionRef = '';
         $this->receipt = null;
+        $this->resetDonationExtras();
         // T-469 — a signed-out giver is told only what will reach them: the
         // link by SMS to a Syrian mobile while the gateway and (T-480) the
         // `gift_card_ready` template are on, else nothing.
@@ -383,6 +398,8 @@ class GiveAgift extends Component
             // and (T-480) whether a giver with no account is sent its link.
             'recipientSmsOn' => GiftService::recipientSms(),
             'guestSmsOn' => GiftService::guestGiverSms(),
+            // T-498 — the two options and the breakdown for the cards' total.
+            'extras' => $this->donationExtrasView($this->total),
         ])->layout('layouts.app');
     }
 }

@@ -5,6 +5,22 @@ return [
     'currency' => env('SANABEL_CURRENCY', 'SYP'),
 
     /*
+     | T-498 — the channel whose fee rule («رسوم القنوات») the donation forms
+     | read when a donor covers the fees, until the settings screen names
+     | another. Every transfer lands in the one شام كاش wallet (TransferRouting).
+     */
+    'donation_fee_channel' => 'sham_cash',
+
+    /*
+     | T-498 — the most one donation may be, on every form a donor or the desk
+     | types an amount on. Far above any real gift, and low enough that the
+     | donation, the fees covered and the share added together can never
+     | outgrow a 64-bit integer, which is what a total that turned into a
+     | float would do to the receipt and the donations screen.
+     */
+    'donation_amount_max' => 1_000_000_000_000,
+
+    /*
      | T-91 — whether a search engine may index this deployment.
      |
      | A demo carries generated families under the association's name, and a
@@ -738,6 +754,20 @@ return [
          | changed.
          */
         'gift_amounts' => [500, 1000, 2500, 5000],
+
+        /*
+         | T-498 — «تحمّل أجور الدفع والتحويل» and «سهم في استدامة الخير»,
+         | 19 December. Two switches, each off until the association turns it
+         | on; the suggested shares in the new lira, beside the gift amounts
+         | above and below them, and theirs to rewrite; and whether a donor may
+         | type a share of their own («أو مبلغ يحدده المتبرع بنفسه»).
+         */
+        'donation_fee_cover_enabled' => false,
+        'donation_sustain_enabled' => false,
+        'donation_sustain_free_amount' => true,
+        'donation_sustain_amounts' => [250, 500, 1000],
+        // The most a share the donor types may be; theirs to change.
+        'donation_sustain_max' => 10_000_000,
 
         /*
          | T-249 — «نقترح يكون استقرار الدخل مثبت لمدة ثلاثة أشهر على الأقل،

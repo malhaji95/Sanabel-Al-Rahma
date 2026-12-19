@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Exceptions\DuplicateTransactionRef;
 use App\Http\Resources\MaskedCaseResource;
 use App\Livewire\Concerns\CarriesAmbassadorCode;
+use App\Livewire\Concerns\OffersDonationExtras;
 use App\Models\Donation;
 use App\Models\DonationAssignment;
 use App\Models\Gift;
@@ -26,6 +27,7 @@ use Livewire\Component;
 class DonorPortal extends Component
 {
     use CarriesAmbassadorCode;
+    use OffersDonationExtras;
 
     public ?int $generalAmount = null;
 
@@ -40,7 +42,7 @@ class DonorPortal extends Component
         $this->error = $this->notice = null;
 
         $this->validate([
-            'generalAmount' => ['required', 'integer', 'min:1'],
+            'generalAmount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
             'generalRef' => ['required', 'string', 'max:191'],
         ], attributes: [
             'generalAmount' => __('sanabel.public.amount'),
@@ -55,6 +57,9 @@ class DonorPortal extends Component
             return;
         }
 
+        // T-498 — the fees and the share, beside the donation and not in it.
+        $extras = $this->donationExtras((int) $this->generalAmount);
+
         // T-485 — a code typed on the form wins over any link.
         if (! $this->useAmbassadorCode()) {
             return;
@@ -66,7 +71,7 @@ class DonorPortal extends Component
                 'amount' => (int) $this->generalAmount,
                 'transaction_ref' => $this->generalRef,
                 'designation' => 'general',
-            ]);
+            ] + $extras);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
 
@@ -75,6 +80,7 @@ class DonorPortal extends Component
 
         $this->generalAmount = null;
         $this->generalRef = '';
+        $this->resetDonationExtras();
         $this->notice = __('sanabel.public.transfer_recorded');
     }
 
@@ -191,6 +197,8 @@ class DonorPortal extends Component
             'complaints' => app(ComplaintService::class)->filedBy(auth()->user()),
             // The same wallet the basket sends earmarked money to.
             'generalRoute' => app(TransferRouting::class)->wallet(),
+            // T-498 — the two options and the breakdown for the amount typed.
+            'extras' => $this->donationExtrasView((int) $this->generalAmount),
             'donations' => $donations->map(fn (Donation $donation) => [
                 // T-203 — the platform's number, beside the bank's.
                 'reference_no' => $donation->reference_no,

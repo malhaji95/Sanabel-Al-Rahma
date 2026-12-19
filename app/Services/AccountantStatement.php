@@ -391,7 +391,9 @@ class AccountantStatement
          | donor typed the wrong reference, or the transfer was not the
          | transfer they said it was.
          */
-        if ((int) $donation->amount !== $amount) {
+        // T-498 — against what the donor paid: the donation and the fees and
+        // the share they added to it, which arrived in the same transfer.
+        if ($donation->totalPaid() !== $amount) {
             return $row + ['outcome' => 'amount_mismatch'];
         }
 

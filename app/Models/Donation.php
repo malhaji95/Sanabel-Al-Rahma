@@ -38,9 +38,47 @@ class Donation extends Model
         'beneficiary_id',
         'transfer_record_media_id',
         'reversal_of_id', 'created_by',
+        // T-498 — the two extras a donor may add, beside the donation and never in it.
+        'fee_cover_amount', 'sustain_amount',
     ];
 
-    protected $casts = ['verified_at' => 'datetime', 'amount' => 'integer'];
+    protected $casts = [
+        'verified_at' => 'datetime',
+        'amount' => 'integer',
+        'fee_cover_amount' => 'integer',
+        'sustain_amount' => 'integer',
+    ];
+
+    /**
+     * T-498 — what the donor actually paid: the donation, the fees they chose
+     * to cover and their «سهم في استدامة الخير».
+     *
+     * `amount` stays the donation alone, the one figure coverage, campaigns,
+     * points and the impact report read. This is the figure the money that
+     * arrived is held against: the bill opened at شام كاش, the statement
+     * line matched by the accountant, the receipt's «الإجمالي».
+     */
+    public function totalPaid(): int
+    {
+        return (int) $this->amount + (int) $this->fee_cover_amount + (int) $this->sustain_amount;
+    }
+
+    /**
+     * T-498 — the most one donation may be (config `donation_amount_max`),
+     * held as a `max:` rule on every form an amount is typed on, so that the
+     * donation and its two extras added up stay an integer.
+     */
+    public static function maxAmount(): int
+    {
+        return max(1, (int) config('sanabel.donation_amount_max', 1_000_000_000_000));
+    }
+
+    /**
+     * T-498 — the database's own bound on each extra (10^15, the CHECK on
+     * `fee_cover_amount` and `sustain_amount`). A fee cover or a total paid
+     * worked out above it is refused on the form, never sent to the database.
+     */
+    public const EXTRA_MAX = 1_000_000_000_000_000;
 
     /**
      * T-203 — «ضروري كل تبرع ياخذ رقم تذكرة أو طلب», 1 November.
@@ -203,9 +241,12 @@ class Donation extends Model
         });
 
         static::updating(function (self $m) {
-            $wasVerified = $m->getOriginal('status') === 'verified';
+            // T-498 — a reversed original is frozen as a verified one is: its
+            // extras are lines in the operational fund that its reversal row
+            // cancels, and zeroing them afterwards would leave that row alone.
+            $frozen = in_array($m->getOriginal('status'), ['verified', 'reversed'], true);
 
-            if (! $wasVerified) {
+            if (! $frozen) {
                 return;
             }
 

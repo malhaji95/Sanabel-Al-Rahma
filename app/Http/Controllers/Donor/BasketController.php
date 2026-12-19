@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\MaskedCaseResource;
 use App\Models\Beneficiary;
 use App\Models\Campaign;
+use App\Models\Donation;
 use App\Services\BasketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class BasketController extends Controller
     {
         $validated = $request->validate([
             'beneficiary_id' => ['required', 'integer', 'exists:beneficiaries,id'],
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
         ]);
 
         $case = Beneficiary::published()->findOrFail($validated['beneficiary_id']);
@@ -44,7 +45,7 @@ class BasketController extends Controller
     {
         $validated = $request->validate([
             'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
         ]);
 
         $campaign = Campaign::where('is_published', true)->findOrFail($validated['campaign_id']);

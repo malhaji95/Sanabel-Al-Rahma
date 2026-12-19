@@ -4,12 +4,15 @@ namespace App\Filament\Pages;
 
 use App\Models\AuditLog;
 use App\Models\Campaign;
+use App\Models\Donation;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Payments\ShamCash\ShamCashPayment;
 use App\Services\AnonymiseService;
+use App\Services\DonationExtras;
+use App\Services\DonationRefundService;
 use App\Services\Features;
 use App\Services\GeneralMoneyService;
 use App\Services\MtnSms;
@@ -135,7 +138,12 @@ class ManageSettings extends Page implements HasForms
                 'platform_wallet_account' => $wallet['account'] ?? null,
                 // T-494 — not a number of `setting_defaults`: a campaign, or none.
                 'volunteer_support_campaign_id' => ((int) Setting::value('volunteer_support_campaign_id')) ?: null,
+                // T-498 — the channel the fee is read from, and the four texts.
+                DonationExtras::FEE_CHANNEL => DonationExtras::channel(),
             ],
+            collect(DonationExtras::TEXTS)
+                ->mapWithKeys(fn (string $key) => [$key => (string) Setting::value($key, '')])
+                ->all(),
             // T-355 — the doors, read through the same service the routes ask.
             // T-428 — as one of three, with the pilot regions beside it.
             collect(array_keys(Features::all()))
@@ -152,7 +160,8 @@ class ManageSettings extends Page implements HasForms
         // Every numeric default draws itself. The routing settings are a mode
         // and two wallet fields, so they are written out rather than generated.
         $numeric = collect(config('sanabel.setting_defaults'))
-            ->filter(fn ($default) => is_int($default))
+            // T-498 — the share's ceiling is drawn in the donation options' section.
+            ->filter(fn ($default, $key) => is_int($default) && ! in_array($key, DonationExtras::NUMBERS, true))
             ->map(fn ($default, $key) => Forms\Components\TextInput::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
                 // T-466 — the sentence under a number, where one is written.
@@ -175,7 +184,9 @@ class ManageSettings extends Page implements HasForms
          */
         $switches = collect(config('sanabel.setting_defaults'))
             // T-438 — the SMS switch is drawn in its own section below.
-            ->filter(fn ($default, $key) => is_bool($default) && $key !== 'sms_enabled')
+            // T-498 — and the donation options' three in theirs.
+            ->filter(fn ($default, $key) => is_bool($default) && $key !== 'sms_enabled'
+                && ! in_array($key, DonationExtras::SWITCHES, true))
             ->map(fn ($default, $key) => Forms\Components\Toggle::make($key)
                 ->label(__('sanabel.settings.keys.'.$key))
                 ->helperText(__('sanabel.settings.help.'.$key))
@@ -225,7 +236,7 @@ class ManageSettings extends Page implements HasForms
         ];
 
         return $form
-            ->schema(array_merge($numeric, $switches, $doors, [$this->smsSection()], [
+            ->schema(array_merge($numeric, $switches, $doors, [$this->smsSection(), $this->extrasSection()], [
                 Forms\Components\TextInput::make('platform_wallet_number')
                     ->label(__('sanabel.settings.keys.platform_wallet_number')),
 
@@ -447,6 +458,22 @@ class ManageSettings extends Page implements HasForms
             (array) ($state['reopen_reasons'] ?? [])
         ))));
 
+        // T-498 — the suggested shares, whole and positive, once each.
+        Setting::put(DonationExtras::SUSTAIN_AMOUNTS, array_values(array_unique(array_filter(array_map(
+            'intval', (array) ($state[DonationExtras::SUSTAIN_AMOUNTS] ?? [])
+        ), fn (int $amount) => $amount > 0))));
+        unset($state[DonationExtras::SUSTAIN_AMOUNTS]);
+
+        // A channel with a fee rule in force, or the one already stored.
+        $channel = trim((string) ($state[DonationExtras::FEE_CHANNEL] ?? ''));
+        Setting::put(DonationExtras::FEE_CHANNEL, array_key_exists($channel, DonationRefundService::channels()) ? $channel : DonationExtras::channel());
+        unset($state[DonationExtras::FEE_CHANNEL]);
+
+        foreach (DonationExtras::TEXTS as $key) {
+            Setting::put($key, trim((string) ($state[$key] ?? '')));
+            unset($state[$key]);
+        }
+
         // T-487 — the two skill lists, trimmed, as the reasons are.
         foreach (['volunteer_skills', 'volunteer_sensitive_skills'] as $key) {
             Setting::put($key, array_values(array_unique(array_filter(array_map(
@@ -534,6 +561,60 @@ class ManageSettings extends Page implements HasForms
         }
 
         Notification::make()->title(__('sanabel.settings.saved'))->success()->send();
+    }
+
+    /**
+     * T-498 — «من لوحة التحكم نحتاج: إمكانية تفعيل وإيقاف كل خيار بشكل مستقل؛
+     * تحديد أجور الدفع والتحويل بحسب مزود الخدمة، كنسبة أو مبلغ ثابت؛ تحديد
+     * مبالغ الاستدامة المقترحة وتعديلها؛ التحكم بالعناوين والنصوص التوضيحية».
+     *
+     * The percentage or fixed fee itself is the channel's row on «رسوم
+     * القنوات» (T-346); this names which channel the donation forms read.
+     */
+    private function extrasSection(): Forms\Components\Section
+    {
+        $text = fn (string $key, string $default) => Forms\Components\TextInput::make($key)
+            ->label(__('sanabel.settings.keys.'.$key))
+            ->placeholder(__('sanabel.extras.'.$default))
+            ->helperText(__('sanabel.settings.help.donation_extras_texts'))
+            ->maxLength(191);
+
+        return Forms\Components\Section::make(__('sanabel.settings.extras_section'))
+            ->description(__('sanabel.settings.extras_section_help'))
+            ->schema([
+                ...collect(DonationExtras::SWITCHES)
+                    ->map(fn (string $key) => Forms\Components\Toggle::make($key)
+                        ->label(__('sanabel.settings.keys.'.$key))
+                        ->helperText(__('sanabel.settings.help.'.$key)))
+                    ->all(),
+
+                Forms\Components\Select::make(DonationExtras::FEE_CHANNEL)
+                    ->label(__('sanabel.settings.keys.'.DonationExtras::FEE_CHANNEL))
+                    ->helperText(__('sanabel.settings.help.'.DonationExtras::FEE_CHANNEL))
+                    ->options(fn () => DonationRefundService::channels()),
+
+                Forms\Components\TagsInput::make(DonationExtras::SUSTAIN_AMOUNTS)
+                    ->label(__('sanabel.settings.keys.'.DonationExtras::SUSTAIN_AMOUNTS))
+                    ->helperText(__('sanabel.settings.help.'.DonationExtras::SUSTAIN_AMOUNTS))
+                    ->formatStateUsing(fn ($state) => array_map('strval', (array) $state)),
+
+                // T-498 — the most a share may be; never above a donation's own ceiling.
+                Forms\Components\TextInput::make(DonationExtras::SUSTAIN_MAX)
+                    ->label(__('sanabel.settings.keys.'.DonationExtras::SUSTAIN_MAX))
+                    ->helperText(__('sanabel.settings.help.'.DonationExtras::SUSTAIN_MAX))
+                    ->numeric()->integer()
+                    ->minValue(1)
+                    ->maxValue(Donation::maxAmount())
+                    ->required(),
+
+                $text(DonationExtras::TEXTS['fee_title'], 'fee_title'),
+                $text(DonationExtras::TEXTS['fee_help'], 'fee_help'),
+                $text(DonationExtras::TEXTS['sustain_title'], 'sustain_title'),
+                $text(DonationExtras::TEXTS['sustain_help'], 'sustain_help'),
+            ])
+            ->columns(2)
+            ->columnSpanFull()
+            ->collapsed();
     }
 
     /**

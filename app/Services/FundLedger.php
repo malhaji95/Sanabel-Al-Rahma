@@ -39,6 +39,7 @@ class FundLedger
     {
         $movements = array_merge(
             $this->moneyIn($fund, $from, $until),
+            $this->extrasIn($fund, $from, $until),
             $this->moneyOut($fund, $from, $until),
         );
 
@@ -111,6 +112,57 @@ class FundLedger
                 'disputed' => false,
             ])
             ->all();
+    }
+
+    /**
+     * T-498 — what donors added on top of their donations, «وفصلها ماليًا
+     * ومحاسبيًا عن التبرع الأساسي».
+     *
+     * Both extras belong to the operational fund whatever fund the donation
+     * itself went to: «سهم في استدامة الخير» is for the association's own
+     * work, and the fees a donor covered offset what the channel took, and
+     * there is no fee account of its own to put them in. So a zakat donation
+     * never carries either into the zakat fund. Each is a line of its own
+     * beside the donation's, and a reversal that undid them is a negative
+     * line, as a reversed donation is.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    private function extrasIn(Fund $fund, ?Carbon $from, ?Carbon $until): array
+    {
+        if ($fund->key !== Fund::OPERATIONAL) {
+            return [];
+        }
+
+        $query = Donation::withoutGlobalScopes()
+            ->whereIn('status', ['verified', 'reversed'])
+            ->whereNotNull('verified_at')
+            ->where(fn ($q) => $q->where('sustain_amount', '>', 0)->orWhere('fee_cover_amount', '>', 0));
+
+        $this->between($query, 'verified_at', $from, $until);
+
+        $movements = [];
+
+        foreach ($query->get(['id', 'transaction_ref', 'verified_at', 'reversal_of_id', 'sustain_amount', 'fee_cover_amount']) as $donation) {
+            foreach (['sustain' => (int) $donation->sustain_amount, 'fee_cover' => (int) $donation->fee_cover_amount] as $kind => $amount) {
+                if ($amount <= 0) {
+                    continue;
+                }
+
+                $movements[] = [
+                    'at' => $donation->verified_at,
+                    'kind' => $donation->reversal_of_id ? $kind.'_reversal' : $kind,
+                    'amount' => $donation->reversal_of_id ? -1 * $amount : $amount,
+                    'balance' => 0,
+                    'ref' => $donation->transaction_ref,
+                    'subject' => null,
+                    'closed' => false,
+                    'disputed' => false,
+                ];
+            }
+        }
+
+        return $movements;
     }
 
     /**

@@ -64,7 +64,7 @@
         <form wire:submit="recordGeneral" class="grid gap-4 sm:grid-cols-2">
             <div>
                 <label class="field-label" for="general-amount">{{ __('sanabel.public.amount') }}</label>
-                <input id="general-amount" type="number" min="1" wire:model="generalAmount" class="field tabular" dir="ltr">
+                <input id="general-amount" type="number" min="1" wire:model.live.debounce.400ms="generalAmount" class="field tabular" dir="ltr">
                 @error('generalAmount')
                     <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                 @enderror
@@ -79,6 +79,13 @@
             </div>
 
             <x-ambassador-code-field id="portal-ambassador-code" />
+
+            {{-- T-498 — the fees and the share, and what is paid in all. --}}
+            @if ($extras['fee_offered'] || $extras['sustain_offered'])
+                <div class="sm:col-span-2">
+                    <x-donation-extras :extras="$extras" id="portal-extras" />
+                </div>
+            @endif
 
             <div class="sm:col-span-2">
                 <button type="submit" class="btn-primary">

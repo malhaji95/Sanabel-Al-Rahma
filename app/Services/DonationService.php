@@ -44,6 +44,16 @@ class DonationService
             throw new \InvalidArgumentException('General money is not tied to a basket.');
         }
 
+        // T-498 — the two extras are whole sums of their own, never negative
+        // and never part of `amount`. The database refuses a negative too.
+        foreach (['fee_cover_amount', 'sustain_amount'] as $extra) {
+            $payload[$extra] = (int) ($payload[$extra] ?? 0);
+
+            if ($payload[$extra] < 0) {
+                throw new \InvalidArgumentException('An extra on a donation is never negative.');
+            }
+        }
+
         try {
             return DB::transaction(function () use ($payload) {
                 $donation = Donation::create($payload);
@@ -176,6 +186,10 @@ class DonationService
                 'donor_id' => $donation->donor_id,
                 'route' => $donation->route,
                 'amount' => $donation->amount,
+                // T-498 — a correction undoes the whole transfer, extras and all,
+                // so the operational fund's lines for them are cancelled too.
+                'fee_cover_amount' => $donation->fee_cover_amount,
+                'sustain_amount' => $donation->sustain_amount,
                 'currency' => $donation->currency,
                 'transaction_ref' => $donation->transaction_ref.'-REV-'.now()->format('YmdHis'),
                 'status' => 'verified',

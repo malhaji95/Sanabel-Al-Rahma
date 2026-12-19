@@ -66,10 +66,14 @@ class DonationPolicy
             && ! $donation->liveRefund()->exists();
     }
 
-    /** Rule 5 — a verified donation is never edited. */
+    /**
+     * Rule 5 — a verified donation is never edited. T-498 — and only a pending
+     * one is: a reversed original was verified money, and a rejected one is
+     * closed.
+     */
     public function update(User $user, Donation $donation): bool
     {
-        return ! $donation->isVerified() && $this->canWrite($user, 'verify_payment');
+        return $donation->status === 'pending' && $this->canWrite($user, 'verify_payment');
     }
 
     public function delete(User $user, Donation $donation): bool

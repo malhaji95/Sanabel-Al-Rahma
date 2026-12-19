@@ -123,9 +123,40 @@ class DonationResource extends Resource
              */
             Forms\Components\TextInput::make('amount')
                 ->label(__('sanabel.donation.amount'))
-                ->numeric()->minValue(1)->required()
+                // T-498 — the same ceiling as every donor's form.
+                ->numeric()->integer()->minValue(1)->maxValue(Donation::maxAmount())->required()
                 ->helperText(__('sanabel.donation.amount_edit_help'))
                 ->suffix(Money::short()),
+
+            /*
+             | T-498 — the fees and the share the donor added, each a figure of
+             | its own beside the amount above, which is the donation alone.
+             | Worked out on the donor's form, and corrected here exactly as
+             | the amount is: while the row is pending, under the same policy
+             | (a verified row opens no edit at all, rule 5). Lowering one to
+             | what actually arrived is how a statement line that is short of
+             | the total is made to match.
+             */
+            Forms\Components\TextInput::make('fee_cover_amount')
+                ->label(__('sanabel.donation.fee_cover_amount'))
+                ->numeric()->integer()->minValue(0)->maxValue(Donation::maxAmount())
+                ->default(0)->required()
+                ->helperText(__('sanabel.donation.extra_edit_help'))
+                ->suffix(Money::short()),
+
+            Forms\Components\TextInput::make('sustain_amount')
+                ->label(__('sanabel.donation.sustain_amount'))
+                ->numeric()->integer()->minValue(0)->maxValue(Donation::maxAmount())
+                ->default(0)->required()
+                ->helperText(__('sanabel.donation.extra_edit_help'))
+                ->suffix(Money::short()),
+
+            // The total the transfer must match, as last saved.
+            Forms\Components\Placeholder::make('extras_display')
+                ->label(__('sanabel.donation.total_paid'))
+                ->helperText(__('sanabel.donation.extras_help'))
+                ->visible(fn (?Donation $record) => $record && ($record->fee_cover_amount > 0 || $record->sustain_amount > 0))
+                ->content(fn (?Donation $record) => $record ? number_format($record->totalPaid()) : null),
 
             Forms\Components\TextInput::make('transaction_ref')
                 ->label(__('sanabel.donation.transaction_ref'))
@@ -184,6 +215,14 @@ class DonationResource extends Resource
                 Tables\Columns\TextColumn::make('transaction_ref')->label(__('sanabel.donation.transaction_ref'))->searchable()->copyable(),
                 Tables\Columns\TextColumn::make('donor.name_ar')->label(__('sanabel.donation.donor'))->searchable(),
                 Tables\Columns\TextColumn::make('amount')->label(__('sanabel.donation.amount'))->numeric()->sortable(),
+                // T-498 — what the donor added, each apart, and what arrived in all.
+                Tables\Columns\TextColumn::make('fee_cover_amount')->label(__('sanabel.donation.fee_cover_amount'))->numeric()->toggleable(),
+                Tables\Columns\TextColumn::make('sustain_amount')->label(__('sanabel.donation.sustain_amount'))->numeric()->toggleable(),
+                Tables\Columns\TextColumn::make('total_paid')
+                    ->label(__('sanabel.donation.total_paid'))
+                    ->state(fn (Donation $record) => $record->totalPaid())
+                    ->numeric()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('designation')
                     ->label(__('sanabel.designation.label'))
                     ->formatStateUsing(fn (string $state) => __('sanabel.designation.'.$state))

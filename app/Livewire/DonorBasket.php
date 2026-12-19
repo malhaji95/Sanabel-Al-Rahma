@@ -6,6 +6,7 @@ use App\Exceptions\DuplicateTransactionRef;
 use App\Exceptions\ReservationUnavailable;
 use App\Http\Resources\MaskedCaseResource;
 use App\Livewire\Concerns\CarriesAmbassadorCode;
+use App\Livewire\Concerns\OffersDonationExtras;
 use App\Models\Basket;
 use App\Models\BasketItem;
 use App\Models\Donation;
@@ -27,6 +28,7 @@ use Livewire\WithFileUploads;
 class DonorBasket extends Component
 {
     use CarriesAmbassadorCode;
+    use OffersDonationExtras;
     use WithFileUploads;
 
     public ?string $error = null;
@@ -173,6 +175,9 @@ class DonorBasket extends Component
             return;
         }
 
+        // T-498 — the fees and the share, beside the basket's total and not in it.
+        $extras = $this->donationExtras($basket->total());
+
         // T-485 — a code typed on the form wins over any link.
         if (! $this->useAmbassadorCode()) {
             return;
@@ -185,7 +190,7 @@ class DonorBasket extends Component
                 'transaction_ref' => $this->transactionRef,
                 'basket_id' => $basket->id,
                 'route' => 'platform',
-            ]);
+            ] + $extras);
         } catch (DuplicateTransactionRef $e) {
             $this->error = $e->getMessage();
 
@@ -196,6 +201,7 @@ class DonorBasket extends Component
 
         $this->transactionRef = '';
         $this->receipt = null;
+        $this->resetDonationExtras();
         $this->notice = __('sanabel.public.transfer_recorded');
         // T-262 — the receipt, at the moment of giving and not a day later.
         $this->receiptUrl = route('donation.receipt', ['token' => $donation->receipt_token]);
@@ -283,6 +289,8 @@ class DonorBasket extends Component
             ),
             // One destination for everything in the basket.
             'transferWallet' => app(TransferRouting::class)->wallet(),
+            // T-498 — the two options and the breakdown for the basket's total.
+            'extras' => $this->donationExtrasView($basket?->total() ?? 0),
         ])->layout('layouts.app');
     }
 }

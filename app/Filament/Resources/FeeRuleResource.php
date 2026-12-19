@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\FeeRuleResource\Pages;
+use App\Models\Donation;
 use App\Models\FeeRule;
 use App\Services\Money;
 use Filament\Forms;
@@ -64,7 +65,9 @@ class FeeRuleResource extends Resource
             Forms\Components\TextInput::make('fixed_amount')
                 ->label(__('sanabel.fee.fixed'))
                 ->helperText(__('sanabel.fee.fixed_help'))
-                ->numeric()->minValue(0)->default(0)
+                // T-498 — no fixed fee beyond what a donation may be, so a cover
+                // grossed up from it stays a figure the column holds.
+                ->numeric()->minValue(0)->maxValue(fn (): int => Donation::maxAmount())->default(0)
                 ->suffix(Money::short()),
 
             Forms\Components\DatePicker::make('effective_from')

@@ -73,7 +73,9 @@ class ShamCashPayment
             return PaymentBill::create([
                 'bill_no' => $billNo,
                 'donation_id' => $donation->getKey(),
-                'amount' => $donation->amount,
+                // T-498 — the bill is for what the donor pays: the donation
+                // and whatever they added to it.
+                'amount' => $donation->totalPaid(),
                 'currency' => $donation->currency,
                 'status' => PaymentBill::PENDING,
             ]);

@@ -19,7 +19,7 @@ class DonationController extends Controller
         $this->authorize('create', Donation::class);
 
         $validated = $request->validate([
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
             'transaction_ref' => ['required', 'string', 'max:191'],
             'receipt_media_id' => ['nullable', 'integer'],
             'basket_id' => ['nullable', 'integer', 'exists:baskets,id'],

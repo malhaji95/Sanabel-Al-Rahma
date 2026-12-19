@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Beneficiary;
+use App\Models\Donation;
 use App\Services\BasketService;
 use App\Services\CoverageService;
 use Illuminate\Support\Carbon;
@@ -89,7 +90,7 @@ class AddToBasket extends Component
     public function add(): void
     {
         $this->validate([
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
         ], attributes: ['amount' => __('sanabel.public.amount')]);
 
         /*

@@ -145,11 +145,14 @@
 
                 <div>
                     <label class="field-label" for="general-amount">{{ __('sanabel.donation.amount') }}</label>
-                    <input id="general-amount" type="number" min="1" wire:model="amount" class="field tabular" dir="ltr">
+                    <input id="general-amount" type="number" min="1" wire:model.live.debounce.400ms="amount" class="field tabular" dir="ltr">
                     @error('amount')
                         <p class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                     @enderror
                 </div>
+
+                {{-- T-498 — the fees and the share, and what is paid in all. --}}
+                <x-donation-extras :extras="$extras" id="general-extras" :sham-cash="$shamCashOpen" />
 
                 <div>
                     <label class="field-label" for="general-ref">{{ __('sanabel.donation.transaction_ref') }}</label>

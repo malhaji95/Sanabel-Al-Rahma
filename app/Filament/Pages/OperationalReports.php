@@ -18,6 +18,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The operational reports the association listed: what was collected, what
@@ -166,6 +167,21 @@ class OperationalReports extends Page implements HasForms
             // the original, as a full reversal drops the original from it.
             ->sum(Donation::heldAmount());
 
+        /*
+         | T-498 — what donors added on top of their donations, each a figure
+         | of its own and outside «المحصَّل», which stays the donations alone.
+         | Read as `collected` is: verified rows of the month that are not
+         | themselves reversals, a full reversal having already taken its
+         | original out of `verified`, less what any reversal row against
+         | them gave back of the same extra.
+         */
+        $extra = fn (string $column) => (int) Donation::query()
+            ->where('status', 'verified')
+            ->whereNull('reversal_of_id')
+            ->whereBetween('verified_at', [$from, $to])
+            ->sum(DB::raw("donations.{$column} - COALESCE((SELECT SUM(r.{$column}) FROM donations r"
+                .' WHERE r.reversal_of_id = donations.id AND r.deleted_at IS NULL), 0)'));
+
         return [
             'collected' => $verified(),
             'earmarked' => $verified('earmarked'),
@@ -206,6 +222,8 @@ class OperationalReports extends Page implements HasForms
                 ->whereNotNull('reversal_of_id')
                 ->whereBetween('verified_at', [$from, $to])
                 ->sum('amount'),
+            'sustain' => $extra('sustain_amount'),
+            'fee_cover' => $extra('fee_cover_amount'),
         ];
     }
 

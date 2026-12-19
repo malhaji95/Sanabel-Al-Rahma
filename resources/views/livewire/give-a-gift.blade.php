@@ -488,6 +488,9 @@
                     </div>
                 @endunless
 
+                {{-- T-498 — the fees and the share, and what is paid in all. --}}
+                <x-donation-extras :extras="$extras" id="gift-extras" />
+
                 <div>
                     <label class="field-label" for="gift-ref">{{ __('sanabel.donation.transaction_ref') }}</label>
                     <input id="gift-ref" type="text" dir="ltr" wire:model="transactionRef" class="field tabular">

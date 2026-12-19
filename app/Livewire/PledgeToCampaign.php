@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Campaign;
+use App\Models\Donation;
 use App\Services\BasketService;
 use App\Services\CoverageService;
 use Livewire\Component;
@@ -44,7 +45,7 @@ class PledgeToCampaign extends Component
     public function pledge(): void
     {
         $this->validate([
-            'amount' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.Donation::maxAmount()],
         ], attributes: ['amount' => __('sanabel.public.amount')]);
 
         // T-220 — the campaign box is the other place money is typed, and

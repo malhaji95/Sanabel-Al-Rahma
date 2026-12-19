@@ -63,6 +63,25 @@
                 <table class="w-full overflow-hidden rounded-xl border text-sm"
                        style="border-color: var(--border);">
                     <tbody>
+                        @php
+                            /*
+                             | T-498 — where the donor added the fees or a share
+                             | to their donation, the three parts and the total,
+                             | each on its own line. Otherwise the one amount,
+                             | exactly as before.
+                             */
+                            $short = ' '.__('sanabel.currency.'.$donation->currency.'.short');
+                            $money = ['amount' => number_format($donation->amount).$short];
+
+                            if ($donation->fee_cover_amount > 0 || $donation->sustain_amount > 0) {
+                                $money = array_filter([
+                                    'donation_part' => number_format($donation->amount).$short,
+                                    'fee_cover' => $donation->fee_cover_amount > 0 ? number_format($donation->fee_cover_amount).$short : null,
+                                    'sustain' => $donation->sustain_amount > 0 ? number_format($donation->sustain_amount).$short : null,
+                                    'total' => number_format($donation->totalPaid()).$short,
+                                ]);
+                            }
+                        @endphp
                         @foreach ([
                             'donor' => $donation->donor?->name_ar ?: __('sanabel.donation_receipt.unknown'),
                             // T-263 — the door by name and number where there
@@ -73,7 +92,7 @@
                                     'reference' => $door->reference_no,
                                 ])
                                 : __('sanabel.donation_receipt.kinds.'.$donation->designation),
-                            'amount' => number_format($donation->amount).' '.__('sanabel.currency.'.$donation->currency.'.short'),
+                            ...$money,
                             'channel' => __('sanabel.donation_route.'.$donation->route),
                             'transaction' => $donation->transaction_ref ?: __('sanabel.donation_receipt.unknown'),
                             'status' => __('sanabel.donation_receipt.statuses.'.$donation->status),
@@ -86,7 +105,7 @@
                                     style="border-color: var(--border); background: var(--page);">
                                     {{ __('sanabel.donation_receipt.'.$key) }}
                                 </th>
-                                <td @class(['border-b p-3', 'tabular' => in_array($key, ['amount', 'transaction'], true)])
+                                <td @class(['border-b p-3', 'tabular' => in_array($key, ['amount', 'donation_part', 'fee_cover', 'sustain', 'total', 'transaction'], true)])
                                     style="border-color: var(--border);"
                                     @if ($key === 'transaction') dir="ltr" @endif>
                                     {{ $value }}
